@@ -1,0 +1,116 @@
+#+title:      伴读：MatGPTQ — 让 GPTQ 同时对多个位宽负责，再让低位模型只读低位
+#+date:       [2026-11-29 Sun 07:00]
+#+filetags:   :reading:
+#+identifier: 20261129T070000
+#+source:     https://arxiv.org/abs/2602.03537 (v2, 2026-09-30)；全文取自 arXiv HTML；TU Wien / ISTA / Red Hat AI
+#+reference:  代码 github.com/IST-DASLab/MatGPTQ；论文谱系见 paper-river/MatGPTQ-2602.03537.org（v1 版）
+
+注：非交互伴读，无读者回应环节。符号约定：c 是主位宽（这里 c=8）；r 是目标位宽，R={3,4,8} 是优化的目标集合；
+q 是 c 位整数码；S(q,r) 是切片；S'(q,r) 是真前缀切片；δ_r 是截断偏移；λ_r 是各位宽的损失权重；s、z 是组内 scale 和 zero-point。
+
+* 全局地图
+
+** 一句话摘要
+
+一份 8 bit 整数 checkpoint，取前 r 位就是 r 位模型。MatQuant 证明了这条路可行，但要 QAT、没开源、切片还要多读一位。
+MatGPTQ 做两件事：把切片改成不做四舍五入的真前缀；把 GPTQ 的"单位宽误差"换成"各位宽误差的加权和"，一次过得到可切的父模型。
+再配一个服务 2/3/4/6/8 bit 的 CUDA kernel，接进 vLLM。
+
+** 结构地图
+
+#+begin_example
+  问题：嵌套 checkpoint 要同时对多个位宽负责，而且要能高效执行
+     |
+     +-- [2.2/2.3] 三条路对比（Table 1）
+     |      MatQuant：共享 scale，纯整数，最小；但要梯度、多读 1 位、无开源无 kernel
+     |      AP（SqueezeLLM 聚类，码本）：低位往上加；kernel 仅 batch<=16
+     |      AB（二进制基）：每位一个 scale，最大（13 GB）；kernel 仅 batch 1
+     |
+     +-- [3.1] 真前缀切片 S' + 偏移 δ_r（折进 zero-point）
+     |
+     +-- [3.2] MatGPTQ：式 5 目标；三处改动（scale 网格搜索 / 选码 / 误差回传）
+     |
+     +-- [4]   kernel：五个 bit-plane 缓冲区；batch<=4 直接加载，更大 batch 分块复用
+     |
+     +-- [5]   Llama-3.1-8B-Instruct + Qwen3-8B；GPTQ / MatQuant / AP / AB 对照；A6000
+#+end_example
+
+** 段落分类（Agent 判断）
+
+- 必读：2.2 的切片公式（式 1）和 3.1（式 3）、3.2 的三处改动、Table 1、Table 2 的 3 bit 行和 GPTQ sliced 行。
+- 可略读：2.2 里 AP/AB 的描述（只为说明它们的表示更重）、5.1 的 benchmark 列表。
+- 附录有用：A.2（选码的具体实现和运行时、显存开销）、D（λ_r 的影响）、E（完整 kernel 数据）。
+
+* 逐段伴读
+
+** 2.2 切片到底在改什么
+
+MatQuant 的切片（式 1）：先右移 c-r 位，四舍五入，clamp 到 [0, 2^r - 1]，再左移 c-r 位放回 c 位码空间，好让同一对 scale/zero-point 复用。
+截断本身会让数值系统性偏小（丢掉的低位全是非负的），所以 MatQuant 用第 r+1 位做四舍五入把偏差拉回来。
+代价就是读 r+1 位，外加一次可能溢出的进位和一次 clamp。
+
+*注*：这解释了为什么 MatQuant 的"3 bit 模型"实际上是 4 bit 大小。论文 Table 1 里 "Exact r-bit loading" 一行 MatQuant 是叉，就是这一点。
+
+** 3.1 真前缀切片
+
+S'(q,r) = floor(q / 2^(c-r)) * 2^(c-r)。只剩右移再左移。因为 floor 把每个格子里的所有码都压到最低端，
+所以统一加 δ_r = (2^d - 1)/2（d = c-r）把值推回格子中央。对均匀分布的码，这个偏移使均方根误差最小，和四舍五入的误差持平。
+
+*注*：δ_r 对给定 r 是常数，所以反量化时 `s*(S'+δ_r - z)` 里的 `δ_r - z` 可以提前合并成一个新 zero-point。运行时没有额外开销，
+这是整个设计能保持"简单格式"的关键。
+
+** 3.2 MatGPTQ
+
+式 5：对每层，最小化 Σ_r λ_r ||Ŵ_{ℓ,r} X - W X||²，其中 Ŵ_{ℓ,r} = s (S'(Q^c, r) + δ_r - z)。
+也就是同一组主码 Q^c，经不同位宽的切片后，各自对原输出的误差加权求和。
+
+三处改动：
+1. scale/zero-point：GPTQ 通常按目标位宽单独拟合。这里对候选 (s, z) 对，用所有 r∈R 的误差一起评分。
+2. 选码（式 6）：对每个权重，穷举 q∈{0..2^c-1}，选 Σ_r λ_r (s(S'(q,r)+δ_r - z) - w)² 最小的。
+   *注*：这是和普通 GPTQ 最大的不同。普通 GPTQ 取最近格点；这里最近的 8 bit 码，其 3 bit 前缀可能偏得很远，所以要用全部候选码去换。
+   穷举 256 个候选，每个权重互相独立，论文在附录 A.2 讨论了运行时和显存开销。
+3. 误差回传：传各位宽误差的加权平均。因为共享 Hessian 和剩余权重，这就是最小化式 5 的 OBS 更新（λ 归一化的前提下）。
+
+*注（和 paper-river 的差别）*：paper-river 写的是"传三个位宽误差的平均，不带 λ"。v2 的说法是"λ 加权平均"，且需要 λ 归一化。
+这可能是 v1 到 v2 的改动，也可能是 river 的简化，没有核对 v1 原文。
+
+** 4 kernel
+
+五个 bit-plane 缓冲区（从最高位数：1-2 位、第 3 位、第 4 位、5-6 位、7-8 位）。读 r 位就是读前几个缓冲区。
+这个切法是为了支持五个位宽的批量转换，用 Kim 等人（2022）的 4 bit 转换指令技巧，凑成 4 位一组。
+
+两种部署方式：只加载前 r 位（显存足迹等于独立的 r 位模型），或者整个 c 位常驻、解码过程中动态切位宽。
+
+*注*：batch ≤ 4 的直接加载版绕开 shared memory，因为此时是纯带宽受限。更大 batch 用 T∈{8,16,32,64} 的分块版复用反量化结果。
+Figure 1 显示 batch 32 附近开始比 cuBLAS 慢，Marlin 在 batch 16 起就更快。这是论文的诚实一面。
+
+** 5.2 结果怎么读
+
+Table 2 的几个对照值得逐个看：
+- *GPTQ sliced*（独立 8 bit GPTQ 直接切）：6 bit 几乎无损，4 bit 开始掉，3 bit 崩（Llama 平均 51.16，Qwen3 56.27）。这是"必须有多位宽目标"的最直接证据。
+- *MatQuant（作者复现）*：Llama 3 bit 平均 49.65，也几乎崩。论文给的解释是它"不能扩展到 Attention+FFN 都量化"。
+  *注*：MatQuant 原论文没开源，这里的对手是作者自己用 OmniQuant 复现的，超参未知，所以"MatGPTQ 大幅领先 MatQuant"这个结论要打折读。
+- *AP / AB*：3 bit 上 Llama 的 AB 与 MatGPTQ 同为 68.83，AP 是 64.07；Qwen3 上 MatGPTQ 74.35 与 AP 74.42 基本持平。
+  MatGPTQ 没有稳定领先，它的卖点是格式最简单、checkpoint 最小、量化最快（约 35 分钟，AB 约 18 小时）。
+
+** 6 限制
+
+只有整数；3 bit 以下 GPTQ 在标准 group size 下就吃力；kernel 没有 Blackwell；浮点嵌套没法做（截断丢掉的是尾数或指数，不是可折进 zero-point 的常数）。
+
+* 关键问题与回答
+
+1. *为什么不能直接切一个 8 bit GPTQ 模型？* 因为 GPTQ 的目标只是 8 bit 误差最小，没人管前 3 位。Table 2 的 GPTQ sliced 给出了数：3 bit 掉到 51-56 分。
+
+2. *λ_r 是怎么定的？* 正文说"选来平衡各位宽的精度"，细节在附录 D。我没读附录 D 的完整数字，只知道它是个需要调的超参。
+
+3. *和 MatQuant 的真正区别是什么？* 表示上，v2 让切片变成真前缀（少读一位）；量化上，用 GPTQ 的一次过替换 QAT/OmniQuant。共享 scale 的纯整数格式是继承来的。
+
+4. *这条路能延伸到 FP4 / MXFP4 吗？* 作者明说不行：浮点截断不是加性偏移。这点对 NVFP4/MXFP4 栈意味着：嵌套思路不能直接搬，
+   Any-Rate（2611.34402）、StagQ（2610.05977）这类后续工作是在别的表示上解同一个问题。
+
+* 待核对
+
+- 附录 A.2 的具体运行时和峰值显存；附录 D 的 λ_r 敏感性；附录 E 的完整 kernel 数据。
+- 最大模型只有 8B；没有 70B 上的精度结果（kernel 的形状基准里有 Llama3-70B 的矩阵尺寸，但没有精度）。
+- 没有 MoE，没有长上下文，没有 KV cache。
+- 评测里生成类任务（GSM8K、MMLU、IFEval）用的是非 CoT 版本。
