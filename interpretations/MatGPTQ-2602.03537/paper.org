@@ -1,0 +1,102 @@
+#+title:      一份权重，读几位就是几位
+#+subtitle:   把 GPTQ 改成"同时对多个位宽负责"，再让低位模型真的只读低位 — MatGPTQ: Efficient and Accurate Inference over Nested Quantized Models
+#+date:       [2026-11-29 Sun 07:00]
+#+filetags:   :paper:
+#+identifier: 20261129T070000
+#+source:     https://arxiv.org/abs/2602.03537 (v2, 2026-09-30；v1 标题为 "MatGPTQ: Accurate and Efficient Post-Training Matryoshka Quantization")
+#+authors:    Maximilian Kleinegger, Elvir Crnčević, Dan Alistarh
+#+venue:      arXiv 2602.03537 (cs.LG)；TU Wien / ISTA / Red Hat AI
+
+注：本文按 arXiv v2（2026-09-30）全文写。radar 里存的摘要、打分和 paper-river 都是 v1，两版内容差别不小，见最后"版本差异"。
+
+* 主角
+
+你要在一台 8 GB 显存的卡上跑 Llama-3.1-8B，同时在另一台 24 GB 的卡上跑同一个模型，再在服务器上跑精度更高的版本。
+这三个场景需要三种精度：3 bit、4 bit、8 bit。常规做法是量化三次，存三份 checkpoint。
+（这个场景是我为讲解构造的，不是论文里的。）
+
+MatGPTQ 的主角就是这样一份 checkpoint：存一次 8 bit 的整数码，要 3 bit 就只读每个权重的前 3 位，要 4 bit 就读前 4 位，要 8 bit 就全读。
+这种"高位里包着低位"的格式叫嵌套（nested）或套娃（Matryoshka）。
+
+* 困境
+
+套娃听起来像免费午餐，其实不是。8 bit 的码 `q` 的前 3 位，天然就是一个 3 bit 的码。可是你按 8 bit 的目标去量化权重时，
+根本没考虑过"砍掉后 5 位以后还准不准"。把一个独立量化好的 8 bit GPTQ 模型直接切到 3 bit，结果是灾难：
+Qwen3-8B 的平均分从 74.99（独立 3 bit GPTQ）掉到 56.27，Llama-3.1-8B 从 69.02 掉到 51.16。（论文 Table 2 的 "GPTQ sliced" 行。）
+
+所以嵌套量化的本质难点是：*一组码同时要对好几个位宽负责。*
+
+* 旧路
+
+论文把前人分成两派（v2 新增了这个对比）。
+
+*MatQuant 一派*（Nair 等，2025）：高位切片即低位。训练时把几个目标位宽的损失加权求和一起优化。
+问题有三个：靠 QAT 或 OmniQuant 这类要梯度的方法，Llama-3.1-8B 在 A6000 上约 7 小时；没有开源，没有 kernel；
+而且它的切片要多读一位——取 r 位模型，必须读 r+1 位，用第 r+1 位做四舍五入，还要再 clamp 一次，所以低位模型并不是"真·r 位大小"。
+
+*Any-Precision（AP）和 AnyBCQ（AB）一派*：反过来，先造一个低位种子模型，再逐位往上加。
+AP 靠 SqueezeLLM 的聚类，每个位宽、每层都要一张码本查找表；AB 靠二进制基，每多一位就多一个 scale。
+它们的 kernel 也有限：AP 只支持 batch ≤ 16 的解码，AB 只支持 batch 1，prefill 和大 batch 都退回"先反量化再 cuBLAS"。
+存储上也更肥：Llama-3.1-8B 的嵌套 checkpoint，MatQuant 8 GB，AP 10 GB，AB 13 GB。（论文 Table 1。）
+
+* 转折
+
+作者的判断很干脆：MatQuant 的格式（一个共享 scale、纯整数码）是三者里最简单、最省的，问题不在格式，而在两件事——
+量化方法太贵，以及切片多读了一位。这两件事都可以修。
+
+修法对应两条线：
+- 量化：GPTQ 本来就是一次过、不要梯度、几十分钟的方法，能不能让它同时对多个位宽负责？
+- 格式：能不能让切片变成真正的"取前缀"，不多读、不进位、不 clamp？
+
+* 解法
+
+*格式：真前缀切片。* 原来的切片是"右移、四舍五入、clamp、左移"。新的只留"右移再左移"，
+也就是把低 d=c-r 位直接丢掉（式 3）。丢掉之后每个值被压到它所在格子的最低端，整体偏小，
+于是加一个固定偏移 `δ_r = (2^d - 1)/2` 把它推回格子中央。这个偏移是常数，推理时直接折进 zero-point，运行时不用多算。
+论文说这和 MatQuant 四舍五入的误差相当，但读的位数刚好是 r。
+
+*量化：把 GPTQ 的"单一误差"换成"各位宽误差的加权和"。* GPTQ 逐列量化权重，量完一个就把误差按 Hessian 摊给还没量化的列。
+MatGPTQ 做了三处改动（式 5、6）：
+1. scale 和 zero-point 不再只对 8 bit 拟合，而是做网格搜索，候选对要同时在每个目标位宽上评估误差。
+2. 选码不再是"四舍五入到最近的 8 bit 格点"。最近的 8 bit 码，它的前 3 位未必好。所以对每个权重，把 0 到 255 的所有候选码都试一遍，
+   挑出使各位宽加权误差之和最小的那个。（这一步每个权重独立，可以在 GPU 上整体向量化。）
+3. 误差回传时，传的是各位宽误差的加权平均，而不是某一个位宽的误差。
+
+这里有个小点，用 Hessian 的话说：所有位宽共享同一批剩余权重和同一个 Hessian，所以这个加权平均的更新恰好就是最小化式 5 的 OBS 更新。
+
+*kernel：* 一个 CUDA kernel，一份打包好的权重服务 2/3/4/6/8 bit。权重被拆成五个 bit-plane 缓冲区（按从高位数，第 1-2 位、第 3 位、第 4 位、第 5-6 位、第 7-8 位），
+所以读 r 位就是只读前几个缓冲区，刚好 r 位。按 batch 分两套：batch ≤ 4 用直接加载版（内存带宽受限，绕开 shared memory）；
+更大的 batch 用分块版，每个反量化好的权重片段复用给 8/16/32/64 个 token。只用 mma.sync、cp.async、ldmatrix，所以 Ampere、Ada、Hopper 都能跑。
+
+* 结局
+
+实验在两个 8B 模型上做：Llama-3.1-8B-Instruct 和 Qwen3-8B；目标位宽集合 {3,4,8}，主位宽 c=8，三个种子取均值。
+
+- *对独立 GPTQ：* 每个位宽上 MatGPTQ 都不比独立量化的 GPTQ 差，或者在方差之内。比如 Llama 3 bit 平均 68.83 对 GPTQ 的 69.02；4 bit 75.37 对 75.09（略高）。
+- *对 MatQuant（作者自己复现的 OmniQuant 版）：* 低位差距很大。Llama 3 bit：MatGPTQ 68.83，MatQuant 49.65；Qwen3 3 bit：74.35 对 72.26。
+- *对 AP / AB：* 持平或略有胜负。Llama 3 bit：MatGPTQ 68.83，AB 68.83，AP 64.07；Qwen3 3 bit：MatGPTQ 74.35，AP 74.42，AB 73.14。
+  摘要里的说法也是"在最小的 checkpoint 上与 AP、AB 竞争"，而不是"全面超过"。
+- *插值：* 没有被优化过的 6 bit 也能满恢复（Llama 76.30，基线 76.96 和 GPTQ 76.28 都在这一带；Qwen3 79.29，基线 79.43）。
+- *速度：* kernel 对 cuBLAS FP16 在访存受限区间 2x 到 6.5x，峰值是 2 bit 单 batch；batch 32 附近转入计算受限，开始变慢。
+  端到端 Transformers 上 2-4 bit 约 2.8x 到 3.9x，vLLM 上 1.7x 到 3.5x。和 Marlin 比，4/8 bit 在 batch 16 之前持平，之后落后。
+
+* 内核
+
+整篇论文可以浓缩成一个观察：*嵌套量化的难点分成两半，一半在"算法要同时对多个位宽负责"，一半在"格式要让低位模型真的只读低位"，
+两半都不需要新发明，分别是 GPTQ 的误差补偿和一个丢掉四舍五入的切片。*
+
+另一个值得记下的点是：这篇论文最有力的论据其实是 "GPTQ sliced" 那一行。它把"多目标优化是否必要"这个问题用一次对照实验回答了——
+独立量化再切，3 bit 直接崩，所以目标函数里必须有各位宽的误差项。
+
+限制，作者自己写了：只测了整数；3 bit 以下 GPTQ 本身在标准 group size 下就吃力；kernel 只覆盖 Ampere/Ada/Hopper，没有 Blackwell；
+浮点嵌套做不了——因为浮点截断丢掉的是尾数或指数，不再是一个能折进 zero-point 的固定偏移。
+
+* 版本差异
+
+radar 和 paper-river 里的 MatGPTQ 是 v1（2026-02-03）。v2（2026-09-30）有这些变化，写在这里，免得读旧摘要时对不上：
+- 标题从 "Accurate and Efficient Post-Training Matryoshka Quantization" 改成 "Efficient and Accurate Inference over Nested Quantized Models"。
+- 对比对象：v1 摘要只提 MatQuant；v2 摘要和主表明确对比 MatQuant + AP + AB，并加了独立 GPTQ 和 GPTQ-sliced 对照（我没读 v1 正文，v1 正文是否已有这些对照未核对）。
+- v1 摘要里的"预算感知的逐层异构位宽搜索"在 v2 全文里搜不到（EvoPress 零次出现）。radar 的摘要、打分理由、paper-river 的"难点 3"都基于 v1，对 v2 不再适用。
+- v1 的 kernel 说法是 "Ampere 上 3-bit 约 3x 端到端"，v2 改成五个位宽 2/3/4/6/8、支持 batch > 1、集成 vLLM、对 BF16 最高 3.5x。
+- 新的"真前缀切片"（不多读 r+1 位）是 v2 摘要明确点出的改动；v1 摘要里没有。
+- 以上 v1 的信息来自 radar 存的 v1 摘要和 paper-river，没有重读 v1 全文。
