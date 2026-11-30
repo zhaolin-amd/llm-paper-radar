@@ -185,6 +185,10 @@
     "Dan Alistarh": "IST Austria",
     "Erik Schultheis": "IST Austria"
   },
+  "2512.20636": {
+    "Blesson Varghese": "University of St Andrews",
+    "Dhananjay Saikumar": "University of St Andrews"
+  },
   "2512.20848": {},
   "2512.20856": {},
   "2512.23851": {
@@ -1756,6 +1760,11 @@
     "Yusei Kawakami": "Fujitsu Limited"
   },
   "2603.29078": {},
+  "2604.00223": {
+    "Dat Ba Tran": "Rowan University",
+    "Hoang-Chau Luong": "Rochester Institute of Technology",
+    "Lingwei Chen": "Rochester Institute of Technology"
+  },
   "2604.00529": {
     "Hesham Mostafa": "d-Matrix",
     "Sayeh Sharify": "d-Matrix",
@@ -6107,6 +6116,11 @@
     "Yan Huang": "University of North Texas",
     "Yunhe Feng": "University of North Texas"
   },
+  "2611.07552": {
+    "Chen Chen": "University of Virginia",
+    "Ke Wan": "University of Virginia",
+    "Zaiyi Zheng": "University of Virginia"
+  },
   "2611.07570": {
     "Bokun Wang": "University of Texas at Austin",
     "Diana Marculescu": "University of Texas at Austin",
@@ -6555,5 +6569,58 @@
     "Song Han": "MIT",
     "Wei Huang": "NVIDIA",
     "Yukang Chen": "NVIDIA"
+  },
+  "2611.35589": {
+    "Duc V. Le": "University of Twente",
+    "Faizan Ahmed": "University of Twente",
+    "Hai-Long Nguyen": "University of Twente",
+    "Sebastiaan B. H. C. Hofstee": "Rosenxt",
+    "Son Minh Nguyen": "Huawei Technologies Ltd.",
+    "Trung Thanh Nguyen": "Nagoya University"
+  },
+  "2611.36044": {
+    "Pushkar Patel": "Sarvam AI",
+    "Romit Jain": "Sarvam AI",
+    "Tejesh Bhalla": "Sarvam AI"
+  },
+  "2611.36272": {
+    "Chiara Boretti": "Computing Systems Lab",
+    "Hyun-Min Chang": "Computing Systems Lab",
+    "Lorenz K Muller": "Computing Systems Lab",
+    "Lukas Cavigelli": "Computing Systems Lab",
+    "Philippe Bich": "Computing Systems Lab"
+  },
+  "2611.36480": {
+    "Cheng Zhuo": "Zhejiang University",
+    "Guoxiang Xu": "ChipFlux, Zhejiang University",
+    "Guozhen Ji": "ChipFlux, Zhejiang University",
+    "Qi Sun": "ChipFlux, Zhejiang University"
+  },
+  "2611.36547": {
+    "Dan Alistarh": "Institute of Science and Technology Austria (ISTA)",
+    "Maximilian Kleinegger": "TU Wien / Institute of Science and Technology Austria (ISTA)"
+  },
+  "2611.36893": {
+    "Bing Lu": "University of Chinese Academy of Sciences",
+    "Chen Yuhan": "University of Chinese Academy of Sciences",
+    "Dingwen Tao": "Institute of Computing Technology, Chinese Academy of Sciences",
+    "Guangming Tan": "Institute of Computing Technology, Chinese Academy of Sciences",
+    "Man Liu": "University of Chinese Academy of Sciences",
+    "Xinyang Ma": "University of Chinese Academy of Sciences",
+    "Zedong Liu": "University of Chinese Academy of Sciences"
+  },
+  "2611.37273": {},
+  "2611.37751": {
+    "Insu Han": "KAIST",
+    "Minjae Choi": "KAIST",
+    "Seung-gyeom Kim": "Hanyang University",
+    "Sukmin Yun": "Hanyang University"
+  },
+  "2611.37838": {
+    "Ammar Ali": "ITMO, MWS AI",
+    "Baher Mohammad": "ITMO, MWS AI",
+    "Magauiya Zhussip": "ITMO, MWS AI",
+    "Nikolai Kaliazin": "ITMO, MBZUAI",
+    "Stamatios Lefkimmiatis": "ITMO, MWS AI"
   }
 }
