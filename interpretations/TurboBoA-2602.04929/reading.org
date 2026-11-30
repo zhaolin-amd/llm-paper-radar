@@ -1,0 +1,246 @@
+#+title:      伴读：TurboBoA -- 一次量化多行、补上前序层的欠账、让量化格跟着权重走
+#+date:       [2026-11-29 Sun 22:58]
+#+filetags:   :reading:
+#+identifier: 20261129T225808
+#+source:     https://arxiv.org/abs/2602.04929 (v1, 2026-02-04；v2 不存在，arXiv 返回 "No document for 2602.04929v2")；全文取自 arXiv HTML 与 PDF
+#+reference:  Samsung Research；PDF 页眉写 "Published as a conference paper at ICLR 2026"；代码承诺 github.com/SamsungLabs/TurboBoA（摘要写 "will be available"，我没核对仓库是否已上线）；radar 的 paper-river 见 paper-river/TurboBoA-2602.04929.org
+
+注：非交互伴读，没有读者回应环节，所以"碰撞记录"和"读后一句话"由我给出自己的判断，不代表读者。
+符号约定：W 是一层的权重 (d_out x d_in)，行 = 输出通道 (out-channel)，列 = 输入通道；X 是该层输入；Q 是量化后的权重；ΔW = Q - W 加上后续补偿；
+H = H_in (x) H_out 是 Kronecker 结构的 Hessian（二阶近似，描述"权重怎么动会让输出误差变多少"）；X~ 是全精度模型里该层的输入，ΔX = X - X~。
+凡是我自己推出来而论文没明说的，会标 *[我的推断]*。
+
+* 全局地图
+
+** 一句话摘要
+
+GPTQ -> BoA 这条线：BoA 用 attention 重建误差把输出通道之间的耦合算进 Hessian，精度大涨，但代价是输出通道必须一行一行顺序量化；
+TurboBoA 做三件事：(1) 一次量化 N 行并给出联立约束下的闭式补偿，(2) 把前面已量化层传下来的输入偏差也补进去，(3) 每组行量化前现算量化格，最后用坐标下降精修 scale。
+
+** 结构地图
+
+#+begin_example
+  问题：BoA 精度好但慢（out-channel 必须顺序量化）；且有两处没做好
+     |
+     +-- [2] 背景：GPTQ 的更新式 (式 3)；BoA 的 Hessian = H_in (x) H_out，H_out 不再是单位阵 (表 1)
+     |
+     +-- [3.1] F1 联合量化 N 行 -----> 命题 3.1（闭式）  管"速度"
+     |
+     +-- [3.2] F2 补前序层误差 ΔX ---> 命题 3.2（闭式）  管"精度"
+     |
+     +-- [3.3] F3 现算格 + CD 精修 --> 命题 3.3（闭式）  管"精度"
+     |
+     +-- [4.1] 设置：128 x 2048 的 WikiText-2 校准；Llama 系；H100
+     +-- [4.2] 消融：表 2 (N 与时间)、表 3 (F2/F3)
+     +-- [4.3] 对比：表 4 (只量化权重)、表 5 (权重+激活)；附录 F 补 GPTAQ、W4A4、CD 轮数
+#+end_example
+
+** 段落分类（Agent 判断，读者可覆盖）
+
+- [骨] 摘要；第 1 节贡献列表；3.1 开头到命题 3.1；3.2 里"式 6 的拆项"和命题 3.2；3.3 的两个问题和命题 3.3；4.2 的"加速"和"性能提升"两段。
+- [肌] 表 2、表 3、表 4、表 5；附录 F.1、F.2、F.4（数字证据）。
+- [筋] 第 2.1 节综述、4.1 的数据集清单、附录 B、G（GPTAQ 伪代码）。
+- 附录 C、D、E 是三个命题的证明，我没有逐行推导，只核对了命题陈述和算法 1 里的对应式子是否一致（一致）。
+
+* 逐段伴读
+
+** 段 1：BoA 为什么慢（第 1 节、第 2.2 节）[骨]
+
+*** 翻译
+
+直译层：
+- "BoA introduces a significant computational bottleneck: it performs quantization sequentially across out-channels to compensate for the quantization error of each out-channel."
+  BoA 带来一个显著的计算瓶颈：它在输出通道之间顺序量化，以便补偿每个输出通道的量化误差。
+- "...the second out-channel can be quantized after compensating for the quantization error induced by the first out-channel, which differs from GPTQ that quantizes all out-channels simultaneously."
+  第二个输出通道要等第一个的量化误差补偿完才能量化，这和 GPTQ 同时量化所有输出通道不同。
+
+意译层：GPTQ 假设各输出通道互不相干（H_out = I），所以一整层的所有行可以并行，只在列方向上逐列补偿。
+BoA 的 Hessian 里 H_out 是稠密的（表 1：例如 Q 投影的 H_out = K_h^T K_h），行与行互相影响，第 i 行的舍入误差得靠后面的行去抹平，于是行必须排队。
+BoA 自己的缓解办法是各个 attention head 之间并行（假设头与头独立），但每个头内部仍然是顺序的。
+
+*** 结构标注
+
+核心问题陈述。后面三个创新里，只有 F1 对着"慢"，F2 和 F3 是顺手修 BoA 的另外两个缺点。
+
+*** 注疏
+
+*源流*：GPTQ 的行并行不是白得的，是靠 H_out = I 这个假设换来的。BoA 放弃这个假设换精度，TurboBoA 想在两者之间找折中，而且是 "精确折中"，不是回到 H_out = I。
+
+*** 碰撞记录
+
+我觉得作者最想让你接受的一点：行之间的耦合可以在"一组行"内部一次性处理，不必逐行。你接受吗？
+我的看法是：数学上成立（命题 3.1 是带等式约束的二次最小化，闭式解），但"组内各行的取整互相看不见"这一点在论文里只能靠实验说服，没有误差界（作者承认 "We leave a formal theoretical characterization of the error bounds with respect to N as an interesting open question"）。
+
+** 段 2：联合量化 N 行（3.1）[骨]
+
+*** 翻译
+
+直译层：
+- "TurboBoA quantizes multiple N out-channels simultaneously, thereby reducing the number of sequential operations."
+  TurboBoA 同时量化 N 个输出通道，从而减少顺序操作的次数。
+- "while N out-channels are quantized together as if they were mutually independent (as in GPTQ), we explicitly incorporate their dependencies into the error compensation step."
+  N 个输出通道像互相独立那样（和 GPTQ 一样）一起量化，但我们把它们之间的依赖显式放进误差补偿这一步。
+
+意译层：Llama3-8B 的 Q/K/V 投影每个头有 128 个输出通道，BoA 要 128 步；N=16 就是 8 步。
+组内 16 行用 GPTQ 的方式一起取整；取整完以后，剩下的行用一个联立方程一次补偿掉这 16 行的误差。
+这个联立方程就是式 4：在"前 N 行被钉死为量化值"的等式约束下，最小化 attention 重建误差。命题 3.1 给出闭式解（式 5）：
+更新量 = - [U_out^T]_{N:,B} * ([U_out^T]_{B,B})^{-1} * (W_B - Q_B)，其中 U_out 是 H_out 逆矩阵的 Cholesky 因子。
+
+*** 结构标注
+
+方法的第一块核心：把"逐行补偿"换成"逐组联立补偿"。
+
+*** 注疏
+
+*[我的推断]* N=1 时 B 只有一行，[U_out^T]_{B,B} 是标量，式 5 退化成 BoA 的单行补偿；N 取满（没有剩余行）则没有补偿可做，等价于 GPTQ。
+论文表 2 的脚注只明说了后一半："TurboBoA reduces to GPTQ under N=64 for Llama3.2-1B and N=128 for other models"（因此 N 等于每个头的输出通道数）。
+
+*** 碰撞记录
+
+代价是"可用来补偿的行变少了"：论文举例，第一行原本有 127 行帮它补偿，N=16 时只剩 112 行（127 -> 112）。
+作者的回答是实验：表 2 里 N 从 1 到 64，Wiki2 困惑度基本不动。我下一节看数字。
+
+** 段 3：速度账（4.2 的"Speedup"和表 2）[骨 + 肌]
+
+*** 翻译
+
+直译层："when N=16, TurboBoA achieves more than a three-fold speedup. In particular, for the 70B model, this translates to a saving of 9~12 hours in absolute terms."
+N=16 时 TurboBoA 加速三倍以上；对 70B 模型，这相当于绝对时间节省 9 到 12 小时。
+
+意译层与核对：表 2 是 INT2 + QuaRot 之后的数字，"Time" 只对应 F1（联合量化），没有 F2/F3。
+- Llama3.2-1B：BoA 13.32 min -> N=16 时 4.363 min（约 3.05x）；Wiki2 40.40 -> 41.85。
+- Llama3.2-3B：59.94 -> 12.70 min（约 4.7x）；32.26 -> 31.99。
+- Llama3-8B：94.75 -> 25.30 min（约 3.7x）；15.20 -> 15.41。
+- Llama3.1-70B：16.99 h -> 5.636 h（约 3.0x，省 11.4 h）；7.726 -> 7.758。N=4 时 7.683 h（省 9.3 h），N=64 时 4.885 h（省 12.1 h），这就是"9~12 小时"的来源。
+
+注意口径：摘要和结论里的 "more than three-fold" 指的是 F1 单独的耗时。含 F2、F3 的完整 TurboBoA（表 3，N=16）是：
+1B 6.263 min（约 2.1x）、3B 17.71 min（约 3.4x）、8B 40.20 min（约 2.4x）。论文没有给出 70B 完整 TurboBoA 的耗时。
+
+*** 结构标注
+
+对 F1 的证据；同时是整篇最需要读准口径的地方。
+
+*** 碰撞记录
+
+我觉得最可疑的一点：它只和 BoA 比时间，没有 GPTQ 的耗时。"比 BoA 快 3 倍"离"和 GPTQ 一样快"还有多远，论文没回答。
+原文只在引言里说 BoA "substantially less efficient than GPTQ"。
+
+** 段 4：补上前序层的欠账（3.2）[骨]
+
+*** 翻译
+
+直译层："errors produced in one layer propagate to subsequent layers by perturbing their input distributions, and these deviations accumulate as the network depth increases."
+一层产生的误差会扰动后续层的输入分布，这些偏差随网络加深而累积。
+
+意译层：量化是逐层做的，轮到第 l 层时，它的输入 X 已经是"前面各层都量化过"的版本，不再是全精度输入 X~。
+论文把输出误差拆成两项（式 6）：G ΔW X（本层量化带来的）加 G W ΔX（输入偏差带来的）。BoA 只管第一项；TurboBoA 把第二项也放进目标函数（式 7），命题 3.2 给出闭式更新（式 8），
+比式 5 多出一项 W_B R H_in^{-1}，其中 R = ΔX X^T。实现上乘一个稳定系数 α（论文试了 {0.05, 0.125, 0.25}，每个模型取最好的）。
+
+*** 结构标注
+
+方法的第二块核心。思路来自 GPTAQ (Li et al., 2025)；论文自己说清楚了区别：GPTAQ 假设 H_out = I，TurboBoA 要处理稠密的 H_out，所以推导更复杂（附录 D）。
+
+*** 注疏
+
+*对手*：这一项要多做一次全精度模型的前向来拿 X~。论文承认开销 "more noticeable"，但说是一次性成本，因为 X~ 与量化过程无关。
+附录 F.2 直接和 GPTAQ 比（INT2、无变换）：Llama3-8B Wiki2 19.29 -> 17.83，零样本准确率 34.36 -> 44.87；Llama-3.2-3B 47.90 -> 33.42，34.31 -> 42.03。
+这支持 "考虑 H_out 耦合" 的价值，但注意绝对水平：这是 INT2 无变换，两个方法都很差。
+
+*** 碰撞记录
+
+α 是手工挑的超参（"reported the best-performing result for each model"）。论文没有说明挑选依据是 Wiki2 测试集困惑度还是校准集上的指标；我不知道，原文没写。
+
+** 段 5：量化格跟着权重走（3.3）[骨]
+
+*** 翻译
+
+直译层："once initialized, the quantization grid remains fixed throughout the iterative process... However, since out-channels are continuously updated due to the error compensation, the initial grid becomes misaligned with the updated weights."
+一旦初始化，量化格在整个迭代过程中保持不变……然而输出通道因为误差补偿不断被更新，初始的格就和更新后的权重错位了。
+
+意译层：BoA 一开始按原权重定好每行的 scale，之后行被补偿改动了，格子却没动。TurboBoA 在每组行被量化之前，用已经被补偿过的权重重新算这组行的 scale（只算这 N 行，省开销）。
+第二处：BoA 的 scale 是按"本层重建误差"选的，而不是 attention 重建误差。所以最后冻结整数权重 W_int，只调 scale，目标换成式 9（含 ΔX 项），
+用坐标下降（一次改一个 scale，别的不动）；命题 3.3 给出每一步的闭式更新。论文只跑 1 轮（附录 F.4：第一轮拿走几乎全部损失下降，1 到 2 轮的困惑度基本不变）。
+
+*** 结构标注
+
+方法第三块核心；是两处小修补，不是新范式。
+
+*** 碰撞记录
+
+表 3 说明 F2 的贡献比 F3 大（1B：41.85 -> F2 37.15，F3 39.45），两者叠加最好（33.33）。附录 F.4 的表 9 有个细节：1B 上 n_iter=2 时 Wiki2 32.28，但 C4 反而 88.03（n_iter=1 是 85.55），说明多轮不一定更好，论文取 1 轮是对的。
+
+** 段 6：对比实验（4.3，表 4 与表 5）[肌]
+
+*** 翻译
+
+结论性数字（均为论文表格，QuaRot/SpinQuant/OSTQuant 先变换，再用各量化器）：
+- INT2 只量化权重，QuaRot 变换后，Wiki2 困惑度，GPTQ / BoA / TurboBoA：Llama3.2-1B 54.28 / 40.86 / 33.33；Llama3-8B 18.28 / 15.24 / 13.54；Llama2-7B 22.05 / 10.42 / 9.108；Llama2-13B 9.593 / 8.237 / 7.337。FP16 是 13.16、6.139、5.473、4.885。
+- INT2 零样本平均准确率（8 个任务），Llama3-8B：GPTQ 45.02，BoA 50.29，TurboBoA 52.59，FP16 70.34。
+- INT3 差距收窄：Llama3-8B Wiki2 GPTQ 7.490 / BoA 7.145 / TurboBoA 7.116，FP16 6.139。
+- W2A4KV16（SpinQuant 变换），Llama3-8B Wiki2：GPTQ 26.35，BoA 17.31，TurboBoA 15.43。
+- W4A4（附录 F.3）几乎拉平：SpinQuant 下 Llama3-8B Wiki2 GPTQ 7.636 / BoA 7.496 / TurboBoA 7.474。
+
+*** 结构标注
+
+证据。核心信息：TurboBoA 的收益在越低的比特越大，4 比特几乎没有差别。
+
+*** 注疏
+
+*同构（侧光）*：这和任何"补偿型"方法的规律一致：误差小的时候补偿项没得补，误差大的时候补偿才显出价值。放在这里是我的类比，论文没这么说，只写了 "performance gap ... narrows in this regime, as 4-bit quantization preserves most of the original FP accuracy"。
+
+*** 碰撞记录
+
+要问的问题：INT2 的数字有实用意义吗？Llama3-8B INT2 最好是 Wiki2 13.54 对 FP16 的 6.139，零样本 52.59 对 70.34，差距仍然很大。
+论文也没有评测 MMLU、GSM8K、长上下文等下游任务，评测只有 Wiki2/C4 困惑度和 8 个常识零样本任务。校准数据用的是 WikiText-2，所以 Wiki2 困惑度是同分布评测，C4 才是跨分布（趋势一致）。
+
+** 段 7：硬件、模型规模与没说的事（4.1、结论）[筋]
+
+作者从"方法"过渡到"设置"：
+- 硬件：NVIDIA H100 80GB；多数模型一张卡，70B 用两张卡 "to accommodate its larger memory requirements"。
+- 模型：Llama-3.2-1B/3B、Llama-3-8B、Llama-2-7B/13B（主表）；Llama-3.1-70B 只出现在表 2 的耗时与 INT2 Wiki2 里（没有出现在表 4、表 5 的零样本表）。论文没有测更大的模型，也没有 Qwen、MoE 等其他家族。
+- 峰值显存：论文没有给。只有"70B 要两张 80GB"这一句。
+- 与 GPTQ 的耗时对比：没有。
+- 量化形式：式 2 写的是 channel-wise（每个输出通道一个 scale）；分组量化论文没有提。
+- 部署侧：纯粹是量化算法，没有推理 kernel 或端到端吞吐。
+
+* 旁逸
+
+BoA、TurboBoA 的"行组"结构和数值线性代数里"块 Gauss-Seidel / 分块 LDL 消元"是同一个形状：逐元素消元（N=1）慢但数据依赖最细，分块消元一次处理一块，块内联立求解，块间做舒尔补更新。
+命题 3.1 里 [U_out^T]_{N:,B} [U_out^T]_{B,B}^{-1} 的形状就是一次舒尔补的更新系数。这是我的类比，论文没提。
+
+* 全文复盘
+
+** 理解轨迹
+
+- 段 1、2：通过。BoA 为什么串行、联合量化怎么补偿，数学上自洽。
+- 段 3：停留。速度的口径（只算 F1）和缺 GPTQ 对照。
+- 段 4：基本通过，但 α 的选择依据不明。
+- 段 5：通过。
+- 段 6：停留。INT2 的相对提升大，绝对水平低；W4A4 几乎无差别。
+
+** 读后一句话（Agent 自答）
+
+L2 级别的判断：这篇的真正贡献是把 BoA 变成"用得起"的，同时顺带修了两处精度；它讲的"3 倍"是实验室条件下 F1 单独的数字，完整方法在小模型上大约 2 到 3.4 倍。
+
+** 终局问题
+
+N 从 1 一路加到 64 都几乎无损，说明"行与行必须顺序补偿"这个约束本身有多少是真的？如果真正要紧的只有少数几个行，更好的分组方式（按 H_out 的耦合强度分组而不是按顺序切）会不会比 "每 16 行一组" 更快更准？
+
+** 术语表
+
+| 英文 | 中文 | 本文含义 | 出现位置 |
+| out-channel | 输出通道 | 权重矩阵的一行 | 第 1、3.1 节 |
+| backpropagation-free PTQ | 免反向传播的训练后量化 | 只靠二阶近似和闭式更新，不跑梯度训练 | 摘要 |
+| Hessian-guided error compensation | Hessian 引导的误差补偿 | 量化一个权重，用 Hessian 算出其他权重该怎么改来抵消误差 | 第 2.2 节 |
+| H = H_in (x) H_out | Kronecker 结构 Hessian | 输入维度与输出维度的二阶信息分开 | 表 1 |
+| attention reconstruction error | attention 重建误差 | 量化前后 attention 计算结果的差 | 第 2.2、3 节 |
+| input deviation ΔX | 输入偏差 | 前面已量化层让本层输入偏离全精度输入的量 | 第 3.2 节 |
+| stabilization coefficient α | 稳定系数 | 乘在 ΔX 补偿项上，防数值不稳 | 第 4.1 节 |
+| coordinate descent (CD) | 坐标下降 | 一次只改一个 scale，其他固定 | 第 3.3 节 |
+| QuaRot / SpinQuant / OSTQuant | 旋转/变换类离群值抑制 | 先变换再量化的前处理，与本方法正交 | 第 4.3 节 |
+
+** 下一步线索
+
+- 前序：GPTQ (arXiv:2210.17323)、BoA (Kim et al., 2025)、GPTAQ (Li et al., 2025)。TurboBoA 的 F2 直接来自 GPTAQ，对照附录 D 和附录 G 读。
+- 想验证"N 越大几乎无损"，读表 2（正文）；想看 F2/F3 各自贡献，读表 3；想看没有变换时的表现，读附录表 6。
+- radar 里同 bucket 的 PTQ 论文可作横向对照：见 INDEX.md。
