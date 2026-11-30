@@ -1,0 +1,341 @@
+#+title: 伴读：MXFP4 for LLM Inference: Complementary Post-Training Quantization Techniques and Their Interactions
+#+date: [2026-11-29 Sun 22:57]
+#+filetags: :reading:
+#+identifier: 20261129T225713
+#+source: arXiv:2611.32873v1 (https://arxiv.org/abs/2611.32873), AMD Research, 2026-11-24
+#+authors: Natalia Frumkin, Alireza Khodamoradi, Kristof Denolf, Eric Dellinger, Stuart Biles
+
+说明：本次伴读是非交互模式（由 agent 单独完成）。skill 里需要读者当场回应的环节（注疏的"先问"、碰撞提问、读后一句话），这里把问题写出来、把 agent 自己的判断标成"agent 判断"，读者回应栏留空，读者可覆盖。文中数字均来自论文正文与表格；论文没给的信息明确写"论文未说明"。图 1/4/5 等散点图的原始数据点在文本抽取里丢失，只引用正文和表格给出的数字。
+
+* 全局地图
+
+** 一句话摘要
+
+在六个 LLM（Llama 与 Qwen3 各三档）上，把 Hadamard 旋转粒度、PTQ 算法（RTN/GPTQ/Qronos）、scale 选择（Stats/MSE/Midmax）当作可组合的旋转钮，扫一遍 MXFP6/MXFP4/NVFP4，结论是"配方依赖格式"：MXFP4 吃块旋转和纠错型 PTQ，NVFP4 吃不到旋转的好处；作者还提出免校准的 Midmax，并发现 MXFP6 激活 + MXFP4 权重（A6W4）在 Llama-3.1-8B-Instruct 的三个任务上追平或略超自家 BF16。
+
+** 结构地图
+
+#+begin_example
+1 Introduction  --- 动机：格式 vs 配方 谁决定精度？（现有比较都把每个格式绑死一套配方）
+   |
+2 Background   --- 量化公式 / BFP / MXFP4 vs NVFP4 的 scale 计算 / PTQ 算法 / Hadamard
+   |
+3 PTQ 配置     --- 五条轴: 块 scale 格式 | scale 选择(Stats/MSE/Midmax) | 旋转(None/16/32/Full)
+   |                       | PTQ(RTN/GPTQ/Qronos) | 精度(A4W4/A6W4/A6W6)
+   |              + 新东西: Midmax(式9), 给 MXFP4 加 macroscale(式7,8)
+   |
+4 Results
+   4.1 配方和格式同样重要  (图1)
+   4.2 旋转 x PTQ         (图2)  --> MXFP4 受益, NVFP4 不受益
+   4.3 PTQ 算法依赖模型/格式 (图3, 无通用赢家)
+   4.4 Midmax              (图4)  --> 0.12% 平均, 67% 配置胜
+   4.5 macroscale 给 MXFP4 (图5, 表3) --> 平均 -0.66~-0.85, 个别任务有增益
+   4.6 联合评估            (表4,5) --> 没有统一配方
+   |
+5 Conclusion + Appendix (图6-11, 表6 最优/最差/gap)
+#+end_example
+
+** 段落分类（agent 判断，读者可覆盖）
+
+- [骨] 1 节第三段（"our central finding ..." 和 contributions）：核心论点——配方依赖格式。
+- [骨] 3 节 Scale Selection 段 + Midmax 公式段：论文唯一的新方法。
+- [骨] 4.2 节第一二段：旋转对 MXFP4 与 NVFP4 方向相反。
+- [骨] 4.4 节：Midmax 的实证。
+- [骨] 4.5 节：macroscale 不迁移。
+- [骨] 4.6 节末段 + 5 节：结论"评估整套配方"。
+- [肌] 4.1、4.3 节、表 3/4/5/6、附录 A 的 macroscale 细分（WinoGrande/GSM8K）。
+- [肌] 2.1-2.4 节背景（式 1-8）：支撑 Midmax 与 macroscale 的前置知识。
+- [筋] 1 节开头对 FP8、BFP、OCP 的铺垫；3 节 Precision Configurations 与 PTQ Algorithms 的定义段。
+
+* 逐段伴读记录
+
+** 第 1 段：问题设定——格式 vs 配方（骨）
+
+*** 翻译
+
+直译层（信）：
+
+"These comparisons, however, typically pair each format with a single fixed set of complementary techniques, which makes it difficult to tell how much of the observed behavior comes from the format and how much from the Hadamard rotation, PTQ algorithm, and scale-selection strategy applied alongside it."
+这些比较通常把每个格式配上单独一套固定的互补技术，因此很难分辨观察到的表现有多少来自格式本身，有多少来自与之搭配的 Hadamard 旋转（Hadamard rotation）、PTQ 算法和 scale 选择策略（scale-selection strategy）。
+
+意译层（达）：
+
+之前的论文说"NVFP4 比 MXFP4 好"，往往是 NVFP4 配一套、MXFP4 配一套（甚至两边用同一个现成 PTQ），于是你分不清是格式赢了，还是配方碰巧对它更友好。这篇的做法是把配方拆开，一个轴一个轴地扫，让"格式"和"配方"各自的贡献显形。
+
+点睛层（雅，按需）：这里的 "recipe"（配方）是论文后面反复出现的词，指"旋转 + PTQ + scale 选择 + 精度"的整套组合。它不是单个算法名。
+
+*** 结构标注
+
+全文问题意识的来源，后面所有扫描实验都是为了回答这一句。
+
+*** 注疏
+
+（先问）读者栏："你之前认为 MXFP4 和 NVFP4 的精度差距，主要是格式本身的差距吗？" 回应：（留空）
+
+agent 给一条对手光：Egiazarian 等人（论文引用 [11]）的结论是 NVFP4 在相同现成 PTQ 下领先 MXFP4；Chhugani 等人（[12]）用专门的 scale 技巧把差距缩到 1% 以内。本文不是反驳它们，是说"每个比较只取了配方空间里的一个点"。
+
+*** 碰撞记录
+
+核心问题：作者这段最想说服你接受的一个点是——"格式的优劣必须在配方被优化之后才能比"。你接受吗？
+
+agent 判断（压力测试）：最强反驳是"工程上没人会对每个模型扫几十种配方，默认配方下的差距才是真实使用体验"。论文的回应在 4.6 节给了"默认配方"（MXFP4: GPTQ + 块旋转；NVFP4: 更常用 Qronos、旋转要小心），但同时承认没有单一最优。读者回应：（留空）
+
+** 第 2 段：贡献声明（骨）
+
+*** 翻译
+
+直译层（信）：
+
+"For MXFP4 at A4W4, Midmax scale selection, block-level Hadamard rotation, and PTQ yield approximately 3% cumulative gain over baseline, whereas NVFP4 benefits from its intrinsic macroscale and smaller block size, as well as from error-correcting PTQ algorithms."
+对于 A4W4 的 MXFP4，Midmax scale 选择、块级（block-level）Hadamard 旋转与 PTQ 合起来相对基线约有 3% 的累计增益；而 NVFP4 受益于它自带的 macroscale、更小的块，以及纠错型 PTQ 算法。
+
+意译层（达）：
+
+MXFP4 的好处来自"软件侧叠三层"：免校准的 scale 微调、块旋转、GPTQ/Qronos。NVFP4 则靠格式自己的硬件设计（16 元素块 + E4M3 scale + 张量级 macroscale），再加上纠错型 PTQ。
+
+基线的定义在 4 节：无旋转、RTN、MSE scale 选择、默认格式 macroscale 设置。
+
+*** 结构标注
+
+核心论点的数字版。注意"约 3%"是各项叠加的整体说法；表 4 里三项单独增益是 GPTQ +1.32、Block-32 旋转 +1.17、Midmax（无旋转）+0.25，论文没有给出这三项叠加的逐项消融表，3% 的精确来源在正文中未展开。
+
+*** 注疏
+
+术语首次出现：
+
+- A4W4：激活（activation）4 位、权重（weight）4 位。A6W4 则激活用 MXFP6（E2M3），权重仍是 MXFP4（E2M1）。
+- PTQ（post-training quantization，训练后量化）：不重训，用少量校准数据把权重/激活转成低比特。
+- 块旋转（block Hadamard）：把最后一维切成 h x h 的小块各自做 Hadamard 变换，而不是对整个 d 维做一次（full）。
+
+agent 给一条同构光：这和 QuaRot（[20]）一脉相承——旋转把离群值摊平；本文的新观察是"摊多大一块"和格式的 scale 粒度有关。
+
+*** 碰撞记录
+
+读者问题（读者栏留空）："约 3%"如果是百分点，在 0.5B-8B 的五项常识平均分上算大还是小？
+
+agent 判断：论文自己也说 Midmax 平均仅 +0.12%，所以这个"3%"主要来自 GPTQ 和块旋转。值得留意论文只用 ARC-E/ARC-C/HellaSwag/PIQA/WinoGrande 五个零样本任务的平均作为主指标，没有困惑度、没有长上下文或生成类任务（GSM8K 只在 Llama-3.1-8B-Instruct 上测了一次）。
+
+** 第 3 段：MXFP4 与 NVFP4 的 scale 计算（背景，肌）
+
+*** 翻译
+
+直译层（信）：
+
+MXFP4：E_block = floor(log2(max|x_i|))，Delta = 2^(E_block - e_max^elem)，E2M1 的 e_max^elem = 2。
+NVFP4：先算张量级 macroscale gamma = max(|X|) / (v_max^FP4 * v_max^E4M3)（v_max^FP4 = 6，v_max^E4M3 = 448），再给每个 16 元素块一个 E4M3 的 block scale，即把 max|x_i| / (gamma * v_max^FP4) 舍入到最近的 E4M3 可表示值。
+
+意译层（达）：
+
+MXFP4 的 scale 只能是 2 的整数次幂，而且是"向下取整"地选：块最大值先被映射进 [4, 8) 区间。因为 FP4 能表示的最大是 6，落在 (6, 8) 的值会被硬截断（clip）。NVFP4 的 scale 是 E4M3，可以不是 2 的幂，所以最大值能更贴着 6 放。
+
+*** 结构标注
+
+为 Midmax 的动机铺路：向下取整的 2 次幂 scale 系统性地截断块里最大的那批值。以上三小段（式 3-6）在支持骨架段"Midmax 动机"。
+
+** 第 4 段：Midmax（骨，全文唯一新方法）
+
+*** 翻译
+
+直译层（信）：
+
+"We propose Midmax, a calibration-free scale selection strategy that addresses this clipping issue by shifting the rounding decision boundary upward to the midpoint between v_max and the next power of two: v_mid = (v_max + 2^(e_max+1)) / 2."
+我们提出 Midmax，一种免校准（calibration-free）的 scale 选择策略：把舍入判定边界上移到 v_max 与下一个 2 的幂的中点，从而缓解这一截断问题。
+
+意译层（达）：
+
+原规则：块最大值一进 (6, 8) 就把 scale 取得偏小，值被截到 6。Midmax 规则：缩放后若块最大值小于 7（E2M1 的 v_mid），沿用紧的 scale；若大于等于 7，则把 scale 升一档（乘 2），让最大值缩进可表示范围内，不再被截。代价是舍入误差略增，换来对边界值的截断误差降低。对 E2M3，v_max = 7.5，v_mid = 7.75。
+
+*** 结构标注
+
+核心方法段。论文还写明两点实施细节：只适用于 2 次幂 scale 格式（E8M0）；在所有 E8M0 配置里 Midmax 用在权重上，激活保持 Stats。
+
+*** 注疏
+
+（先问）读者栏："如果最大值恰好 6.5，你会截断还是放大 scale？" 回应：（留空）
+
+agent 给一条源流光：这是一个"离散 scale 空间里的 clipping 阈值"问题。论文引用了 Banner 等人（[22]）对整数量化的最优截断阈值，并强调 Midmax 不改硬件数据通路，因为它只改离线/在线选 scale 的规则。
+
+*** 碰撞记录
+
+核心问题：作者最想让你接受的点是——"这个边界移到 7 是个合理的固定选择，不需要校准"。你接受吗？
+
+agent 判断（压力测试）：反驳——7.0 这个阈值是"中点"的几何选择，没有证明它对 MSE 最优；论文自己也说 Midmax "不是处处优于 MSE 这类校准策略"（4.4 节），且 Table 5 的最优 MXFP4 配置里 Midmax 与 MSE 各占三个。论文没有扫阈值（比如 6.5、7.5），所以"中点"是否最优未验证。读者回应：（留空）
+
+** 第 5 段：Hadamard 旋转粒度（骨）
+
+*** 翻译
+
+直译层（信）：
+
+"For MXFP4, every rotation granularity improves average accuracy across the three PTQ methods, with Block-16 and Block-32 producing the strongest and most consistent gains. ... NVFP4 shows the opposite trend. Rotation reduces average accuracy in eight of the nine configurations shown in Figure 2."
+对 MXFP4，每种旋转粒度在三种 PTQ 方法下平均都提升精度，Block-16 与 Block-32 增益最强且最稳定……NVFP4 则相反：图 2 的九个配置中有八个旋转使平均精度下降。
+
+意译层（达）：
+
+MXFP4 配 GPTQ 或 Qronos，块旋转比不旋转高约 0.9-1.1 个百分点，配 RTN 只高 0.44-0.64。NVFP4 九个格子里只有 Block-32 + Qronos 为正，且只有 +0.10。作者的解释是（原文用"一种可能的解释"）：NVFP4 的小块和更细的 E4M3 scale 已经抓住了局部变化，旋转没有多少残差可修。
+
+点睛层（雅）：英文原文用 "One possible explanation"，是作者自己没验证的推测。论文没有做实验隔离"块大小"与"scale 精度"两个因素各自的作用。
+
+*** 结构标注
+
+核心论点：旋转与 PTQ 互补（旋转重新分布离群值，PTQ 修剩余重构误差），且旋转效果取决于格式。同段后半句：Full 旋转对 MXFP4 增益小于块旋转，对 NVFP4 造成一些最大的下降。
+
+*** 注疏
+
+（先问）读者栏："你之前对'旋转几乎总是有益'这一默认认知，会不会被 NVFP4 这个反例动摇？" 回应：（留空）
+
+agent 给一条对手光：论文同时承认，最佳配方"不一定遵循这个趋势"——Table 5 中 Qwen3-8B 的 MXFP4 与 NVFP4 最优都是 Full 旋转，Qwen3-4B 与 Llama-3.2-3B 的 NVFP4 最优是不旋转。聚合平均与单模型最优在这里是两回事。
+
+*** 碰撞记录
+
+核心问题：作者说"块旋转优于全旋转"，但 Qwen3-8B 的 MXFP4 最优恰是 Full。这两者矛盾吗？
+
+agent 判断：不矛盾，前者是跨配置平均，后者是单模型峰值。但"Block hadamard yields better performance than full-sized rotation at A4W4"（贡献点）措辞偏强，读者读时应带着"平均意义下"这个限定。读者回应：（留空）
+
+** 第 6 段：PTQ 算法与模型/格式的依赖（肌）
+
+*** 翻译与意译
+
+"Averaged across the full MXFP4 sweep, GPTQ improves accuracy by 1.32%, while Qronos provides a 1.03% gain. NVFP4 also benefits, although more modestly, with average gains of 0.78% for GPTQ and 0.88% for Qronos."
+MXFP4 全扫描平均：GPTQ +1.32，Qronos +1.03；NVFP4：GPTQ +0.78，Qronos +0.88。小模型增益更大，大模型收窄。作者的解释：MXFP4 的粗 2 次幂 scale 留下更多可被重构优化纠正的误差。
+
+以上 2 段在支持骨架段"PTQ 效果因格式而异"。Table 5 补充：MXFP4 最优里 GPTQ 占 5/6，NVFP4 最优里 Qronos 占 5/6。
+
+** 第 7 段：Midmax 的实证（骨）
+
+*** 翻译
+
+直译层（信）：
+
+"Averaged over the full sweep, Midmax improves accuracy by 0.12% and outperforms floor rounding in 67% of the evaluated model, rotation, and PTQ combinations."
+在全扫描上平均，Midmax 提升 0.12% 精度，并在 67% 的（模型、旋转、PTQ）组合中优于向下取整。
+
+意译层（达）：
+
+细分：无旋转 +0.25（Qwen3-8B 上 +0.62）；Block-16 旋转下几乎为零；Block-32 旋转下 +0.20。配 Qronos +0.30，配 GPTQ +0.06，配 RTN +0.02。结论：Midmax 与旋转"既不完全相加，也不完全冗余"，因为两者都在对付离群值，但作用阶段不同。
+
+*** 结构标注
+
+核心证据。注意 +0.12% 的平均增益相当小；论文把卖点放在"免校准 + 多数配置不吃亏"。论文未报告多次随机种子的方差或显著性检验，所以 0.1-0.3 个百分点量级的差异是否在噪声内，论文没有说明。
+
+*** 注疏
+
+（先问）读者栏："平均 +0.12、67% 胜率，你觉得这是'有效'还是'边际'？" 回应：（留空）
+
+agent 给一条对手光：67% 意味着约三分之一的组合里 Midmax 不如向下取整。对一个只改一行舍入规则的免校准方法，这是诚实但不惊艳的结果；论文自己的措辞也是 "modest"。
+
+*** 碰撞记录
+
+核心问题：Midmax 在 Qronos 下收益最大（+0.30）而在 RTN 下几乎为零（+0.02）。你觉得为什么？
+
+agent 判断（猜测，标注为猜测）：论文给的解释是"Qronos 纠正了重构与误差传播之后，临界处的截断仍然有价值"。另一个可能（论文未验证）：RTN 的主要误差在别处，scale 边界不是瓶颈。读者回应：（留空）
+
+** 第 8 段：macroscale 迁移到 MXFP4（骨）
+
+*** 翻译
+
+直译层（信）：
+
+"At A4W4, macroscaling generally reduces average benchmark accuracy for MXFP4. ... corresponding to mean reductions of 0.66-0.85%, depending on the model."
+在 A4W4，macroscaling 通常降低 MXFP4 的平均基准精度……平均下降 0.66-0.85%，视模型而定。
+
+意译层（达）：
+
+NVFP4 里的张量级 macroscale 加到 MXFP4 上（权重用块 scale 的几何平均，激活用张量最大值，见式 7、8），平均反而掉分。但在 Llama-3.1-8B-Instruct 上，最优 MXFP4 的 GSM8K 从 79.6% 升到 81.9%，WinoGrande 77.0 到 77.2，HellaSwag 78.7 到 78.8。附录补充：A6W6 下平均效果反转为 +0.69%。
+
+*** 结构标注
+
+反例/负结果段：与"格式自带的机制可以移植"的直觉相反。作者的结论：不要无条件给 MXFP4 加 macroscale，留给特定任务与精度区间。
+
+*** 注疏
+
+（先问）读者栏："为什么 macroscale 在 NVFP4 里是'必需'，加到 MXFP4 上却掉分？" 回应：（留空）
+
+agent 给一条对手光：论文给的解释很薄——"与 MXFP4 的较大块与 2 次幂 E8M0 scale 的交互不同"；附录还猜 GSM8K 上的增益可能与"张量级范围变化仍然重要"有关，但作者自己写明"没有评估足够多的模型与数学基准来断言这一模式"。所以这里是现象，不是机制。
+
+*** 碰撞记录
+
+核心问题：权重 macroscale 取"所有块 scale 的几何平均"这个设计，你认为是最合理的选择吗？
+
+agent 判断：论文没有比较别的取法（如均值、中位数、最大值）。几何平均在对数域是均值，和 E8M0 的 2 次幂网格天然对齐，看上去合理，但是否最优论文未检验。读者回应：（留空）
+
+** 第 9 段：联合评估与 A6W4（骨）
+
+*** 翻译
+
+直译层（信）：
+
+"The appropriate unit of comparison is therefore the complete quantization configuration rather than the block format alone."
+因此合适的比较单位是完整的量化配置，而不是单看块格式。
+
+意译层（达）：
+
+表 4（平均效应）：A4W4 到 A6W4 +1.74（MXFP4）；A6W4 到 A6W6 再 +1.26；GPTQ over RTN +1.32/+0.78；Block-32 over 无旋转 +1.17/-0.45；macroscale -0.66。表 5：没有统一最优。A6W4 的结果见表 3：Llama-3.1-8B-Instruct 上 WinoGrande 78.3（BF16 78.1）、HellaSwag 80.1（80.1）、GSM8K 85.7（85.4）。
+
+*** 结构标注
+
+收束段，把前面各节的效应放到同一个坐标系。作者主动写明一个缺口：没评估 A4W6，所以不能断言"先提权重精度"是否同样或更有效。
+
+*** 注疏
+
+（先问）读者栏："'匹配或超过 BF16'你读到的是哪个量级？" 回应：（留空）
+
+agent 给一条对手光：差值分别是 +0.2、0.0、+0.3 个百分点，来自一个模型（Llama-3.1-8B-Instruct）、三个任务、论文未说明单次或多次运行，也没有置信区间。把它读作"在这三个任务上没有可见损失"比"超过 BF16"更稳妥。注意摘要说的是 "matches or exceeds our in-house BF16 baseline"（自家 BF16 基线），不是公开基线。
+
+*** 碰撞记录
+
+核心问题：A6W4 要求激活用 FP6，意味着算子需要混合精度（FP6 激活 x FP4 权重）。论文有没有告诉你这条路径在硬件上快不快？
+
+agent 判断：没有。论文没有任何吞吐、延迟、显存或内核实现数据（见下"论文未说明"）。"4 位权重存储"被保留，但激活 6 位的计算路径成本未量化。读者回应：（留空）
+
+* 全文复盘
+
+** 理解轨迹
+
+非交互模式：由 agent 给出"建议的抵抗点"，读者可覆盖。
+
+- 通过（证据扎实）：旋转对 MXFP4 与 NVFP4 方向相反（图 2、表 4、图 11 三处一致，包括 6 个模型的分模型图）；PTQ 对 MXFP4 增益更大。
+- 停留（需要自己判断）：Midmax 平均 +0.12 的意义；"约 3% 累计增益"的来源。
+- 抵抗（作者自己也只有猜测）：为何 NVFP4 不吃旋转；为何 macroscale 在 MXFP4 上 A4W4 掉分、A6W6 涨分、GSM8K 单点涨分。
+
+** 读后一句话
+
+此处不可跳过，但需要读者本人写。留给读者：（留空）
+
+agent 自己的版本（仅供参考，不代替读者）：配方比格式更决定结果，但这篇论文给出的是"在六个小模型、五个常识任务的平均上"的经验规律，距离"部署时该怎么配"还差速度数据和更大模型的验证。
+
+** 终局问题
+
+Midmax 把 scale 边界挪到 7，对 E2M1 是合理的固定点；那么当 block 里最大值的分布本身被旋转改变之后（旋转让最大值更集中），最优边界会不会随旋转粒度变化？论文显示 Midmax 在 Block-16 下增益几乎为零，在 Block-32 下又回到 +0.20，这种非单调是噪声，还是确有机制？
+
+** 术语表
+
+| 英文 | 中文 | 本文含义 | 出现位置 |
+|------|------|----------|----------|
+| MXFP4 / MXFP6 | OCP 微缩放 4 位/6 位浮点 | 32 元素块共享 E8M0（2 的幂）scale；元素 E2M1 / E2M3 | 表 1 |
+| NVFP4 | NVIDIA 4 位浮点 | 16 元素块、E4M3 scale、外加张量级 BF16 macroscale | 表 1，式 5-6 |
+| E8M0 | 8 位指数 0 位尾数 | scale 只能是 2 的整数次幂 | 2.2 节 |
+| macroscale | 张量级大尺度因子 | NVFP4 内置；本文也软件实现加到 MXFP4 上 | 3 节，式 7-8 |
+| Stats | 统计法 scale | 取块最大值、向下取整的 2 次幂 | 3 节 |
+| MSE | 最小均方误差 scale 搜索 | 用校准集在候选 scale 里选重构误差最小者 | 3 节 |
+| Midmax | 本文提出的 scale 选择 | 把舍入边界上移到 v_mid（E2M1 为 7.0），免校准，仅 E8M0 | 式 9 |
+| RTN | 就近舍入 | 无重构优化的基线 | 2.3 节 |
+| GPTQ | 逐列误差补偿 PTQ | 用加权最小二乘补偿已量化列的误差 | 3 节 |
+| Qronos | 误差传播感知 PTQ | 纠正前层累积误差，并更新尚未量化权重 | 3 节 |
+| Block-16/32/Full | 块 Hadamard 旋转粒度 | 对最后一维以 16/32/全维做旋转 | 2.4 节 |
+| A4W4 / A6W4 / A6W6 | 激活与权重位宽组合 | 激活与权重分别 4/6 位 | 3 节 |
+
+** 下一步线索
+
+- 对手与前序：Egiazarian 等人 "Bridging the gap between promise and performance for microscaling FP4 quantization"（论文 [11]），本文表 3 的外部对照来自它，建议比对其任务级最优与本文"in-house"配置的评测差异。
+- Chhugani 等人 "Unveiling the potential of quantization with MXFP4"（论文 [12]），其中 macro block scaling 和对 2 次幂 scale 截断的独立观察与 Midmax 动机直接相关。
+- Qronos（[8]）：理解 Qronos 为何对 NVFP4 更常胜。
+- QuaRot（[20]）：理解全旋转的原始动机，对照本文"块旋转优于全旋转（平均意义）"。
+
+* 论文未说明（供读者核对）
+
+- 评测所用的具体 GPU 型号：论文只写 "PyTorch 2.9.1 and ROCm 6.4" 和 LM evaluation harness，并在引言说 AMD Instinct CDNA4 提供原生 MXFP4 算术支持；是否用 AMD GPU 跑量化评测、是模拟（fake-quant）还是真实 FP4 算子，正文未明说。radar 摘要里"H100/Blackwell"并非出自论文正文，不要当作论文事实。
+- 内核、吞吐、延迟、显存：全文没有任何速度或内存数据。
+- 六个模型：Llama-3.2-1B/3B、Llama-3.1-8B、Qwen3-1.7B/4B/8B，默认用 base 版；instruction-tuned 的只有 Llama-3.1-8B（表 3，另测 GSM8K）。
+- 校准数据（来源、条数、序列长度）、GPTQ/Qronos 超参、随机种子与重复次数：未给出。
+- 表 3 中 NVFP4/MXFP4 行是 A4W4 还是其他精度：表注没有逐行写明，按上下文推断为 A4W4，但属推断。
