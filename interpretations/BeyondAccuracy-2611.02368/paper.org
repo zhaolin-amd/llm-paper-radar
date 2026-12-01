@@ -1,0 +1,53 @@
+#+title:      分数没变，不等于它还是原来那个 agent
+#+subtitle:   4-bit AWQ / GPTQ 的 coding agent：最终准确率持平，解题路径和失败方式却变了 — Beyond Accuracy: How Quantization Affects Coding Agents
+#+date:       [2026-12-01 Tue 08:00]
+#+filetags:   :paper:
+#+identifier: 20261201T080000
+#+source:     https://arxiv.org/abs/2611.02368 (v1, 2026-11-02)
+#+authors:    Areej Mehboob, Muhammad Ali Shafique, Muhammad Usman Qadeer, Hamza Farooq
+#+venue:      arXiv 2611.02368 (cs.CL)；SLMs for Agentic Systems workshop（巴黎，2026）
+
+注：按 arXiv v1 全文写。
+
+* 主角
+
+一个会写代码、跑代码、看结果再改的 coding agent。
+
+* 困境
+
+要把它部署得便宜，就得量化。以往量化的研究大多只测"一次生成"的结果，看通过率有没有掉。
+可 agent 不是一次生成：它写一版、跑一下、看反馈、再改。量化可能影响的不只是代码本身，还有它要不要调用工具、改几轮、最后怎么失败。如果只看最终得分，这些全部看不见。
+
+* 旧路
+
+单次生成场景下的结论是：量化大体上保住推理能力，模型越小、题越难，掉得越多。没人检查过在"带执行循环"的 agent 上，这个结论还成不成立，也不清楚执行循环会不会把量化带来的错误吸收掉。
+
+* 转折
+
+作者没有提新方法，换了评估的口径：不只看最终准确率，还把成功的轨迹和失败的类型拆开来看。
+
+* 解法
+
+- 数据：OJBench 的 Easy + Medium 共 115 题（Hard 所有配置都是 0%），只用 Python，3 个 seed。
+- 模型：Qwen2.5-Coder-Instruct 7B / 14B / 32B，加上 Devstral-Small-2507（24B），BF16 对比 W4A16 的 AWQ 和 GPTQ（llm-compressor，256 条校准样本、最长 1024 token）。
+- agent：只有一个工具 python_executor，最多 5 次调用，vLLM 服务。
+- 指标：最终准确率、一次解出 vs 循环解出、有效工具使用率、不合规调用率、失败类型（运行时异常 / 答案错误 / 超时 / 编译错误 / 超内存）。
+- 统计：配对 McNemar、Fisher、卡方、Holm 校正；同一题的 3 个 seed 相关，所以还按题目做 cluster bootstrap 和置换检验。
+
+* 结局
+
+- 最终准确率：八个 BF16 对量化的比较里，没有一个在校正后显著下降。Qwen-32B 掉得最多，约 3 点，p=0.051（按题目）。
+- 行为：Qwen-7B 的 AWQ 把一次解出从 17 降到 0，循环解出从 10 升到 25；Qwen-32B 所有成功都用了工具；Devstral 几乎不发出有效的工具调用，GPTQ 下有效调用率从 8.7% 掉到 1.2%。
+- 失败：Qwen-32B 的编译错误明显更多，量化后略升；Devstral 的失败从运行时异常转向答案错误和超时，两种量化器下都显著。
+- 存储缩小约 3.4×。
+
+* 内核
+
+最终得分是一个压缩后的指标。量化会改变 agent 达到这个分数的路径，所以评估量化后的 agent 要同时看：成功的路径是什么、用没用工具、失败时是怎么失败的。
+
+* 读完要打的折扣
+
+- 绝对准确率很低（总体 4.6% 到 13.9%），"没有显著下降"的统计功效有限。
+- Devstral 的工具调用大多不符合 schema（BF16 下 76.9%），所以它的"行为变化"很大程度上反映的是 scaffold 与模型不匹配。
+- 只有一个 benchmark、一个 scaffold、只有 4-bit；没有速度和显存数据；校准样本只有 256 × 1024 token。
+- 最稳的发现是 Qwen-7B 的轨迹改变（按题目统计仍显著，在两种精度都解出的题上 AWQ 下 8 题全部从一次解出变成循环解出）。

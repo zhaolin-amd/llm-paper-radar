@@ -1,0 +1,65 @@
+#+title:      量化要对"agent 自己写的话"负责，不对它读到的话负责
+#+subtitle:   用 BF16 的 agent 会话做校准，只在模型写的 token 上算损失，3-bit 以下也能跑完 DeepSWE — NariQ: Sub-3-Bit Quantization for Long-Horizon Agentic Tasks
+#+date:       [2026-12-01 Tue 08:00]
+#+filetags:   :paper:
+#+identifier: 20261201T080000
+#+source:     https://arxiv.org/abs/2611.26157 (v1, 2026-11-19)
+#+authors:    Doyeob Kim
+#+venue:      arXiv 2611.26157 (cs.LG)；Nari Labs
+
+注：按 arXiv v1 全文写。
+
+* 主角
+
+一个想在 8 到 32 GB 显卡上跑 27B agent 模型的人。要把权重压到 3 bit 甚至更低。
+
+* 困境
+
+agent 干的活是这样的：一个 DeepSWE 任务平均 150 次工具调用、50 分钟，中位上下文 92K token。这种任务对量化特别敏感。
+已有的 ≤3-bit 量化文件在 AIME 这类短任务上和 BF16 差不多，可到了 DeepSWE，在 Unsloth 公布的结果里，最多只解出 BF16 的 72%，有的只有 24%。
+
+原因之一是校准：常用的是短网页文本，评估看 perplexity，对每个 token 一视同仁。但一个 agent 的读写比例很悬殊：工具输出和文件内容一大堆，真正由模型写出来的只是一小部分，而任务成败取决于这一小部分。
+
+* 旧路
+
+两条路。一条是换更好的码：QuIP#、QTIP 把权重随机旋转成近高斯，再用 trellis 码量化。这条路作者认为已经快走到头了：2-bit 下 trellis 的均方误差 0.069，距率失真界 0.063 只差约 10%。
+另一条是更聪明地分配位宽：RCO、EvoPress 用端到端梯度搜索每个模块给几 bit。
+
+* 转折
+
+作者的问法变了：不问"码还能怎么改"，而问"量化后的 agent 必须把哪些 token 写对？"
+
+于是三件事一起变：损失算在哪些 token 上，每个模块给几 bit，校准数据从哪来。
+
+* 解法
+
+保留标准 trellis 码，加四个改动：
+
+- *损失只算模型写的 token*：对 BF16 生成的位置取 KL(p_BF16 ‖ p_θ̂)，前缀（含工具输出）照样输入，只是不对它们求损失。
+- *逐模块损失分配位宽*：把端到端梯度读成各模块自己的损失项，并按码误差随位宽下降的比例（约每多一位降到 1/4）外推到别的位宽，然后解多选背包。位宽最低 2-bit，因为 1-bit 的损失估计失效。
+- *输出层按概率分 16 带*：词表 248,320，只有约 13% 的 token 在校准轨迹里被生成过。常见 token 的带多给比特，稀有 token 的带也保 2-bit。
+- *scale 调整用 70% 代码轨迹 + 30% 通用回答*：只用代码轨迹时 2.0 bpw 的 AIME 掉到 77.3%，混入通用数据后 86.0%。
+
+校准数据是 BF16 模型在开源软件任务上跑出的 agent 会话，并剔除了与 DeepSWE 共享的仓库。
+
+* 结局
+
+Qwen3.8-27B：
+
+- 3.0 bpw：DeepSWE 解出 47 个（BF16 44），Terminal Bench 63.8（BF16 62.6），AIME 98.3，RealWorldQA 82.4。
+- 2.5 bpw：46 个，60.2，AIME 96.5。
+- 2.0 bpw：33 个，52.4，AIME 86.0；DeepSWE 低 7.3 点，AIME 低 11.7 点。
+- 体积：纯文本 GGUF 10.1 / 8.4 / 6.8 GB。单卡 RTX PRO 6000 上 89 / 99 / 112 tok/s（4K 上下文）。
+
+同位宽预算下，公开发布文件的离线 KL 是 NariQ 的 1.7 到 4.9 倍。
+
+* 内核
+
+量化的目标不是"每个 token 都近似"，而是"让会决定任务成败的那几个 token 不变"。校准数据、损失和位宽分配都应该围绕模型自己写出来的内容。
+
+* 读完要打的折扣
+
+- 对手的数字来自 Unsloth 的 harness（mini-swe-agent，DeepSWE 至少 3 次），NariQ 自己是 Claude Code、每任务 1 次。论文承认相对 BF16 归一化也不能消除 harness 差异，所以"72% 对持平"不是同一 harness 下的直接对比。
+- DeepSWE 只有 113 个任务，配对差的标准误 3 点以上；"持平"是"在噪声内"，2.5 bpw 在 Terminal Bench 上是 BF16 的 96%。
+- 各项改动的贡献没有隔离（论文自己说 model-token 一步混入了额外的两倍标准误余量）。
+- 只测了一个模型；推理依赖作者自己的 llama.cpp fork，只针对 SM120 调优；MTP、KV cache、激活都没量化。
