@@ -2445,23 +2445,23 @@
       "calibration_cost_en": "Lightweight violation predictor, AUROC 0.8719, predicts before inference",
       "inference_perf_en": "Oracle adaptive execution can save 94.17% tokens with zero violations"
     },
-    "summary": "KV cache\u538b\u7f29\u901a\u8fc7\u5e73\u5747\u4efb\u52a1\u5206\u6570\u8bc4\u4f30\u4f1a\u63a9\u76d6request\u7ea7\u522b\u7684\u8d28\u91cf\u5931\u8d25\u95ee\u9898\u3002RAVEL-KV\u5bf9Mistral-7B-Instruct v0.2\u8fdb\u884c\u4e86\u7cfb\u7edf\u6027request\u7ea7\u522b\u8868\u5f81\uff0c\u572827,951\u4e2ageneration\u30019\u4e2aLongBench\u4efb\u52a1\u30014\u79cd\u538b\u7f29\u673a\u5236\u548c5\u4e2atoken\u9884\u7b97\u4e0b\u8bc4\u4f30\uff1b\u4ee5FullKV\u76f8\u5bf9\u8d28\u91cf\u635f\u5931\u5bb9\u5fcd\u5ea60.10\u4e3a\u9608\u503c\uff0c16.26%\u7684\u538b\u7f29\u8bf7\u6c42-\u914d\u7f6e\u5bf9\u8d85\u51fa\u9608\u503c\u3002\u4e00\u4e2a\u8f7b\u91cf\u7ea7\u9884\u6d4b\u5668\u53ef\u5728\u538b\u7f29\u6267\u884c\u524d\u8bc6\u522b\u8fdd\u89c4\uff0cAUROC\u8fbe0.8719\u00b10.0026\uff1brequest\u7ea7\u522boracle\u53ef\u5b9e\u73b094.17%\u7684\u5e73\u5747token\u8282\u7701\u4e14\u96f6\u8fdd\u89c4\uff0c\u8868\u660e\u81ea\u9002\u5e94\u6267\u884c\u5b58\u5728\u663e\u8457\u4f18\u5316\u7a7a\u95f4\u3002",
+    "summary": "KV cache\u538b\u7f29\u901a\u5e38\u4ee5\u5e73\u5747\u4efb\u52a1\u5206\u6570\u8bc4\u4f30\uff0c\u4f46\u8fd9\u4f1a\u63a9\u76d6request\u7ea7\u522b\u7684\u8d28\u91cf\u5931\u8d25\u3002RAVEL-KV\u5bf9Mistral-7B-Instruct v0.2\u8fdb\u884c\u7cfb\u7edf\u6027\u6d4b\u91cf\uff0c\u8986\u76d627,951\u4e2ageneration\u30019\u4e2aLongBench\u4efb\u52a1\u30014\u79cd\u538b\u7f29\u673a\u5236\u548c5\u4e2atoken\u9884\u7b97\uff0c\u5728\u8d28\u91cf\u635f\u5931\u5bb9\u5fcd\u5ea60.10\u4e0b\u53d1\u73b016.26%\u7684request-\u914d\u7f6e\u5bf9\u8fdd\u53cd\u9608\u503c\u3002\u7814\u7a76\u8fdb\u4e00\u6b65\u8bad\u7ec3\u4e86\u4e00\u4e2a\u8f7b\u91cf\u7ea7\u8fdd\u89c4\u9884\u6d4b\u5668\uff08AUROC 0.8719\u00b10.0026\uff0cAUPRC 0.5941\u00b10.0098\uff09\uff0c\u5e76\u8bc1\u660erequest\u7ea7\u522boracle\u81ea\u9002\u5e94\u6267\u884c\u53ef\u5b9e\u73b094.17%\u7684token\u8282\u7701\u4e14\u96f6\u8fdd\u89c4\uff0c\u8868\u660eKV cache\u538b\u7f29\u5e94\u88ab\u89c6\u4e3arequest\u7ea7\u522b\u98ce\u9669\u95ee\u9898\u800c\u975e\u7eaf\u7cb9\u7684\u5e73\u5747\u8d28\u91cf\u95ee\u9898\u3002",
     "highlights": [
-      "\ud83d\udcca \u57280.10\u8d28\u91cf\u635f\u5931\u5bb9\u5fcd\u5ea6\u4e0b\uff0c16.26%\u7684\u538b\u7f29\u8bf7\u6c42-\u914d\u7f6e\u5bf9\u8fdd\u53cd\u9608\u503c\uff0c\u5931\u8d25\u7387\u5f3a\u70c8\u4f9d\u8d56\u4e8e\u538b\u7f29\u673a\u5236\u548ctoken\u9884\u7b97",
-      "\ud83c\udfaf \u8f7b\u91cf\u7ea7\u8fdd\u89c4\u9884\u6d4b\u5668\u57285\u6b21\u91cd\u590drequest\u5206\u7ec4\u8bc4\u4f30\u4e2d\u8fbeAUROC 0.8719\u00b10.0026\u3001AUPRC 0.5941\u00b10.0098",
-      "\ud83d\udca1 Request\u7ea7\u522boracle\u81ea\u9002\u5e94\u6267\u884c\u53ef\u8282\u770194.17%\u5e73\u5747\u540d\u4e49token\u4e14\u96f6\u8fdd\u89c4\uff0c\u63ed\u793a\u5de8\u5927\u81ea\u9002\u5e94\u6267\u884c\u7a7a\u95f4",
-      "\u26a0\ufe0f \u5b9e\u9a8c\u4ec5\u5728Mistral-7B-Instruct v0.2\u4e0a\u8fdb\u884c\uff0c\u6700\u5927\u6a21\u578b\u89c4\u6a21\u504f\u5c0f"
+      "\ud83d\udcca \u5728\u8d28\u91cf\u635f\u5931\u5bb9\u5fcd\u5ea60.10\u4e0b\uff0c16.26%\u7684\u538b\u7f29request-\u914d\u7f6e\u5bf9\u8fdd\u53cd\u9608\u503c\uff0c\u5931\u8d25\u7387\u5f3a\u4f9d\u8d56\u4e8e\u538b\u7f29\u673a\u5236\u548ctoken\u9884\u7b97",
+      "\ud83c\udfaf \u8f7b\u91cf\u7ea7\u8fdd\u89c4\u9884\u6d4b\u5668\u5728\u63a8\u7406\u524d\u8bc6\u522b\u5931\u8d25\uff0cAUROC 0.8719\u00b10.0026\uff0cAUPRC 0.5941\u00b10.0098",
+      "\ud83d\udca1 Request\u7ea7\u522boracle\u81ea\u9002\u5e94\u6267\u884c\u53ef\u8282\u770194.17% mean nominal retained-token\uff0c\u540c\u65f6\u5b9e\u73b0\u96f6\u8fdd\u89c4",
+      "\u26a0\ufe0f \u5b9e\u9a8c\u4ec5\u5728Mistral-7B-Instruct v0.2\u4e0a\u8fdb\u884c\uff0c\u6a21\u578b\u89c4\u6a21\u8f83\u5c0f\uff1b\u9884\u6d4b\u5668\u96c6\u6210\u5230serving pipeline\u9700\u989d\u5916\u5de5\u7a0b\u5de5\u4f5c"
     ],
     "related_methods": [],
-    "summary_en": "Average task scores for KV-cache compression can hide per-request quality failures. RAVEL-KV provides a controlled, request-level characterization of KV-cache compression over 27,951 Mistral-7B-Instruct v0.2 generations across 1,331 LongBench requests, nine tasks, four compression mechanisms, and five retained-token budgets. At a FullKV-relative quality-loss tolerance of 0.10, 16.26% of compressed request\u2013configuration pairs violate the threshold, with failures strongly dependent on mechanism and budget. A lightweight predictor identifies violations before compressed execution, achieving AUROC 0.8719\u00b10.0026 and AUPRC 0.5941\u00b10.0098; a request-wise oracle reaches 94.17% mean token saving with zero violations, motivating treatment of KV-cache compression as a request-level risk problem.",
+    "summary_en": "KV cache compression is typically evaluated by average task scores, which can obscure request-level quality failures. RAVEL-KV provides a controlled, request-level characterization across 27,951 Mistral-7B-Instruct v0.2 generations, nine LongBench tasks, four compression mechanisms, and five retained-token budgets, finding that 16.26% of compressed request\u2013configuration pairs violate a FullKV-relative quality-loss tolerance of 0.10. A lightweight predictor identifies these violations before compressed execution, achieving AUROC 0.8719\u00b10.0026 and AUPRC 0.5941\u00b10.0098 across five repeated request-grouped evaluations. A request-wise oracle achieves 94.17% mean nominal retained-token saving with zero violations, motivating the reframing of KV cache compression as a request-level risk management problem.",
     "highlights_en": [
-      "\ud83d\udcca 16.26% of compressed request\u2013configuration pairs exceed the 0.10 FullKV-relative quality-loss threshold, with failures strongly dependent on mechanism and token budget",
-      "\ud83c\udfaf Lightweight violation predictor achieves AUROC 0.8719\u00b10.0026 and AUPRC 0.5941\u00b10.0098 across five repeated request-grouped evaluations, operating before compressed execution",
-      "\ud83d\udca1 Request-wise oracle adaptive execution yields 94.17% mean nominal token saving with zero violations, revealing large adaptive-execution headroom",
-      "\u26a0\ufe0f Experiments conducted only on Mistral-7B-Instruct v0.2; generalization to larger models not empirically verified"
+      "\ud83d\udcca 16.26% of compressed request\u2013configuration pairs violate a quality-loss threshold of 0.10, with failures strongly dependent on mechanism and budget",
+      "\ud83c\udfaf Lightweight pre-execution violation predictor achieves AUROC 0.8719\u00b10.0026 and AUPRC 0.5941\u00b10.0098",
+      "\ud83d\udca1 Request-wise oracle adaptive execution achieves 94.17% mean nominal retained-token saving with zero violations",
+      "\u26a0\ufe0f Experiments limited to Mistral-7B-Instruct v0.2; integrating the predictor into a serving pipeline requires additional engineering"
     ],
     "related_methods_en": [],
-    "relevance_reason_en": "This is a measurement/survey-type work whose primary contribution is a systematic characterization of request-level failure modes in KV cache compression, rather than a new compression algorithm. It evaluates 27,951 generations on Mistral-7B across 9 LongBench tasks, 4 compression mechanisms, and 5 token budgets, producing original measurement data on the distribution of request-level quality failures. The core findings (failure rates, failure predictability, adaptive execution headroom) have direct practical guidance for KV cache compression engineers making deployment decisions\u2014informing when a given compression configuration will fail on a specific request and providing a lightweight predictor. The largest model evaluated is only 7B, which is somewhat limiting, but the measurement methodology itself is generalizable; LongBench is a recognized benchmark. topic_relevance rated 4, practicality rated 3 (methodology is clear and reproducible, but integrating the predictor into a serving pipeline requires additional engineering work).",
+    "relevance_reason_en": "This is a survey/measurement-style work whose main contribution is a systematic characterization of request-level failure patterns in KV cache compression, rather than proposing a new compression algorithm. It evaluates 27,951 generations on Mistral-7B, covering 9 LongBench tasks, 4 compression mechanisms, and 5 token budgets, producing original measurement data on the distribution of request-level quality failures. The core findings\u2014failure rates, failure predictability, and adaptive execution headroom\u2014have direct practical implications for KV cache compression engineers making deployment decisions, specifically informing when a compression configuration will fail on a given request and providing a lightweight predictor. The largest model is only 7B, which is somewhat limiting, but the measurement methodology itself is generalizable; LongBench is a recognized benchmark. topic_relevance rated 4, practicality rated 3 (methodology is clear and reproducible, but integrating the predictor into a serving pipeline requires additional engineering work).",
     "seen_before": false,
     "author_affiliations": null
   },
@@ -3646,48 +3646,48 @@
       "inference_perf": "\u65e0end-to-end\u63a8\u7406\u52a0\u901f\u62a5\u544a",
       "calibration_cost": "\u9700\u8981on-policy rollouts + Bradley-Terry loss\u8bad\u7ec3\uff0c\u6210\u672c\u4e2d\u7b49",
       "peak_memory": "unknown",
-      "calibration_cost_en": "Requires on-policy rollouts + Bradley-Terry loss training; moderate cost",
+      "calibration_cost_en": "Requires on-policy rollouts plus Bradley-Terry loss training; moderate cost",
       "inference_perf_en": "No end-to-end inference acceleration reported"
     },
-    "summary": "vanilla on-policy\u84b8\u998f\uff08OPD\uff09\u5728student\u91c7\u6837rollout\u65f6\u4ec5\u5bf9student\u9009\u62e9\u7684token\u6536\u5230teacher\u8bc4\u5206\uff0c\u5f53student\u6781\u5c11\u5c1d\u8bd5teacher\u504f\u597dtoken\u65f6\u53cd\u9988\u6781\u5f31\u3002Fork Preference Distillation\uff08FPD\uff09\u8bc6\u522b\u300c\u51b3\u7b56\u5206\u53c9\u70b9\u300d\uff08teacher\u4e0efoil\u7b56\u7565\u9996\u9009token\u4e0d\u540c\u7684\u524d\u7f00\uff09\uff0c\u5728\u6b64\u7c7b\u5206\u53c9\u70b9\u53e0\u52a0soft-label Bradley-Terry\u635f\u5931\uff0c\u4f7fstudent\u76f4\u63a5\u5339\u914dteacher\u5728\u4e24\u4e2a\u5019\u9009token\u4e0a\u7684\u6761\u4ef6\u6982\u7387\u6bd4\uff0c\u5373\u4fbfstudent\u672a\u91c7\u6837\u5230teacher\u504f\u597dtoken\u4e5f\u80fd\u83b7\u5f97\u6709\u6548\u68af\u5ea6\u3002\u7406\u8bba\u5206\u6790\u8868\u660eFPD\u5c06\u504f\u597dtoken\u6982\u7387\u4ece\u03b5\u63d0\u5347\u81f31/2\u6240\u9700\u6b65\u6570\u4ece\u0398(1/(\u03b5\u00b7log(1/\u03b5)))\u964d\u81f3O(log(1/\u03b5)/\u03bb)\uff1b\u5b9e\u9a8c\u4e2dQwen3-1.7B student\u5728\u4e03\u9879benchmark\u5e73\u5747\u5206\u76f8\u6bd4vanilla OPD\u63d0\u53473.0\uff5e8.4\u70b9\uff0cQwen3-4B\u591a\u57df\u4e13\u5bb6\u84b8\u998f\u6301\u7eed\u7a33\u5b9a240\u6b65\u800cvanilla OPD\u5728\u7ea6180\u6b65\u540e\u9000\u5316\u3002",
+    "summary": "vanilla OPD\uff08on-policy distillation\uff09\u5728\u5b66\u751f\u81ea\u91c7\u6837\u7684\u51b3\u7b56\u5206\u53c9\u70b9\u53ea\u5bf9\u5b66\u751f\u5b9e\u9645\u9009\u62e9\u7684token\u7ed9teacher\u6253\u5206\uff0c\u5bfc\u81f4\u5bf9teacher\u504f\u597dtoken\u7684\u53cd\u9988\u6781\u4e3a\u7a00\u758f\u3002FPD\u5728\u8fd9\u4e9b\u5206\u53c9\u70b9\uff08teacher\u4e0efoil policy\u9996\u9009token\u4e0d\u540c\u7684\u524d\u7f00\u5904\uff09\u989d\u5916\u5f15\u5165soft-label Bradley-Terry\u635f\u5931\uff0c\u76f4\u63a5\u5bf9teacher\u7684\u6761\u4ef6odds\u8fdb\u884c\u5339\u914d\uff0c\u5373\u4f7f\u5b66\u751f\u672a\u91c7\u6837teacher\u504f\u597dtoken\u4e5f\u80fd\u63d0\u4f9b\u68af\u5ea6\u4fe1\u53f7\u3002\u7406\u8bba\u4e0a\uff0c\u5c06\u504f\u597dtoken\u6982\u7387\u4ece\u03b5\u63d0\u5347\u52301/2\u6240\u9700\u6b65\u6570\u4ecevanilla OPD\u7684\u0398(1/(\u03b5 log(1/\u03b5)))\u7f29\u77ed\u81f3FPD\u7684O(log(1/\u03b5)/\u03bb)\uff1b\u5728Qwen3-1.7B student\u642d\u914d4B/8B teacher\u7684\u4e03benchmark\u5e73\u5747\u4e0a\uff0cFPD\u5206\u522b\u63d0\u53473.0\u548c8.4\u70b9\uff0c\u4e14\u5728\u4e09\u57df240\u6b65\u8bad\u7ec3\u4e2d\u4fdd\u6301\u7a33\u5b9a\uff08vanilla OPD\u7ea6180\u6b65\u540e\u9000\u5316\uff09\u3002",
     "highlights": [
-      "\ud83c\udfaf \u5728student rollout\u7684\u51b3\u7b56\u5206\u53c9\u70b9\u589e\u52a0soft-label Bradley-Terry\u635f\u5931\uff0c\u8865\u5145vanilla OPD\u5bf9teacher\u504f\u597dtoken\u53cd\u9988\u4e0d\u8db3\u7684\u7f3a\u9677",
-      "\ud83d\udcca Qwen3-1.7B student\u642d\u914d4B/8B teacher\uff0c\u4e03\u9879benchmark\u5e73\u5747\u5206\u76f8\u6bd4vanilla OPD\u63d0\u5347+3.0\u548c+8.4\u70b9",
-      "\ud83d\udcca Qwen3-4B\u4e09\u57df\u591ateacher\u84b8\u998f\u4e2dFPD\u589e\u76ca+4.6\u70b9\uff0c\u8bad\u7ec3\u7a33\u5b9a\u81f3240\u6b65\uff1bvanilla OPD\u7ea6180\u6b65\u540e\u9000\u5316",
-      "\ud83d\udca1 \u7406\u8bba\u8bc1\u660eFPD\u5c06\u504f\u597dtoken\u6536\u655b\u6240\u9700\u68af\u5ea6\u6b65\u6570\u4ece\u0398(1/(\u03b5\u00b7log(1/\u03b5)))\u7f29\u77ed\u81f3O(log(1/\u03b5)/\u03bb)"
+      "\ud83c\udfaf \u5728\u51b3\u7b56\u5206\u53c9\u70b9\u589e\u52a0soft-label Bradley-Terry\u635f\u5931\uff0c\u5bf9\u672a\u91c7\u6837\u7684teacher\u504f\u597dtoken\u4e5f\u63d0\u4f9b\u68af\u5ea6\u53cd\u9988",
+      "\ud83d\udcca Qwen3-1.7B student\u642d\u914d4B/8B teacher\uff0c\u4e03benchmark\u5e73\u5747\u63d0\u53473.0 / 8.4\u70b9",
+      "\ud83d\udcca Qwen3-4B\u4e09\u57df\u84b8\u998f\u589e\u76ca4.6\u70b9\uff0c\u7a33\u5b9a\u8fd0\u884c240\u6b65\uff0c\u800cvanilla OPD\u7ea6180\u6b65\u9000\u5316",
+      "\ud83d\udca1 \u7406\u8bba\u6536\u655b\u6b65\u6570\u4ece\u0398(1/(\u03b5 log(1/\u03b5)))\u964d\u81f3O(log(1/\u03b5)/\u03bb)\uff0c\u6536\u655b\u663e\u8457\u52a0\u901f"
     ],
     "related_methods": [
       {
         "name": "OPD",
-        "relation": "FPD\u5728vanilla OPD\u57fa\u7840\u4e0a\u589e\u52a0\u5206\u53c9\u70b9Bradley-Terry\u635f\u5931\u4ee5\u5f25\u8865\u5176\u53cd\u9988\u4e0d\u8db3",
+        "relation": "vanilla OPD\u4e3a\u57fa\u7ebf\uff0cFPD\u5728\u5206\u53c9\u70b9\u5bf9\u5176\u6269\u5c55\u4ee5\u8865\u5145\u7a00\u758f\u53cd\u9988",
         "arxiv_id": null
       },
       {
         "name": "Bradley-Terry",
-        "relation": "FPD\u4ee5soft-label Bradley-Terry loss\u5efa\u6a21teacher/foil\u5728\u5019\u9009token\u4e0a\u7684\u504f\u597d\u6bd4",
+        "relation": "FPD\u76f4\u63a5\u91c7\u7528Bradley-Terry\u504f\u597d\u635f\u5931\u5efa\u6a21teacher\u6761\u4ef6odds",
         "arxiv_id": null
       }
     ],
-    "summary_en": "Vanilla on-policy distillation (OPD) scores only the token the student samples, leaving the student with almost no gradient signal when it rarely explores the teacher's preferred token. Fork Preference Distillation (FPD) targets decision forks\u2014prefixes where a strong teacher and a frozen foil policy disagree on the top next token\u2014and augments standard OPD with a soft-label Bradley-Terry loss that directly matches the teacher's conditional odds over the two candidates, regardless of which token the student samples. Theoretically, FPD reduces the gradient steps needed to raise a preferred token's probability from \u03b5 to 1/2 from \u0398(1/(\u03b5\u00b7log(1/\u03b5))) under vanilla OPD to O(log(1/\u03b5)/\u03bb). Empirically, with Qwen3-1.7B students and 4B/8B teachers, FPD improves the seven-benchmark average over vanilla OPD by 3.0 and 8.4 points; with Qwen3-4B specialists across three domains, FPD gains 4.6 points and remains stable over 240 updates while vanilla OPD degenerates after ~180.",
+    "summary_en": "Vanilla on-policy distillation (OPD) scores only the token the student actually samples, leaving sparse gradient signal when the student rarely selects the teacher's preferred alternative. FPD identifies decision forks\u2014prefixes where a strong teacher and a frozen foil policy disagree on the top next token\u2014and augments standard OPD with a soft-label Bradley-Terry loss that matches the teacher's conditional odds over both candidates, regardless of which token the student sampled. Theoretically, this reduces the gradient steps needed to raise the preferred token's probability from \u03b5 to 1/2 from \u0398(1/(\u03b5 log(1/\u03b5))) under vanilla OPD to O(log(1/\u03b5)/\u03bb) under FPD. Empirically, with Qwen3-1.7B students and 4B/8B teachers, FPD improves the seven-benchmark average by 3.0 and 8.4 points respectively, and remains stable over 240 training steps in three-domain distillation where vanilla OPD degenerates after ~180 steps.",
     "highlights_en": [
-      "\ud83c\udfaf Augments vanilla OPD at decision forks with a soft-label Bradley-Terry loss to provide gradient signal even when the student never samples the teacher's preferred token",
-      "\ud83d\udcca Qwen3-1.7B student with 4B/8B teachers: +3.0 and +8.4 points on seven-benchmark average over vanilla OPD at matched steps",
-      "\ud83d\udcca Qwen3-4B three-domain multi-teacher setting: +4.6 points, stable for 240 updates vs. vanilla OPD degrading after ~180",
-      "\ud83d\udca1 Theoretically reduces convergence steps from \u0398(1/(\u03b5\u00b7log(1/\u03b5))) to O(log(1/\u03b5)/\u03bb) in a two-token model"
+      "\ud83c\udfaf Augments OPD at decision forks with a soft-label Bradley-Terry loss covering unsampled teacher-preferred tokens",
+      "\ud83d\udcca Qwen3-1.7B student with 4B/8B teachers: +3.0 and +8.4 points on seven-benchmark average over vanilla OPD",
+      "\ud83d\udcca Qwen3-4B three-domain distillation: +4.6 points, stable for 240 updates vs. vanilla OPD degrading at ~180",
+      "\ud83d\udca1 Convergence steps reduced from \u0398(1/(\u03b5 log(1/\u03b5))) to O(log(1/\u03b5)/\u03bb) for raising preferred-token probability"
     ],
     "related_methods_en": [
       {
         "name": "OPD",
-        "relation": "FPD extends vanilla OPD by adding a fork-point Bradley-Terry loss to fix weak feedback",
+        "relation": "vanilla OPD is the baseline; FPD extends it at forks to address sparse feedback",
         "arxiv_id": null
       },
       {
         "name": "Bradley-Terry",
-        "relation": "FPD uses soft-label Bradley-Terry loss to model teacher/foil token preference odds",
+        "relation": "FPD directly applies the Bradley-Terry preference loss to model teacher conditional odds",
         "arxiv_id": null
       }
     ],
-    "relevance_reason_en": "FPD is an on-policy knowledge distillation method that introduces a soft-label Bradley-Terry loss at decision forks in the student's self-sampled rollout, addressing vanilla OPD's insufficient feedback on the teacher's preferred tokens. Under a Qwen3-1.7B student with 4B/8B teachers, cross-domain evaluation on math/code/instruction following shows substantial accuracy gains (+3.0 to +8.4 points) with improved training stability. The algorithmic contribution is clear and builds on the existing OPD framework without requiring custom inference kernels. However, FPD is inherently on-policy and requires rollout sampling, making training more expensive than standard SFT-KD; the largest model tested is only 4B, with no validation at larger scale; and it plays no role in inference acceleration, being purely a training-side method. Practical deployment is constrained by on-policy training overhead and dual dependency on teacher and foil policies, but overall it qualifies as a deployable distillation enhancement technique.",
+    "relevance_reason_en": "FPD is an on-policy knowledge distillation method that introduces a soft-label Bradley-Terry loss at decision forks in the student's self-sampled rollout, addressing vanilla OPD's insufficient feedback for teacher-preferred tokens. Under Qwen3-1.7B student / 4B/8B teacher settings evaluated across math, code, and instruction-following, it shows substantial accuracy gains (+3.0 to +8.4 points) with greater training stability. The algorithmic contribution is clear and built on the existing OPD framework without requiring custom inference kernels. However, the method is inherently on-policy, requiring rollout sampling, making training more expensive than standard SFT-KD; the largest model tested is only 4B and no larger-scale validation is provided; it is a training-side method with no inference acceleration role. Practicality is limited by on-policy training overhead and dual dependency on teacher and foil policies, but it overall qualifies as a deployable distillation enhancement technique.",
     "seen_before": false,
     "author_affiliations": null
   },
@@ -10136,38 +10136,26 @@
       "inference_perf": "N:M\u534a\u7ed3\u6784\u5316\u7a00\u758f\u53ef\u5229\u7528\u73b0\u6709GPU kernel\u52a0\u901f\uff0c\u4f46\u65e0\u5177\u4f53speedup\u6570\u5b57",
       "calibration_cost": "\u57fa\u4e8e\u66f2\u7387\u7edf\u8ba1\u7684\u6743\u91cd\u7ea7sparsity\u9884\u7b97\uff0c\u6821\u51c6\u6210\u672c\u672a\u660e\u786e\u8bf4\u660e",
       "peak_memory": "unknown",
-      "calibration_cost_en": "Weight-level sparsity budgeting based on curvature statistics; calibration cost not explicitly stated",
+      "calibration_cost_en": "Weight-level sparsity budgeting based on curvature statistics; calibration cost is not explicitly described",
       "inference_perf_en": "N:M semi-structured sparsity can leverage existing GPU kernel acceleration, but no specific speedup numbers are provided"
     },
-    "summary": "\u73b0\u6709\u534a\u7ed3\u6784\u5316\u526a\u679d\u65b9\u6cd5\u4ee5\u5c42\u6216\u77e9\u9635\u4e3a\u7c92\u5ea6\u5206\u914d\u7a00\u758f\u5ea6\uff0c\u5ffd\u7565\u4e86\u77e9\u9635\u5185\u90e8\u5b50\u5757\u4e4b\u95f4\u663e\u8457\u7684\u654f\u611f\u5ea6\u5dee\u5f02\uff0c\u5bfc\u81f4\u91cd\u8981\u5b50\u5757\u88ab\u8feb\u91c7\u7528\u76f8\u540c\u786c\u4ef6\u6a21\u5f0f\u3002SGHS\u5c06\u534a\u7ed3\u6784\u5316\u526a\u679d\u5efa\u6a21\u4e3a\u5168\u5c40\u7a00\u758f\u7ea6\u675f\u4e0b\u7684\u654f\u611f\u5ea6\u518d\u5206\u914d\u95ee\u9898\uff1a\u9996\u5148\u901a\u8fc7\u66f2\u7387\u7edf\u8ba1\u4f30\u8ba1\u6bcf\u4e2a\u77e9\u9635\u7684\u526a\u679d\u5bb9\u5fcd\u5ea6\uff0c\u5c06\u5168\u5c40\u76ee\u6807\u8f6c\u6362\u4e3a\u77e9\u9635\u7ea7\u9884\u7b97\uff1b\u518d\u7ed3\u5408\u5c40\u90e8\u663e\u8457\u6027\u4e0e\u63a9\u7801\u8986\u76d6\u5ea6\uff0c\u4e3a\u77e9\u9635\u5185\u5404\u5b50\u5757\u5206\u914d\u5f02\u6784N:M\u6a21\u5f0f\u3002\u5728\u591a\u4e2aLLM\u548cbenchmark\u4e0a\uff0c\u8be5\u65b9\u6cd5\u76f8\u6bd4\u7ade\u4e89\u6027\u540e\u8bad\u7ec3\u526a\u679d\u65b9\u6cd5\u8868\u73b0\u51fa\u66f4\u4f4e\u7684perplexity\u9000\u5316\u548c\u66f4\u9ad8\u7684zero-shot\u51c6\u786e\u7387\u3002",
+    "summary": "\u73b0\u6709\u534a\u7ed3\u6784\u5316\u526a\u679d\u65b9\u6cd5\u4ee5\u5c42\u6216\u77e9\u9635\u4e3a\u7c92\u5ea6\u5206\u914d\u7a00\u758f\u5ea6\uff0c\u5ffd\u7565\u4e86\u77e9\u9635\u5185\u90e8\u4e0d\u540csub-block\u7684\u654f\u611f\u5ea6\u5dee\u5f02\uff0c\u5bfc\u81f4\u91cd\u8981sub-block\u88ab\u5f3a\u5236\u5957\u7528\u8fc7\u9ad8\u7a00\u758fpattern\u3002SGHS\u5c06\u534a\u7ed3\u6784\u5316\u526a\u679d\u5efa\u6a21\u4e3a\u5168\u5c40\u7a00\u758f\u7ea6\u675f\u4e0b\u7684sensitivity\u91cd\u5206\u914d\u95ee\u9898\uff1a\u5148\u7528\u66f2\u7387\u7edf\u8ba1\u4f30\u8ba1\u6bcf\u4e2a\u77e9\u9635\u7684\u526a\u679d\u5bb9\u5fcd\u5ea6\uff0c\u5c06\u5168\u5c40\u7a00\u758f\u76ee\u6807\u8f6c\u5316\u4e3a\u77e9\u9635\u7ea7budget\uff1b\u518d\u57fa\u4e8e\u5c40\u90e8\u663e\u8457\u6027\u4e0emask\u8986\u76d6\u8bc1\u636e\u5bf9sub-block\u8bc4\u5206\uff0c\u4e3a\u77e9\u9635\u5185\u4e0d\u540csub-block\u5206\u914d\u5f02\u6784N:M pattern\u3002\u5728\u591a\u4e2aLLM\u548cbenchmark\u4e0a\uff0c\u8be5\u65b9\u6cd5\u76f8\u6bd4\u73b0\u6709\u540e\u8bad\u7ec3\u526a\u679d\u65b9\u6cd5\u5c55\u73b0\u51fa\u66f4\u4f4e\u7684perplexity\u9000\u5316\u548c\u66f4\u9ad8\u7684zero-shot\u7cbe\u5ea6\u3002",
     "highlights": [
-      "\ud83c\udfaf \u5c06\u534a\u7ed3\u6784\u5316\u526a\u679d\u5efa\u6a21\u4e3a\u654f\u611f\u5ea6\u518d\u5206\u914d\uff1a\u66f2\u7387\u7edf\u8ba1\u4f30\u8ba1\u77e9\u9635\u7ea7\u526a\u679d\u5bb9\u5fcd\u5ea6\uff0c\u5b50\u5757\u7ea7\u5f02\u6784N:M\u6a21\u5f0f\u5206\u914d",
-      "\ud83d\udca1 \u540c\u4e00\u77e9\u9635\u5185\u4e0d\u540c\u5b50\u5757\u53ef\u91c7\u7528\u4e0d\u540cN:M pattern\uff0c\u654f\u611f\u533a\u57df\u4fdd\u7559\u66f4\u5bc6\u96c6\u6a21\u5f0f\u800c\u4e0d\u6539\u53d8\u5168\u5c40\u538b\u7f29\u76ee\u6807",
-      "\ud83d\udcca \u5728\u591a\u4e2aLLM\u548cbenchmark\u4e0a\uff0cperplexity\u9000\u5316\u548czero-shot\u51c6\u786e\u7387\u5747\u4f18\u4e8e\u7ade\u4e89\u6027\u540e\u8bad\u7ec3\u526a\u679d\u65b9\u6cd5",
+      "\ud83c\udfaf \u5728\u5168\u5c40\u7a00\u758f\u7ea6\u675f\u4e0b\uff0c\u4ee5\u66f2\u7387\u7edf\u8ba1\u9a71\u52a8\u77e9\u9635\u7ea7sparsity budget\u5206\u914d\uff0c\u518d\u4ee5sub-block\u5c40\u90e8\u663e\u8457\u6027\u5206\u914d\u5f02\u6784N:M pattern",
+      "\ud83d\udca1 \u9996\u6b21\u5c06\u534a\u7ed3\u6784\u5316\u526a\u679d\u5efa\u6a21\u4e3a\u77e9\u9635\u5185sensitivity\u91cd\u5206\u914d\u95ee\u9898\uff0c\u7a81\u7834\u5c42/\u77e9\u9635\u7c92\u5ea6\u9650\u5236",
+      "\ud83d\udcca \u5728\u591a\u4e2aLLM\u548cbenchmark\u4e0aperplexity\u9000\u5316\u66f4\u4f4e\u3001zero-shot\u51c6\u786e\u7387\u66f4\u9ad8\uff08\u65e0\u5177\u4f53\u6570\u5b57\u62ab\u9732\uff09",
       "\ud83d\udd27 \u517c\u5bb9\u73b0\u6709N:M\u7a00\u758fGPU kernel\uff08\u59822:4 sparsity\u52a0\u901f\uff09\uff0c\u65e0\u9700\u91cd\u65b0\u8bad\u7ec3"
     ],
-    "related_methods": [
-      {
-        "name": "semi-structured pruning",
-        "relation": "\u73b0\u6709\u65b9\u6cd5\u4ee5\u5c42/\u77e9\u9635\u7c92\u5ea6\u5206\u914d\u7a00\u758f\u5ea6\uff0c\u672c\u6587\u7ec6\u5316\u81f3\u5b50\u5757\u7ea7",
-        "arxiv_id": null
-      }
-    ],
-    "summary_en": "Existing semi-structured pruning methods allocate sparsity at coarse layer or matrix granularity, ignoring strong intra-matrix sensitivity variation and forcing sub-blocks of differing importance into the same hardware N:M pattern. SGHS reformulates semi-structured pruning as a sensitivity redistribution problem under a global sparsity constraint: curvature statistics estimate per-matrix pruning tolerance to derive matrix-specific budgets, and local saliency combined with mask-coverage evidence assigns heterogeneous N:M patterns to sub-blocks within each matrix. Evaluated on multiple LLMs and benchmarks, the method achieves consistently lower perplexity degradation and higher zero-shot accuracy than competing post-training pruning approaches.",
+    "related_methods": [],
+    "summary_en": "Existing semi-structured pruning methods allocate sparsity at coarse layer or matrix granularity, overlooking the strong sensitivity variation among sub-blocks within a single matrix and forcing them into the same hardware sparsity pattern. SGHS reformulates semi-structured pruning as a sensitivity redistribution problem under a global sparsity constraint: curvature statistics first estimate per-matrix pruning tolerance and convert the global target into matrix-specific budgets, then local saliency and mask-coverage scores assign heterogeneous N:M patterns to individual sub-blocks within each matrix. Evaluated across multiple LLMs and benchmarks, the method consistently achieves lower perplexity degradation and higher zero-shot accuracy than competing post-training pruning approaches.",
     "highlights_en": [
-      "\ud83c\udfaf Reformulates semi-structured pruning as sensitivity redistribution: curvature-based matrix budgets + sub-block-level heterogeneous N:M pattern assignment",
-      "\ud83d\udca1 Different sub-blocks within the same matrix can adopt different N:M patterns, preserving density where the model is sensitive without altering the global compression target",
-      "\ud83d\udcca Consistently lower perplexity degradation and higher zero-shot accuracy vs. competing post-training pruning methods across multiple LLMs and benchmarks",
+      "\ud83c\udfaf Curvature-based weight-level budgeting converts a global sparsity target into per-matrix budgets, then sub-block saliency assigns heterogeneous N:M patterns within each matrix",
+      "\ud83d\udca1 Reformulates semi-structured pruning as intra-matrix sensitivity redistribution, moving beyond layer/matrix-level granularity",
+      "\ud83d\udcca Consistently lower perplexity degradation and higher zero-shot accuracy vs. competing post-training pruning methods across multiple LLMs and benchmarks (no specific numbers disclosed)",
       "\ud83d\udd27 Compatible with existing N:M sparse GPU kernels (e.g., 2:4 sparsity acceleration); no retraining required"
     ],
-    "related_methods_en": [
-      {
-        "name": "semi-structured pruning",
-        "relation": "prior methods use layer/matrix granularity; this work refines to sub-block level",
-        "arxiv_id": null
-      }
-    ],
-    "relevance_reason_en": "The paper proposes SGHS, achieving dynamic hybrid N:M sparse pruning via fine-grained sensitivity allocation, which falls squarely within the pruning_distill category. The core innovation is assigning heterogeneous N:M patterns to sub-blocks within each matrix under a global sparsity constraint, using curvature statistics to estimate matrix-level pruning tolerance. The method is post-training pruning with no retraining required and is compatible with existing N:M sparse GPU kernels (e.g., 2:4 sparsity acceleration), making the algorithm relatively straightforward. Main uncertainties: the maximum tested model scale is not explicitly disclosed, and benchmark names are not specified (only perplexity and zero-shot accuracy are mentioned), which limits topic_relevance to 4 rather than 5; calibration cost is also unclear. Overall, this is a deployable pruning solution with a practicality rating of 3.",
+    "related_methods_en": [],
+    "relevance_reason_en": "The paper proposes SGHS, achieving dynamic hybrid N:M sparse pruning via fine-grained sensitivity allocation, which falls squarely within the core scope of pruning/distillation. The key innovation is assigning heterogeneous N:M patterns to sub-blocks within each matrix under a global sparsity constraint, using curvature statistics to estimate matrix-level pruning tolerance. The method is post-training pruning with no retraining required, compatible with existing N:M sparse GPU kernels (e.g., 2:4 sparsity acceleration), and is algorithmically straightforward. Main uncertainties: the maximum tested model scale is not clearly disclosed, and benchmark names are not specified (only perplexity and zero-shot accuracy are mentioned), which limits topic_relevance to 4 rather than 5; calibration cost is also unclear. Overall, this is a deployable pruning solution with practicality rated 3.",
     "seen_before": false,
     "author_affiliations": null
   },
@@ -10750,38 +10738,43 @@
       "inference_perf": "W4A4 prefill\u541e\u54101.96-2.61\u500d\u4e8eW8A8\uff0c\u5355checkpoint\u65e0\u9700\u989d\u5916\u52a0\u8f7d\u6a21\u578b",
       "calibration_cost": "PTQ\u6821\u51c6\uff0c\u6bcf\u79cd\u6a21\u5f0f\u72ec\u7acb\u6821\u51c6\u8f93\u5165\u548c\u8c03\u6574\u91cf\uff0c\u6210\u672c\u7ea6\u6570\u767ecalibration\u6837\u672c\uff0c\u7ec6\u8282\u672a\u62ab\u9732",
       "peak_memory": "\u5355INT8 checkpoint\u540c\u65f6\u652f\u63014\u79cd\u7cbe\u5ea6\u6a21\u5f0f\uff0c\u5185\u5b58\u5f00\u9500\u672a\u8be6\u8ff0",
-      "calibration_cost_en": "PTQ calibration with independent per-mode input calibration and adjustments; cost estimated at approximately a few hundred calibration samples; details not fully disclosed.",
-      "inference_perf_en": "W4A4 prefill throughput is 1.96\u20132.61\u00d7 that of W8A8; a single checkpoint requires no additional model loading."
+      "calibration_cost_en": "PTQ calibration; each mode calibrates its inputs and adjustments independently; cost is approximately a few hundred calibration samples; details not fully disclosed.",
+      "inference_perf_en": "W4A4 prefill throughput is 1.96\u20132.61\u00d7 that of W8A8; single checkpoint requires no additional model loading."
     },
-    "summary": "LLM \u63a8\u7406\u4e2d\u4e0d\u540c\u8bf7\u6c42\u5bf9\u5ef6\u8fdf\u548c\u7cbe\u5ea6\u7684\u9700\u6c42\u4e0d\u540c\uff0c\u4f20\u7edf\u505a\u6cd5\u9700\u90e8\u7f72\u591a\u4e2a\u72ec\u7acb\u91cf\u5316\u6a21\u578b\u3002NestMSQ \u662f\u4e00\u79cd\u540e\u8bad\u7ec3\u91cf\u5316\uff08PTQ\uff09\u65b9\u6cd5\uff0c\u5c06 W4/W8 \u6743\u91cd\u5d4c\u5957\u5728\u540c\u4e00 INT8 checkpoint \u4e2d\uff0c\u652f\u6301 W4A4\u3001W8A8\u3001W4A16\u3001W8A16 \u56db\u79cd\u6a21\u5f0f\uff0c\u53ef\u5728 prefill \u4e0e decoding \u9636\u6bb5\u5206\u522b\u9009\u62e9\u7cbe\u5ea6\u3002\u6838\u5fc3\u96be\u70b9\u662f\u4e0d\u540c\u7cbe\u5ea6\u6a21\u5f0f\u7684 layer \u8f93\u5165\u548c\u820d\u5165\u8bef\u5dee\u5404\u5f02\uff0cNestMSQ \u5bf9\u6bcf\u79cd\u6a21\u5f0f\u72ec\u7acb\u6821\u51c6\u8f93\u5165\u548c\u8c03\u6574\u91cf\uff0c\u540c\u65f6\u8054\u5408\u9009\u62e9 INT8 \u6743\u91cd\uff0c\u76f8\u6bd4\u5171\u4eab\u8f93\u5165\u548c\u8c03\u6574\u91cf\u65b9\u6848\u5c06 W4A4 perplexity gap \u7f29\u5c0f 73%\u3002\u5728\u4e24\u4e2a 8B \u6a21\u578b\u4e0a\uff0c\u5404\u6a21\u5f0f\u4e0e\u5355\u72ec\u91cf\u5316\u6a21\u578b\u7684\u5e73\u5747\u7cbe\u5ea6\u5dee\u8ddd \u22641.3 \u5206\uff1bW8A8 prefill + W4A16 decoding \u5728\u4e09\u9879\u957f\u8f93\u5165\u4efb\u52a1\u4e0a\u4e0e BF16 \u5dee\u8ddd \u22642.6 \u5206\uff0c\u541e\u5410\u4e3a W8A8 \u7684 1.96\u20132.61 \u500d\u3002",
+    "summary": "LLM \u63a8\u7406\u4e2d\u4e0d\u540c\u8bf7\u6c42\u5bf9\u5ef6\u8fdf\u548c\u7cbe\u5ea6\u6709\u4e0d\u540c\u9700\u6c42\uff0c\u90e8\u7f72\u591a\u5957\u72ec\u7acb\u91cf\u5316\u6a21\u578b\u4ee3\u4ef7\u9ad8\u3002NestMSQ \u63d0\u51fa\u5d4c\u5957\u591a\u72b6\u6001 PTQ \u65b9\u6cd5\uff0c\u5355\u4e2a INT8 checkpoint \u540c\u65f6\u652f\u6301 W4A4\u3001W8A8\u3001W4A16\u3001W8A16 \u56db\u79cd\u6a21\u5f0f\uff0c\u4f7f prefill \u4e0e decoding \u9636\u6bb5\u53ef\u72ec\u7acb\u9009\u62e9\u7cbe\u5ea6\u800c\u65e0\u9700\u52a0\u8f7d\u989d\u5916\u6a21\u578b\u3002\u65b9\u6cd5\u6838\u5fc3\u662f compensation-based PTQ\uff1a\u5404\u6a21\u5f0f\u72ec\u7acb\u6821\u51c6\u8f93\u5165\u548c\u820d\u5165\u8bef\u5dee\u8865\u507f\u91cf\uff0c\u4f46 INT8 \u6743\u91cd\u8de8\u6a21\u5f0f\u8054\u5408\u786e\u5b9a\uff1b\u76f8\u6bd4\u5171\u4eab\u8f93\u5165\u4e0e\u8c03\u6574\u91cf\u7684\u57fa\u7ebf\uff0cW4A4 perplexity gap \u7f29\u5c0f 73%\u3002\u5728\u4e24\u4e2a 8B \u6a21\u578b\u4e0a\uff0c\u5404\u6a21\u5f0f\u4e0e\u5355\u72ec\u91cf\u5316\u6a21\u578b\u7684\u5e73\u5747\u7cbe\u5ea6\u5dee\u8ddd\u22641.3 \u5206\uff1bW8A8 prefill + W4A16 decoding \u5728\u4e09\u9879\u4efb\u52a1\u4e0a\u4e0e BF16 \u5dee\u8ddd\u22642.6 \u5206\uff0c\u541e\u5410\u4e3a W8A8 \u7684 1.96\u20132.61 \u500d\u3002",
     "highlights": [
-      "\ud83c\udfaf \u5355\u4e2a INT8 checkpoint \u5d4c\u5957 W4/W8 \u6743\u91cd\uff0c\u652f\u6301 W4A4/W8A8/W4A16/W8A16 \u56db\u6a21\u5f0f\uff0cprefill \u4e0e decoding \u53ef\u72ec\u7acb\u9009\u7cbe\u5ea6",
-      "\ud83d\udca1 per-mode \u72ec\u7acb\u6821\u51c6\u8f93\u5165\u548c compensation \u8c03\u6574\u91cf\uff0c\u8054\u5408\u9009\u62e9 INT8 \u6743\u91cd\uff0cW4A4 perplexity gap \u76f8\u6bd4\u5171\u4eab\u65b9\u6848\u7f29\u5c0f 73%",
-      "\ud83d\udcca \u4e24\u4e2a 8B \u6a21\u578b\u4e0a\u5404\u6a21\u5f0f\u4e0e\u5355\u72ec\u91cf\u5316\u6a21\u578b\u5e73\u5747\u7cbe\u5ea6\u5dee\u8ddd \u22641.3 \u5206\uff1bW8A8 prefill+W4A16 decoding \u541e\u5410\u4e3a W8A8 \u7684 1.96\u20132.61 \u500d",
-      "\ud83d\udd27 \u652f\u6301 continuous-batching serving\uff0c\u968f\u5e76\u53d1\u8bf7\u6c42\u6570\u53d8\u5316\u52a8\u6001\u5207\u6362\u7cbe\u5ea6\uff0c\u65e0\u9700\u52a0\u8f7d\u989d\u5916\u6a21\u578b"
+      "\ud83c\udfaf \u5355 INT8 checkpoint \u5d4c\u5957\u652f\u6301 W4A4/W8A8/W4A16/W8A16 \u56db\u6a21\u5f0f\uff0cprefill \u4e0e decoding \u53ef\u72ec\u7acb\u5207\u6362\u7cbe\u5ea6",
+      "\ud83d\udca1 per-mode \u72ec\u7acb\u6821\u51c6\u8f93\u5165\u4e0e\u8865\u507f\u91cf + \u8054\u5408 INT8 \u6743\u91cd\u9009\u62e9\uff0c\u4f7f W4A4 perplexity gap \u7f29\u5c0f 73%",
+      "\ud83d\udcca \u4e24\u4e2a 8B \u6a21\u578b\u4e0a\u5404\u6a21\u5f0f\u4e0e\u5355\u72ec\u91cf\u5316\u6a21\u578b\u5dee\u8ddd\u22641.3 average-accuracy points\uff1bW8A8 prefill + W4A16 decoding \u541e\u5410\u8fbe W8A8 \u7684 1.96\u20132.61 \u500d",
+      "\u26a0\ufe0f \u6700\u5927\u6d4b\u8bd5\u89c4\u6a21\u4e3a 8B \u6a21\u578b\uff0ccalibration \u5177\u4f53\u6210\u672c\u672a\u5145\u5206\u62ab\u9732"
     ],
     "related_methods": [
       {
         "name": "GPTQ",
-        "relation": "compensation-based PTQ \u7684\u57fa\u7840\u6846\u67b6\uff0cNestMSQ \u5728\u6b64\u4e0a\u6269\u5c55\u591a\u6a21\u5f0f\u8054\u5408\u6821\u51c6",
+        "relation": "compensation-based PTQ \u7684\u57fa\u7840\u6846\u67b6\uff0cNestMSQ \u5728\u6b64\u57fa\u7840\u4e0a\u6269\u5c55\u591a\u6a21\u5f0f\u8054\u5408\u6821\u51c6",
         "arxiv_id": "2210.17323"
+      },
+      {
+        "name": "QuIP",
+        "relation": "None",
+        "arxiv_id": null
       }
     ],
-    "summary_en": "Serving LLMs with heterogeneous latency and accuracy requirements traditionally demands separate model deployments for each precision. NestMSQ is a PTQ method that embeds W4 and W8 weights within a single INT8 checkpoint, enabling four operating modes\u2014W4A4, W8A8, W4A16, W8A16\u2014so prefill and decoding phases can each select the appropriate precision per request. The key challenge is that different precision modes induce different layer inputs and rounding errors; NestMSQ addresses this by calibrating compensation-based adjustments independently per mode while jointly selecting the shared INT8 weights. Across two 8B models, every mode stays within 1.3 average-accuracy points of a separately quantized model; W8A8 prefill combined with W4A16 decoding achieves 1.96\u20132.61\u00d7 the output throughput of W8A8 while remaining within 2.6 accuracy points of BF16 on three long-input tasks.",
+    "summary_en": "Serving LLMs across requests with different latency and accuracy requirements normally demands separate model checkpoints per precision. NestMSQ introduces a nested multi-state PTQ method in which a single INT8 checkpoint supports W4A4, W8A8, W4A16, and W8A16 modes, letting prefill and decoding stages each select precision independently without loading additional models. The key algorithmic contribution is compensation-based PTQ that calibrates rounding-error adjustments separately per mode on each mode's own inputs, while choosing the INT8 weights jointly across all modes; this closes 73% of the W4A4 perplexity gap versus a separately quantized model. Across two 8B models, every mode stays within 1.3 average-accuracy points of its separately quantized counterpart, and W8A8 prefill with W4A16 decoding achieves 1.96\u20132.61\u00d7 the output throughput of W8A8 while remaining within 2.6 points of BF16 on three tasks.",
     "highlights_en": [
-      "\ud83c\udfaf Single INT8 checkpoint nests W4/W8 weights, supporting W4A4/W8A8/W4A16/W8A16 modes with per-phase precision selection",
-      "\ud83d\udca1 Per-mode independent calibration of inputs and compensation adjustments, with joint INT8 weight selection, closes 73% of the W4A4 perplexity gap vs. shared calibration",
-      "\ud83d\udcca All modes within 1.3 average-accuracy points of separately quantized 8B models; W8A8 prefill+W4A16 decoding yields 1.96\u20132.61\u00d7 throughput over W8A8",
-      "\ud83d\udd27 Supports continuous-batching serving with dynamic precision switching as parallel request count changes, no extra model loading required"
+      "\ud83c\udfaf Single INT8 checkpoint natively supports W4A4/W8A8/W4A16/W8A16 modes; prefill and decoding precision switch independently per request",
+      "\ud83d\udca1 Per-mode calibration of inputs and compensation terms with joint INT8 weight selection closes 73% of the W4A4 perplexity gap vs. separately quantized models",
+      "\ud83d\udcca Each mode stays within 1.3 average-accuracy points of a separately quantized model across two 8B models; W8A8 prefill + W4A16 decoding yields 1.96\u20132.61\u00d7 throughput over W8A8",
+      "\u26a0\ufe0f Largest evaluated model size is 8B; calibration dataset size and cost are not fully disclosed"
     ],
     "related_methods_en": [
       {
         "name": "GPTQ",
-        "relation": "foundational compensation-based PTQ framework extended with per-mode multi-state calibration",
+        "relation": "serves as the compensation-based PTQ foundation extended to multi-mode joint calibration",
         "arxiv_id": "2210.17323"
       }
     ],
-    "relevance_reason_en": "NestMSQ proposes a nested multi-state PTQ method where a single INT8 checkpoint flexibly switches among W4A4/W8A8/W4A16/W8A16 modes, supporting different precisions for the prefill and decoding phases to cover both latency-sensitive and accuracy-sensitive scenarios. Evaluation covers standard benchmarks including MATH-500; on 8B models every mode stays within \u22641.3 points of separately quantized models, with clear engineering value. The algorithmic core is compensation-based per-mode PTQ calibration combined with joint INT8 weight selection, with a clear implementation approach. Main limitations are that the largest tested model is 8B (just at the 7B+ threshold) with no confirmed larger-scale experiments; calibration cost details are not fully disclosed; and end-to-end inference kernel integration requires engineering effort. Overall, topic relevance=5, practicality=4.",
+    "relevance_reason_en": "NestMSQ proposes a nested multi-state PTQ method in which a single INT8 checkpoint flexibly switches among W4A4/W8A8/W4A16/W8A16 modes, supporting different precisions for the prefill and decoding stages and covering both latency-sensitive and accuracy-sensitive scenarios. Evaluation covers standard benchmarks including MATH-500; on 8B models, each mode stays within 1.3 points of a separately quantized model, with clear engineering value. The algorithmic core is per-mode compensation-based PTQ calibration combined with joint INT8 weight selection, with a clear design rationale. Main limitations are that the largest tested model is 8B (just at the 7B+ threshold) with no confirmed larger-scale experiments, calibration costs are not fully disclosed, and end-to-end inference kernel integration paths require engineers to implement themselves. Overall: topic relevance = 5, practicality = 4.",
     "seen_before": false,
     "author_affiliations": null
   },
@@ -10882,30 +10875,74 @@
         "extras": {}
       }
     ],
-    "relevance_score": 0,
-    "relevance_reason": "\u8be5\u8bba\u6587\u5c5e\u4e8ePTQ\u7c7b\u522b\uff0c\u6700\u5927\u6d4b\u8bd5\u6a21\u578b\u4e3aQwen3-14B\uff0c\u4f4e\u4e8ePTQ bucket\u8981\u6c42\u76847B\u95e8\u69db\uff084B/8B/14B\u4e2d14B\u7b26\u5408\uff0c\u4f46\u6838\u5fc3\u5b9e\u9a8c\u96c6\u4e2d\u57284B/8B/14B\u4e09\u6863\uff0c\u5176\u4e2d4B\u548c8B\u5747\u4f4e\u4e8e7B\uff09\u3002\u7b49\u7b49\uff0c\u91cd\u65b0\u8bc4\u4f30\uff1a14B > 7B\uff0c\u56e0\u6b64\u4e0d\u89e6\u53d1PTQ < 7B\u786c\u95e8\u69db\u3002\u7136\u800c\uff0c\u8be5\u8bba\u6587\u62a5\u544a\u7684\u51c6\u786e\u7387\u57fa\u51c6\u672a\u77e5\uff08abstract\u672a\u660e\u786e\u5217\u51faMMLU/GSM8K/HumanEval\u7b49\u5177\u4f53benchmark\uff0c\u53ea\u63d0\u5230'competitive'/'outperforms all baselines'\u7684\u5b9a\u6027\u63cf\u8ff0\uff09\uff0c\u4e14\u6458\u8981\u4e2d\u6ca1\u6709\u4efb\u4f55\u5177\u4f53\u4e0b\u6e38benchmark\u540d\u79f0\u3002\u540c\u65f6\u8be5\u65b9\u6cd5\u4f9d\u8d56\u9010\u5c42Hessian\u77e9\u9635\u91cd\u5851\uff0c\u9700\u8981\u5b8c\u6574\u6821\u51c6\u6570\u636e\u6d41\uff0c\u7b97\u6cd5\u590d\u6742\u5ea6\u9ad8\u4e8e\u6807\u51c6GPTQ\u7ba1\u7ebf\u3002\u7efc\u5408\u8003\u91cf\uff1aaccuracy_benchmarks\u4e3aunknown\uff0c\u4e14\u6ca1\u6709\u4e0e\u5df2\u77e5\u538b\u7f29\u57fa\u51c6\uff08GPTQ/AWQ/GPTAQ\uff09\u7684\u5177\u4f53\u6570\u503c\u5bf9\u6bd4\uff08\u4ec5\u5b9a\u6027\uff09\uff0ctopic_relevance + practicality\u5f88\u53ef\u80fd\u22647\uff0c\u4e14\u4e0d\u6ee1\u8db3\u4e0eestablished compression baseline\u7684\u5934\u5bf9\u5934\u6570\u503c\u6bd4\u8f83\u8981\u6c42\uff08abstract\u4e2d\u63d0\u5230GPTQ/AWQ/GPTAQ\u4f46\u65e0\u5177\u4f53\u6570\u5b57\uff09\uff0c\u6309'No benchmark validation AND would otherwise compose to score \u2264 7'\u89c4\u5219\u89e6\u53d1hard_gate\u3002",
+    "relevance_score": 7,
+    "relevance_reason": "CMPQ\u901a\u8fc7\u6d4b\u91cf\u91cf\u5316\u8f93\u5165\u4e0e\u5168\u7cbe\u5ea6\u8f93\u5165\u7684\u6563\u5ea6\u6765\u91cd\u5851Hessian\u66f2\u7387\uff0c\u4ece\u800c\u4fee\u6b63GPTQ\u7d2f\u79ef\u91cf\u5316\u8bef\u5dee\u4f20\u64ad\u7684\u95ee\u9898\u3002\u8be5\u65b9\u6cd5\u5728GPTQ\u6846\u67b6\u4e0a\u8fdb\u884c\u6539\u8fdb\uff0c\u7b97\u6cd5\u601d\u8def\u6e05\u6670\uff0c\u5c5e\u4e8e\u8f83\u8f7b\u91cf\u7684PTQ\u589e\u5f3a\u3002\u6700\u5927\u6d4b\u8bd5\u6a21\u578b\u4e3aQwen3-14B\uff0c\u4f4e\u4e8e7B\u7684PTQ gate\u4e0d\u9002\u7528\uff08\u8be5\u6a21\u578b\u8fdc\u8d857B\uff09\u30022-bit\u5b9e\u9a8c\u4e2d\u660e\u663e\u4f18\u4e8eGPTQ\u548cAWQ collapse\u573a\u666f\uff0c\u6545\u5f52\u5165low_bits\u6876\u3002\u4e0d\u8db3\u4e4b\u5904\u5728\u4e8e\uff1a\u7f3a\u4e4f\u660e\u786e\u7684\u4e0b\u6e38benchmark\u540d\u79f0\uff08MMLU/GSM8K\u7b49\uff09\uff0c\u4e14\u6700\u5927\u6a21\u578b\u4ec514B\uff0c\u5b9e\u7528\u6027\u6709\u9650\uff1b\u6b64\u5916Hessian\u91cd\u5851\u7684\u989d\u5916\u8ba1\u7b97\u5f00\u9500\u672a\u91cf\u5316\u3002\u7efc\u5408\u8bc4\u5206\uff1atopic_relevance=4\uff08\u6709baseline\u5bf9\u6bd4\u4f46benchmark\u540d\u79f0\u672a\u77e5\uff09\uff0cpracticality=3\uff08GPTQ\u57fa\u7840\u6539\u8fdb+\u4f4e\u6821\u51c6\u6210\u672c\uff0c\u4f46\u65e0perf\u6570\u636e\u4e14\u89c4\u6a21\u504f\u5c0f\uff09\u3002",
     "relevance_breakdown": {
-      "hard_gate": true,
-      "topic_relevance": 0,
-      "practicality": 0,
-      "compression_type": "ptq",
-      "topic_bucket": "ptq",
+      "hard_gate": false,
+      "topic_relevance": 4,
+      "practicality": 3,
+      "compression_type": "low_bits",
+      "topic_bucket": "low_bits",
       "model_domain": "language",
-      "format_or_method": "W3/W2 PTQ, Hessian damping",
+      "format_or_method": "W2/W3 PTQ, Hessian damping, GPTQ-variant",
       "largest_model_tested": "Qwen3-14B",
       "accuracy_benchmarks": "unknown",
-      "accuracy_summary": "unknown",
-      "inference_perf": "\u672a\u62a5\u544a\u7aef\u5230\u7aef\u6027\u80fd",
-      "calibration_cost": "unknown",
-      "peak_memory": "unknown"
+      "accuracy_summary": "2-bit\u65f6\u8d85\u8d8aGPTQ/AWQ\u57fa\u7ebf\uff1b3-bit\u65f6\u4e0eGPTAQ\u7ade\u4e89",
+      "inference_perf": "\u65e0\u7aef\u5230\u7aefspeedup\u6570\u636e\u62a5\u544a",
+      "calibration_cost": "\u6821\u51c6\u5f00\u9500\u672a\u660e\u786e\uff0c\u63a8\u6d4b\u4e0eGPTQ\u76f8\u8fd1\uff0c\u9700Hessian\u8ba1\u7b97",
+      "peak_memory": "unknown",
+      "calibration_cost_en": "Calibration overhead not explicitly stated; estimated to be comparable to GPTQ, requiring Hessian computation",
+      "inference_perf_en": "No end-to-end speedup data reported"
     },
-    "summary": null,
-    "highlights": [],
-    "related_methods": [],
-    "summary_en": null,
-    "highlights_en": [],
-    "related_methods_en": [],
-    "relevance_reason_en": null,
+    "summary": "\u73b0\u6709 PTQ \u65b9\u6cd5\uff08\u5982 GPTQ\uff09\u5728\u6df1\u5c42\u6821\u51c6\u65f6\u4f7f\u7528\u7684\u662f\u7d2f\u79ef\u91cf\u5316\u94fe\u4ea7\u751f\u7684\u6c61\u67d3\u8f93\u5165\uff0c\u800c\u975e\u5168\u7cbe\u5ea6\u53c2\u8003\uff0c\u5bfc\u81f4\u8865\u507f\u9884\u7b97\u88ab\u6d6a\u8d39\u5728\u5df2\u4e0d\u53ef\u9760\u7684\u8f93\u5165\u65b9\u5411\u4e0a\u3002CMPQ \u901a\u8fc7\u6d4b\u91cf\u91cf\u5316\u8f93\u5165\u4e0e\u5168\u7cbe\u5ea6\u8f93\u5165\u4e4b\u95f4\u7684\u6563\u5ea6\u6765\u91cd\u5851 GPTQ \u6240\u4f9d\u8d56\u7684\u66f2\u7387\u77e9\u9635\uff08Hessian damping\uff09\uff0c\u5c06\u8865\u507f\u96c6\u4e2d\u5230\u5e72\u51c0\u8f93\u5165\u5b50\u7a7a\u95f4\u5bf9\u5e94\u7684\u6743\u91cd\uff0c\u540c\u65f6\u622a\u65ad\u4e0a\u6e38\u566a\u58f0\u7684\u4f20\u64ad\u8def\u5f84\u3002\u5728 Qwen3 \u7cfb\u5217\uff084B / 8B / 14B\uff09\u7684 3-bit \u4e0b\u8d85\u8d8a GPTQ \u5e76\u4e0e GPTAQ \u7ade\u4e89\uff0c2-bit \u4e0b\u5728 GPTQ \u548c AWQ \u7cbe\u5ea6\u51e0\u4e4e\u5d29\u6e83\u65f6\u663e\u8457\u4f18\u4e8e\u6240\u6709\u57fa\u7ebf\u3002",
+    "highlights": [
+      "\ud83c\udfaf \u91cd\u5851 GPTQ Hessian \u66f2\u7387\uff1a\u7528\u91cf\u5316/\u5168\u7cbe\u5ea6\u8f93\u5165\u6563\u5ea6\u8bc6\u522b\u4e0d\u53ef\u9760\u8f93\u5165\u65b9\u5411\uff0c\u5c06\u8865\u507f\u9884\u7b97\u91cd\u5b9a\u5411\u81f3\u5e72\u51c0\u5b50\u7a7a\u95f4",
+      "\ud83d\udca1 \u5c06\u7d2f\u79ef\u91cf\u5316\u8bef\u5dee\u4f20\u64ad\u5efa\u6a21\u4e3a\u66f2\u7387\u4fee\u6b63\u4fe1\u53f7\uff0c\u65e0\u9700\u989d\u5916\u5168\u7cbe\u5ea6\u524d\u5411\u4f20\u64ad\u5373\u53ef\u622a\u65ad\u566a\u58f0\u8def\u5f84",
+      "\ud83d\udcca Qwen3 4B/8B/14B \u4e0a 3-bit \u4e0b\u4f18\u4e8e GPTQ\u3001\u4e0e GPTAQ \u6301\u5e73\uff0c2-bit \u4e0b\u5168\u9762\u8d85\u8d8a GPTQ \u548c AWQ\uff08\u540e\u4e24\u8005\u63a5\u8fd1\u968f\u673a\u7cbe\u5ea6\uff09",
+      "\u26a0\ufe0f \u4ec5\u5728 Qwen3 \u7cfb\u5217\uff08\u6700\u5927 14B\uff09\u9a8c\u8bc1\uff0c\u672a\u62a5\u544a\u5177\u4f53 benchmark \u540d\u79f0\u53ca\u7aef\u5230\u7aef\u63a8\u7406\u52a0\u901f\u6570\u636e"
+    ],
+    "related_methods": [
+      {
+        "name": "GPTQ",
+        "relation": "\u76f4\u63a5\u57fa\u7840\u65b9\u6cd5\uff0cCMPQ \u4fee\u6b63\u5176\u4f7f\u7528\u6c61\u67d3\u8f93\u5165\u6821\u51c6\u7684\u7f3a\u9677",
+        "arxiv_id": "2210.17323"
+      },
+      {
+        "name": "AWQ",
+        "relation": "2-bit \u4e0b\u7cbe\u5ea6\u5d29\u6e83\uff0c\u88ab CMPQ \u8d85\u8d8a",
+        "arxiv_id": "2306.00978"
+      },
+      {
+        "name": "GPTAQ",
+        "relation": "3-bit \u4e0b\u4e0e CMPQ \u7ade\u4e89\u7684\u5f3a\u57fa\u7ebf",
+        "arxiv_id": null
+      }
+    ],
+    "summary_en": "Existing PTQ solvers like GPTQ calibrate each weight matrix against corrupted inputs produced by the cumulative quantized chain rather than clean full-precision activations, wasting compensation budget on unreliable input directions. CMPQ measures the divergence between quantized and full-precision inputs to reshape the Hessian curvature that GPTQ already relies on, redirecting compensation toward weights connected to clean input subspaces and cutting the upstream noise propagation path. On the Qwen3 family (4B / 8B / 14B), CMPQ improves over GPTQ and is competitive with GPTAQ at 3-bit; at 2-bit, where GPTQ and AWQ collapse to near-random accuracy, it outperforms all baselines.",
+    "highlights_en": [
+      "\ud83c\udfaf Reshapes GPTQ's Hessian damping using quantized-vs-full-precision input divergence to redirect compensation to clean input subspaces",
+      "\ud83d\udca1 Models accumulated quantization error propagation as a curvature correction signal without requiring additional full-precision forward passes",
+      "\ud83d\udcca On Qwen3 4B/8B/14B: surpasses GPTQ and matches GPTAQ at 3-bit; clearly outperforms all baselines at 2-bit where GPTQ and AWQ collapse to near-random accuracy",
+      "\u26a0\ufe0f Evaluated only on Qwen3 family up to 14B; no named downstream benchmarks (e.g., MMLU/GSM8K) or end-to-end inference speedup reported"
+    ],
+    "related_methods_en": [
+      {
+        "name": "GPTQ",
+        "relation": "direct baseline; CMPQ fixes its corrupted-input calibration flaw",
+        "arxiv_id": "2210.17323"
+      },
+      {
+        "name": "AWQ",
+        "relation": "collapses at 2-bit; outperformed by CMPQ",
+        "arxiv_id": "2306.00978"
+      },
+      {
+        "name": "GPTAQ",
+        "relation": "competitive strong baseline at 3-bit",
+        "arxiv_id": null
+      }
+    ],
+    "relevance_reason_en": "CMPQ reshapes the Hessian curvature by measuring the divergence between quantized and full-precision inputs, correcting GPTQ's accumulated quantization error propagation. The method improves upon the GPTQ framework with a clear algorithmic approach and constitutes a relatively lightweight PTQ enhancement. The largest tested model is Qwen3-14B, which exceeds the 7B PTQ gate threshold (the model is well above 7B). At 2-bit it clearly outperforms the GPTQ and AWQ collapse scenarios, hence categorized in the low_bits bucket. Limitations include: absence of explicit downstream benchmark names (MMLU/GSM8K, etc.), a maximum model size of only 14B limiting practical relevance, and unquantified additional compute overhead from Hessian reshaping. Overall scores: topic_relevance=4 (baseline comparisons present but benchmark names unknown), practicality=3 (GPTQ-based improvement with low calibration cost, but no perf data and small scale).",
     "seen_before": false,
     "author_affiliations": null
   },
