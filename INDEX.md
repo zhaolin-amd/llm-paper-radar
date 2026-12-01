@@ -1,7 +1,7 @@
 # Digest History Index
 
 - [11-30](digests/2026-11-30.md) — 159 scanned, 5 passed, top: A Shared Future-Attention Direction in Key Space f
-- [11-29](digests/2026-11-29.md) — 200 scanned, 4 passed, top: NestMSQ: Nested Multi-State Quantization for Fast 
+- [11-29](digests/2026-11-29.md) — 200 scanned, 5 passed, top: NestMSQ: Nested Multi-State Quantization for Fast 
 - [11-28](digests/2026-11-28.md) — 210 scanned, 4 passed, top: ZenMargin: Margin-Refined Two-Limb FP4 Attention f
 - [11-27](digests/2026-11-27.md) — 421 scanned, 12 passed, top: GatePrune: Data-free Pruning of Self-attention Lay
 - [11-26](digests/2026-11-26.md) — 325 scanned, 7 passed, top: A Masked Future Is Not a Hidden Future: Keeping MX
