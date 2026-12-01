@@ -1,0 +1,260 @@
+#+title:      CMPQ: Compensatory Quantization via Input-Aware Hessian Damping
+#+date:       [2026-12-01 Tue 07:09]
+#+filetags:   :paper:river:quantization:llm:en:
+#+identifier: 20261201T070930-en
+#+source:     https://arxiv.org/abs/2611.39190
+#+authors:    Deng Pan, Grigorii Khvatskii, Xiaobao Huang, Peiyu Li, Shangqian Gao, Ting Hua, Nitesh V. Chawla
+#+venue:      arXiv preprint 2026-11-29 (NeurIPS 2026 format); code https://github.com/pd90506/CMP-Q
+
+* The River of the Problem
+
+Compress a model to 2 or 3 bits and every weight has only 4 to 8 values to choose from. You will get it wrong. The question is: what do you do after you get it wrong?
+
+The oldest answer is "compensate as you go": after quantizing one weight, spread its error over the not-yet-quantized weights so they cancel it out. This trick is guided by one thing: the layer's input on calibration data, from which you compute a curvature matrix (the Hessian) that says which directions of error hurt more.
+
+The trouble is that "input". The model is quantized layer by layer. By layer 20, the input feeding it is the output of 19 already-quantized layers, dirt included, not the clean input the original model would have produced. Using a dirty input to decide "which direction hurts" is like navigating with a contaminated map. The lower the bit-width, the heavier the contamination, and at 2 bits you are basically lost.
+
+For four years this line of work has had one core question:
+
+*The input seen at calibration time is dirty. What now?*
+
+The difficulty: you cannot pretend it is clean (what GPTQ does), and you cannot casually switch to chasing the clean output either (that introduces new bias). Each generation has been fixing where "dirty" sits in the equations.
+
+* Source Map
+
+The "problem/solution" on each arrow below comes from CMPQ's own related work and from arXiv abstracts I checked one by one, except where marked [inferred].
+
+#+begin_example
+[1990/1993] OBD / OBS (classic pruning) [inferred: years from memory, not checked this time]
+  |
+  | Problem: after deleting/changing one weight, how should the rest adjust to keep loss minimal
+  | Solution: use second-order info (inverse Hessian) to compute the optimal compensation
+  v
+[2022.08] Frantar et al. - OBC/OBQ (2208.11580)
+  |
+  | Problem: OBS is exact but too expensive for modern networks
+  | Solution: exact, efficient layer-wise reconstruction ||WX - W^X||^2; one framework for pruning + quantization
+  v
+[2022.10] Frantar et al. - GPTQ (2210.17323)
+  |
+  | Problem: OBQ goes one weight at a time; too slow at 175B
+  | Solution: all rows share one column order + lazy batched updates + Cholesky; ~4 GPU hours at 175B
+  | Leftover: Hessian = X X^T, where X is the input polluted by the quantized chain
+  v
+[2025.04] Li et al. - GPTAQ (2504.02692, ICML'25)
+  |
+  | Problem: earlier layers' quantization error accumulates; GPTQ calibrates each layer alone, ignoring upstream drift
+  | Solution: change the target to ||W X_ref - W^ X||^2 (asymmetric calibration); derive a per-column first-order correction
+  v
+[2026.04] Li et al. - ResComp (2604.07955, ICLR'26)
+  |
+  | Problem: GPTAQ's residual uses the "already-compensated current weight W(q)", not the original W(0)
+  | Solution: add a compensation-aware error term, aligning to the true output of the original model
+  v
+[2026.11] Pan et al. - CMPQ (2611.39190)  <-- target paper
+  |
+  | Problem: GPTAQ's correction depends on running weights and drifts; GPTQ's curvature is blind to noise directions
+  | Solution: leave the column update alone; add dX dX^T as anisotropic damping directly into the Hessian
+  v
+[Side branch, concurrent] CoreQ (2602.05902): how far should the calibration target shift toward clean; layer-wise closed-form coefficient
+[Side branch, concurrent] KronQ (2607.07964): add the output side of the Hessian (gradient covariance); different direction
+[Follow-ups] As of 2026-12-01, no paper citing CMPQ found (it was released two days ago)
+#+end_example
+
+An honest note on this chain: OBC -> GPTQ -> GPTAQ -> CMPQ is the main line stated explicitly in CMPQ's own related work. ResComp is cited by CMPQ as reference [15] and used to explain "GPTAQ drift". The OBS/OBD layer is something I inferred from OBC's abstract saying it is an exact implementation of OBS; I did not re-verify the specific years and authors. Counting OBS as the source, that is 5 layers; I did not stretch it further.
+
+* Evolution Narrative
+
+** 1990s | OBS: change one weight, how do the others compensate
+
+*** The problem it saw
+
+Early pruning was crude: delete whatever has the smallest absolute value. But weights in a network are coupled. After deleting A, B's optimal value has also changed. Delete without compensating and the loss grows for nothing.
+
+*** Its solution
+
+Use the second derivative of the loss (the Hessian) to compute: how much does deleting this weight cost, and in which direction should the other weights move to earn that cost back? In one sentence: *move one, and use the inverse Hessian to compensate the others*.
+
+*** Why it works (and where it plants a new pit)
+
+Compensation has a closed form, which is elegant. The pit: computing the inverse Hessian is too expensive for big networks. The year and author details here are [inferred]; I only confirmed that OBC's abstract says it is an exact, efficient realization of OBS.
+
+** 2022.08 | OBC/OBQ: turn OBS's "adjust as you go" into layer-wise reconstruction, for both pruning and quantization
+
+*** The problem it saw
+
+OBS could not be used on modern networks: too many weights, Hessian too big. And post-training compression methods at the time had separate recipes for pruning and quantization that did not transfer to each other.
+
+*** Its solution
+
+Shrink the problem to the scale of "one layer": given this layer's calibration input X, require the quantized weights W^ to make W X and W^ X as close as possible. This reconstruction error is independent per row of weights, and the Hessian is just X X^T, a manageable matrix. At this scale, exact OBS solving can be made efficient, and quantization becomes "quantize one weight at a time, spread its error to the rest via the inverse Hessian".
+
+*** Why it works (and where it plants a new pit)
+
+It works because "each layer independent" cuts a big problem into many small ones, and it clearly led post-training methods of its day. The pit is here too: it handles one weight at a time, which is slow at billions or tens of billions of parameters. Also note that this "each layer independent" setup seeds everything that follows: it assumes this layer's input X is the input it should be seeing.
+
+** 2022.10 | GPTQ: make all rows share one column order, finish 175B in one go
+
+*** The problem it saw
+
+OBQ gives each row its own quantization order and must update the inverse Hessian at every step. For large models this cost is unaffordable.
+
+*** Its solution
+
+The key cut: stop letting each row go its own way; quantize all rows in the same column order. Then the inverse of H is computed once (Cholesky), and error compensation can be done in lazy batches. Transform it: remove "each row picks its own order" from OBQ, replace with "all rows in the same order", and you get GPTQ. Result: a 175B model quantized in about 4 GPU hours, with little accuracy loss at 3/4 bits.
+
+The compensation formula is short (Eq. 2 in the CMPQ paper): after quantizing column q, error e_q is spread to later columns k by [H^-1]_qk / [H^-1]_qq.
+
+*** Why it works (and where it plants a new pit)
+
+It works because the whole algorithm eats just one matrix, H = X X^T; quantize one layer, compensate one layer, compute stays manageable. But look at what this X is: the activations after all earlier layers have already been quantized. So at layer 20, GPTQ does not see the original model's layer-20 input but a version carrying 19 layers of accumulated error. At higher bit-widths that contamination is harmless; drop to 3 or 2 bits and it becomes the main character. This is the shared starting point of the next three papers.
+
+** 2025.04 | GPTAQ: upstream is already dirty, so align the "target" to the final clean output
+
+*** The problem it saw
+
+GPTQ's objective is ||W X - W^ X||, where both X are the same (dirty) input. That says "under the dirty input, the quantized layer should match the original layer's output". But what we actually want is: the quantized layer's output on the dirty input should match the *original model's output on the clean input*. In GPTQ's objective, upstream error is not accounted for at all.
+
+*** Its solution
+
+Change the objective directly to ||W X_ref - W^ X||, where X_ref is the clean input from the original (full-precision) chain and X is still the input from the quantized chain. The authors call this "asymmetric calibration". Following OBC's derivation you get a closed-form solution: on top of GPTQ's column compensation, add a first-order correction term carrying ΔX = X - X_ref. (CMPQ's Eqs. 4 and 5: residual r_i = -W(q)_{i,q:} ΔX_{q:}.) The paper says it takes about 20 more lines of code than GPTQ and can quantize a 405B model on a single GPU.
+
+*** Why it works (and where it plants a new pit)
+
+It works because it is the first to write "upstream error" into the objective. The pit is in the residual term: it uses the *current weights* W(q) at column step q, and W(q) has already been modified by the compensation of the previous q-1 columns, so it is no longer the original W(0). The correction aims at a reference that has already drifted.
+
+** 2026.04 | ResComp: the residual should be computed against the original weights
+
+*** The problem it saw
+
+Picking up the pit above: in existing compensation methods, each step's calibration target is the output of the "compensated weights", while the thing that should be aligned is the original model's true output. The authors split the residual into two parts: the output difference coming from the preceding layer, plus the within-layer gap between compensated and original weights; they call the latter the compensation-aware error.
+
+*** Its solution
+
+Redefine the objective, fold the compensation-aware error into the weight update, and borrow GPTAQ's neuron decomposition to compute it efficiently. The abstract says it improves on top of either GPTQ or GPTAQ.
+
+*** Why it works (and where it plants a new pit)
+
+This is patching along the GPTAQ route: still adding a first-order term inside the column update, just putting the reference back in place. What it leaves behind is a problem of the route itself: every extra correction term adds another state dependence in the column loop. What CMPQ asks is: can we avoid fixing things inside the column loop at all? (The "solution" and "pit" in this section rely only on the abstract and CMPQ's paraphrase; I did not read the full ResComp paper.)
+
+** 2026.11 | CMPQ: stop chasing correction terms; write the noise directions straight into the curvature
+
+*** The problem it saw
+
+CMPQ picks one flaw each in GPTQ and GPTAQ:
+
+- GPTQ's Hessian is computed from a single dirty input X. In the authors' framing, the X seen at calibration is just one sample drawn from "a noise neighborhood centered on the clean input X_ref", and GPTQ takes it as the only truth, so the curvature is "anchored" on that one sample.
+- GPTAQ's first-order correction drifts (as above; CMPQ attributes this drift to ResComp's analysis).
+
+So the problem is not "add a more accurate correction term" but "can the noise information be put somewhere that does not drift".
+
+*** Its solution
+
+Put the noise information into the Hessian itself. In three steps:
+
+1. Treat the input as noisy: X' = X + ξ, noise ξ zero-mean with covariance λV, where V = ΔX ΔX^T (ΔX = X - X_ref, the upstream error measured on the calibration set).
+2. Take the expected loss under this noise distribution. The cross term vanishes by zero mean, leaving ||δW X||² + λ||δW ΔX||².
+3. Rewritten as a quadratic form, this is tr(δW (H + λV) δW^T). So just replace GPTQ's H with *H + λV*; the column-update formula stays unchanged.
+
+Transform it: GPTQ already adds a small ε I on the diagonal of the Hessian to keep Cholesky stable (isotropic damping). Replace that ε I with λV and you get CMPQ. The same thing can be seen as widening the calibration matrix to [X | sqrt(λ) ΔX] and running GPTQ as-is (Appendix A.3).
+
+The version actually used is trace-normalized: H_l + λ r_l V_l, r_l = tr(H_l)/(tr(V_l)+ε), so the V added at each layer has the same "total mass" as H, and one global λ works for all layers.
+
+The whole algorithm costs just one extra full-precision-chain forward pass per block (to get X_ref), plus accumulating one V.
+
+*** Why it works (and where it plants a new pit)
+
+Why it works, in the authors' intuition: directions polluted by noise get inflated curvature, so column compensation does not spend as much "budget" on them; and V depends only on calibration statistics, computed once before the column loop, so there is no GPTAQ-style drift across columns. ("Compensation budget" is the paper's metaphor; the Insights section below gives a more concrete reading.)
+
+Data (Qwen3-Base, W2/W3 weight-only, group 128, 128x2048 C4 calibration, λ picked from {0.01, 0.1, 0.5, 1} by WikiText-2 perplexity):
+
+- *2-bit*: six-task zero-shot average. On 4B/8B/14B, GPTQ is 37.66/39.30/42.97, AWQ about 37-38, GPTAQ 47.99/52.05/62.45, CMPQ 54.74/58.08/65.68. CMPQ is above GPTAQ by 6.75/6.03/3.23 points.
+- *3-bit*: CMPQ is above GPTQ by about 3.76/3.78/2.83 points, but against GPTAQ it is mixed: it wins by 0.19 on 14B, loses by 0.28 on 8B and by 2.38 on 4B.
+- Ablation (14B): V alone without trace normalization takes the 2-bit average from 42.97 to 64.25; trace normalization adds another 1.43. Replacing λV with isotropic or diagonal damping of the same trace gets clearly worse as λ grows; only the full V stays stable (8B/2-bit, Table 6). So the "direction information" really does work; it is not just adding some damping.
+- On top of QuIP# (no fine-tuning): perplexity drops in all four settings; zero-shot average rises in three of four.
+- Overhead: quantization time is the same order as GPTQ/GPTAQ (8B: 46.5 vs 47.3 vs 39.7 min; peak memory about 0.5-2.3 GB more than GPTQ/GPTAQ); the inference side is identical to a GPTQ checkpoint.
+
+The new pits are in the paper's own limitations and in what shows up when reading the numbers:
+
+- *Zero-mean assumption*: V is faithful only when the noise mean is zero. The authors themselves report that at 2-bit the share of tr(V) from a nonzero mean has a per-layer median of 0.06-0.09 and a maximum of 0.29-0.37.
+- *No win over GPTAQ at 3-bit*; the paper itself says "clear at 2-bit, mixed at 3-bit".
+- *Single seed*: the main tables use a single calibration seed. In the four-seed comparison, CMPQ's zero-shot std on 8B is 4.43, and its 14B WikiText-2 perplexity is 17.23 ± 3.14 against GPTAQ's 14.75 ± 0.45. That is, at 14B/2-bit CMPQ's perplexity may not beat GPTAQ (the single-seed Table 1 also shows 14.90 vs 14.44); it leads stably only on the zero-shot average.
+- *λ selection*: λ is picked by WikiText-2 perplexity, and five of six cells pick 0.01. That means in most cases the V added is only 1% of H's trace.
+- *Model scope*: Qwen3 up to 14B, plus Qwen2.5-7B and Mistral-Nemo-12B (on the latter at 2-bit, CMPQ's perplexity of 66.93 is actually worse than GPTAQ's 42.41, while its zero-shot average is 2.17 better). No 70B+, no MoE.
+- *Only three baselines*: GPTQ, AWQ, GPTAQ. ResComp and CoreQ, on the same line of thought, are not in the comparison tables.
+
+* Frontier Extension
+
+The target paper was released on 2026-11-29, two days ago. As of 2026-12-01 I found no follow-up work citing CMPQ, so the "who is criticizing/improving it" section can only honestly be left empty.
+
+What sits next to the same problem line, noting that these are *side branches and concurrent work*, not after CMPQ:
+
+- *CoreQ* (2602.05902, NeurIPS 2026): also staring at "upstream error makes activations drift". It points out that applying the whole empirical correction overfits small calibration sets, while a fixed coefficient ignores per-layer differences, so it derives a layer-adaptive closed-form correction coefficient and then does successive rounding, with a beam-search variant K-CoreQ. CMPQ neither cites nor compares against it.
+- *KronQ* (2607.07964, COLM 2026): changes the other side of the Hessian. GPTQ's curvature contains only the input side; KronQ adds the gradient covariance and also does incoherence rotation on the output dimension. It and CMPQ are "both changing the Hessian, but in orthogonal directions": one adds noise directions on the input side, the other adds importance on the output side. [Whether the two can be combined is my speculation; no paper verifies it.]
+- CMPQ's own open interface: with GPTAQ-route column corrections such as ResComp, it "acts at a different place and could in principle be combined" (paraphrasing the paper), but with no experiments.
+
+* One Picture
+
+#+begin_example
+ time ->   2022            2025.04           2026.04            2026.11
+           GPTQ            GPTAQ             ResComp            CMPQ
+ ----------------------------------------------------------------------------
+ Objective ||WX - W^X||    ||W Xref - W^X||  same, residual     ||dW X||^2
+                           (asymmetric)      aligned to         + lam ||dW dX||^2
+                                             original weights
+ ----------------------------------------------------------------------------
+ Handling  none:           first-order term  extra compensation-  leave column update
+ upstream  X treated as    in column update  aware term in        alone; fold
+ noise     clean           (carries dX)      column update        V = dX dX^T into
+                                                                  the Hessian
+ ----------------------------------------------------------------------------
+ Where     -               inside column     inside column      outside column
+ it is fixed               loop              loop               loop (one-off)
+ ----------------------------------------------------------------------------
+ Leftover  X is dirty      uses W(q) not     still the in-      zero-mean assumption;
+ pit                       W(0); drifts      column first-      no win over GPTAQ at
+                                             order-fix route    3-bit; single seed,
+                                                                scope up to 14B
+ ----------------------------------------------------------------------------
+  Shared root:  layer-wise independent reconstruction ||WX - W^X||  <-  OBC (2208.11580) <- OBS
+  Side branches: CoreQ (how far to shift the calibration target)   KronQ (add the Hessian's output side)
+#+end_example
+
+* Insights
+
+*What is really happening along this line*: every generation answers "where does the dirty input show up in the equations".
+
+- GPTQ: it does not show up; treated as clean.
+- GPTAQ: it shows up in the *objective* (chase the clean output), with the correction placed *in the column update*.
+- ResComp: still in the column update, but put the reference back in place.
+- CMPQ: it shows up *in the curvature*, column update untouched.
+
+In other words, this line has been moving "dirty" from the *objective function* toward the *regularizer*: from "which target am I chasing" to "which directions am I avoiding".
+
+The points below are my own judgments from reading, not the paper's words:
+
+1. *CMPQ's objective no longer contains the clean output.* Look at Eq. 10: min ||δW X||² + λ||δW ΔX||². W X_ref does not appear. GPTAQ wants "the quantized layer's output on the dirty input to approach the clean output"; CMPQ wants "the weight error δW to be small along both the X and ΔX directions", which is more of a *robustness regularizer* (do not let δW make big moves in noise directions) than chasing a clean target. So it is not a better version of the same kind of correction as GPTAQ, but a different formulation of the problem. This also explains why the two trade wins at 3-bit, and why the paper says they could "in principle" be combined.
+2. *Why λ=0.01 is enough*: after trace normalization, λ=0.01 means the added V has trace equal to 1% of H's. GPTQ's own diagonal damping default is about 1% of H's mean diagonal (this default is from memory, not checked). So in 5 of 6 cells, CMPQ is essentially taking that 1% damping and "changing it from isotropic to pointing toward the noise directions". Table 6's isotropic/diagonal/full-V comparison shows direction does matter, but the magnitude also hints that this is a very light change, with the gain mostly coming from the 2-bit regime where GPTQ has already collapsed. [This point is inferred.]
+3. *Read "big win at 2-bit" with care*: GPTQ and AWQ basically collapse at 2-bit (zero-shot average near random), so "17-22 points above them" does not say much about the method's value. The more informative number is +3 to +7 points over GPTAQ, plus the fact that at 14B its perplexity is about on par with, or slightly worse than, GPTAQ.
+
+Where it most likely goes next:
+
+- Stack the V term with GPTAQ/ResComp's in-column corrections (the paper says "in principle possible"; nobody has done it yet).
+- Deal with the zero-mean assumption: bring the noise mean (bias) in too, e.g. second moment plus a mean term. The paper already quantifies the nonzero-mean share (max 0.29-0.37), which is a ready-made opening. [inferred]
+- Validate on larger/different models (70B+, MoE); the largest so far is 14B.
+
+* Takeaways
+
+- *When you read an "X is the truth" assumption, ask "where did X come from"*. Of the four papers on the GPTQ line, none overturned OBC's layer-wise reconstruction; each only asked: whose output is this X? That way of questioning an input's origin carries over to other layer-wise/block-wise calibration settings.
+- *For the same problem, "change the objective" and "change the regularizer" are two different roads*: the former adds terms in the solver, the latter changes one matrix and leaves the solver as it was. When you want to feed new information to an existing solver, first see whether it can go into the matrix it already uses (here, the Hessian); then neither the checkpoint format nor the inference side changes.
+- *Do not evaluate only in the collapse zone*: you can audit CMPQ's tables yourself. A result that trades wins with a strong baseline at 3-bit, and leads at 2-bit with large single-seed std, should be rechecked at 3/4 bits, on larger models, and with multiple seeds before deciding whether to put it into a pipeline such as Quark.
+- *Where it can be used*: CMPQ's Hessian change is short (Algorithm 1, lines 3-5). To plug it into an existing GPTQ implementation, you need only run the full-precision chain once more to get X_ref and accumulate one V. Code is at github.com/pd90506/CMP-Q (I did not pull it down to check).
+
+* Thin and Inferred Spots
+
+- OBS/OBD layer: authors and years from memory, not verified paper by paper (OBC's abstract only confirms it is an exact realization of OBS).
+- ResComp section: read only the arXiv abstract and CMPQ's paraphrase, not the full text.
+- "GPTQ default damping 1%": from memory.
+- "CMPQ combinable with KronQ/ResComp": the paper's wording for ResComp-type methods is "in principle", and the combination with KronQ is my speculation.
+- Follow-up work: the paper has been out for only two days and I found no citing papers; that is "not yet", not "none".
+- The web search tool was unavailable in this run; all external verification was done by reading arXiv pages directly.
