@@ -77,12 +77,47 @@ def test_dedupe_for_date_writes_files_and_marks_seen_before(tmp_path: Path):
     assert data[0]["title"] == "x-hf"
     assert data[0]["seen_before"] is False
 
+    # Same paper showing up on a *later* day is flagged as seen before.
+    next_raw = tmp_path / "raw" / "2026-05-12"
+    next_raw.mkdir(parents=True)
+    (next_raw / "arxiv.json").write_text((raw_dir / "arxiv.json").read_text())
+    out_path2 = tmp_path / "deduped" / "2026-05-12.json"
     dedupe_for_date(
-        date=datetime(2026, 5, 11, tzinfo=UTC),
+        date=datetime(2026, 5, 12, tzinfo=UTC),
         raw_root=tmp_path / "raw",
-        out_path=out_path,
+        out_path=out_path2,
         seen_path=seen_path,
         config=cfg,
     )
-    data2 = json.loads(out_path.read_text())
+    data2 = json.loads(out_path2.read_text())
     assert data2[0]["seen_before"] is True
+
+
+def test_dedupe_rerun_same_day_keeps_flags_and_flags_only_older_ids(tmp_path: Path):
+    """Late-announced papers get merged into a day's raw file and the day is
+    re-run: that day's own earlier papers must not turn into "seen before"."""
+    raw_dir = tmp_path / "raw" / "2026-05-11"
+    raw_dir.mkdir(parents=True)
+    raw_file = raw_dir / "arxiv.json"
+    raw_file.write_text(json.dumps([_mk("A", "a", "arxiv").model_dump(mode="json")]))
+    seen_path = tmp_path / "seen.json"
+    seen_path.write_text(json.dumps(["OLD"]))
+    out_path = tmp_path / "deduped" / "2026-05-11.json"
+    out_path.parent.mkdir(parents=True)
+    cfg = Config(dedupe=DedupeConfig(cross_day_strategy="lenient", source_priority=["arxiv"]))
+
+    def run():
+        dedupe_for_date(
+            date=datetime(2026, 5, 11, tzinfo=UTC),
+            raw_root=tmp_path / "raw",
+            out_path=out_path,
+            seen_path=seen_path,
+            config=cfg,
+        )
+        return {r["id"]: r["seen_before"] for r in json.loads(out_path.read_text())}
+
+    assert run() == {"A": False}
+    raw_file.write_text(
+        json.dumps([_mk(i, i, "arxiv").model_dump(mode="json") for i in ("A", "B", "OLD")])
+    )
+    assert run() == {"A": False, "B": False, "OLD": True}

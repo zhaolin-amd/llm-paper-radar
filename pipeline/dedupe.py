@@ -70,8 +70,20 @@ def dedupe_for_date(
     seen: set[str] = set()
     if seen_path.exists():
         seen = set(json.loads(seen_path.read_text()))
+    # Re-running a day (e.g. after late-announced papers were merged into its
+    # raw file) must not flag that day's own earlier papers as "seen before":
+    # they are in `seen` only because of the previous run of this same day.
+    prev_flags: dict[str, bool] = {}
+    if out_path.exists():
+        try:
+            prev = json.loads(out_path.read_text())
+            prev_flags = {r["id"]: bool(r.get("seen_before")) for r in prev}
+        except (json.JSONDecodeError, KeyError, TypeError):
+            prev_flags = {}
     for p in merged:
-        if p.id in seen:
+        if p.id in prev_flags:
+            p.seen_before = prev_flags[p.id]
+        elif p.id in seen:
             p.seen_before = True
 
     out_path.parent.mkdir(parents=True, exist_ok=True)

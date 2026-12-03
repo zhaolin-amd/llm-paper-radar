@@ -239,3 +239,40 @@ async def test_arxiv_later_page_empty_is_legitimate_pagination_end(monkeypatch):
     papers = await src.fetch(datetime(2026, 5, 11, tzinfo=UTC))
     assert route.call_count == 2, "should stop at first empty later page, not retry it"
     assert len(papers) == 1
+
+
+def _paper(id_):
+    from sources.base import Paper, SourceRecord
+
+    return Paper(
+        id=id_,
+        title=id_,
+        authors=[],
+        abstract="a",
+        url=f"https://arxiv.org/abs/{id_}",
+        pdf_url=None,
+        published_at=datetime(2026, 5, 30, 8, tzinfo=UTC),
+        primary_category="cs.LG",
+        categories=["cs.LG"],
+        sources=[SourceRecord(name="arxiv", fetched_at=datetime.now(UTC))],
+    )
+
+
+def test_write_day_papers_unions_late_announced_and_keeps_existing(tmp_path):
+    import json
+
+    from sources.arxiv import write_day_papers
+
+    out = tmp_path / "arxiv.json"
+    assert write_day_papers(out, [_paper("2606.00001"), _paper("2606.00002")]) == (2, 2)
+
+    # Pipeline-added fields on an existing record must survive a recheck, and a
+    # partial re-fetch (1 old id + 1 late-announced id) must not shrink the file.
+    rec = json.loads(out.read_text())
+    rec[0]["relevance_score"] = 9
+    out.write_text(json.dumps(rec))
+    total, added = write_day_papers(out, [_paper("2606.00001"), _paper("2606.07618")])
+    assert (total, added) == (3, 1)
+    data = json.loads(out.read_text())
+    assert [r["id"] for r in data] == ["2606.00001", "2606.00002", "2606.07618"]
+    assert data[0]["relevance_score"] == 9
