@@ -1,0 +1,205 @@
+#+title:      paper-river-A2ATS
+#+date:       [2026-12-02 Wed 23:45]
+#+filetags:   :paper:river:
+#+identifier: 20261202T234516
+#+source:     https://arxiv.org/abs/2502.12665
+#+authors:    Junhui He, Junna Xing, Nan Wang, Rui Xu, Shangyu Wu, Peng Zhou, Qiang Liu, Chun Jason Xue, Qingan Li
+#+venue:      arXiv 2025-02-18 (v2 2025-06-03); Findings of ACL 2025
+
+* The River of Problems
+
+Imagine a book of several hundred thousand words in front of you. To write each new word you must flip back through the whole book, but your desk only holds a small part of it. That is what a large model faces with long text: the "notes" left by every earlier word (the KV cache) keep piling up, and every new word means scanning all of them. How do you flip only to the pages that actually matter, without picking the wrong ones?
+
+Three things make this hard:
+- Which notes matter depends on "what is being asked right now" (the query), and the query changes at every step, so it cannot be decided ahead of time
+- To judge which notes matter you must look at the notes, but "looking through everything" is exactly the cost you wanted to avoid
+- Each note is also stamped with a "position stamp" (RoPE): the same word at different positions produces a different note, so one shared index cannot serve all positions
+
+People on this line moved step by step from "throw away what is useless", to "keep everything and only fetch what is useful", to "how do you find the useful ones both fast and accurately".
+
+* Provenance Map
+
+Some of the "criticizes/improves" edges below come from A2ATS's own related work and experimental comparisons (confirmed); others are my inference from the abstracts and the timeline (marked [inferred]).
+
+#+begin_example
+[2023-05] Scissorhands   [2023-06] H2O          [2023-09] StreamingLLM
+   |  important words       |  keep "heavy hitters"   |  keep initial "sink" tokens
+   |  stay important        |  + recent words         |  + a recent window
+   +-------------+-----------+-------------------------+
+                 |
+                 | problem: once dropped, a token cannot come back; a word that
+                 |          looks useless today may be needed by tomorrow's query
+                 | fix:     don't drop; keep everything, pick per step by query
+                 v
+   +-------------+------------------+-------------------+
+   |                                |                   |
+[2023-12] SparQ      [2024-02] InfLLM          [2024-06] Quest
+ estimate scores from   split far context into     store min/max per page,
+ the largest query      blocks, retrieve blocks    estimate page importance
+ dimensions only        [relation inferred]        from the query
+   |                                |                   |
+   +--------+-----------------------+-------------------+
+            |   [2024-06] Loki: keys are actually low-rank, score in low dim
+            |
+            | problem: page/block granularity is too coarse; per-block metadata
+            |          costs memory; the scoring itself is inaccurate
+            | fix:     treat it like a vector database, index every key
+            v
+   +--------+--------------------+-------------------+
+   |                             |                   |
+[2024-07] PQCache      [2024-10] MagicPIG    [2024-12] ClusterKV
+ product-quantize keys, LSH sampling + CPU    semantic clustering,
+ select tokens by PQ    attention             recall by cluster
+ codes
+   |                             |                   |
+   +--------------+--------------+-------------------+
+                  |
+                  | problem: codebooks / hash tables / clusters must be built per
+                  |          input (PQCache, ClusterKV) or take lots of memory
+                  |          (MagicPIG); RoPE makes keys non-shareable; k-means
+                  |          minimizes key error, not score error
+                  | fix:     remove position dependence of far tokens + correct the
+                  |          quantization distance with query statistics
+                  v
+[2025-02] A2ATS (WRoPE + query-aware VQ + CPU/GPU heterogeneous design)
+                  |
+                  v
+[2025-05] RetroInfer (vector storage engine view)   [relation inferred, see below]
+#+end_example
+
+* The Evolution Narrative
+
+** 2023 | Scissorhands / H2O / StreamingLLM: too many notes, so throw away the unimportant ones
+
+*** The problem they saw
+
+The notes (KV cache) grow linearly with text length and can become larger than the model itself. They fill GPU memory, so the batch cannot be made large and throughput stays low.
+
+*** Their fix
+
+The three papers are three variants of one idea: since most words barely affect the current step, keep only the important ones. Scissorhands observed that "once a word is important, it will likely stay important". H2O calls such words heavy hitters and keeps them plus the recent words. StreamingLLM found that the first few words soak up large amounts of attention regardless of their content (attention sinks); keeping them plus a recent window allows unbounded streaming generation.
+
+*** Why it works (and where the new pit is)
+
+It works because attention really is sparse. The new pit: dropping is permanent. If you drop a word today and tomorrow someone asks something related to it (for example "what was the number in the third paragraph" in a long document), it cannot come back. In A2ATS's experiments H2O scores only 27.0 on RULER with Llama-3.1-8B (full attention: 88.8), showing the eviction route collapses on needle-in-a-haystack style tasks.
+
+** 2023-12 to 2024 | SparQ / InfLLM / Quest / Loki: don't drop, keep everything, flip only to what the query needs
+
+*** The problem they saw
+
+The flaw of eviction is that it is one-size-fits-all: importance is a static judgment. Quest says it most directly: how important a token is "highly depends on the current query". So keep all the notes (they can sit in CPU memory) and fetch on the fly per step based on the current query.
+
+*** Their fix
+
+If you change H2O's "permanent deletion" into "park elsewhere, fetch when needed", you get the retrieval route. The difference is in how to cheaply decide "what to fetch":
+- SparQ: look only at the few largest-magnitude dimensions of the query, use them to get a rough score first, then fetch the corresponding keys/values
+- Quest: group the notes into pages, store only the per-dimension min/max of each page, compare the query against this "envelope" to bound each page's possible score, and fetch the Top-K pages
+- InfLLM: split far context into blocks and retrieve relevant blocks (classifying InfLLM here is [inferred]; it is itself closer to "training-free long-context extrapolation")
+- Loki: found that keys actually live in a low-dimensional space, so score in low dimension first and select tokens from that
+
+*** Why it works (and where the new pits are)
+
+No information is lost, and accuracy is clearly better than eviction (Quest gets 80.7/78.4 on RULER). Three new pits: fetching by page is too coarse (if only one or two tokens in a page matter, you still fetch the whole page); per-page metadata costs extra memory (A2ATS measures Quest's auxiliary memory at roughly 0.031); and the "scoring" step is itself an approximation, so a poor approximation fetches the wrong things.
+
+** 2024 | PQCache / MagicPIG / ClusterKV: treat the KV cache as a vector database
+
+*** The problem they saw
+
+Page-level fetching is coarse because pages are cut by position, not by similarity. What you really want is: given a query, find the keys with the highest scores. Isn't that just vector retrieval (maximum inner product search)?
+
+*** Their fix
+
+- PQCache: apply product quantization to the keys of each layer and head; each key stores only a short code; at decode time use the codes to approximate scores, pick Top-K, then fetch
+- MagicPIG: use locality-sensitive hashing (LSH) to sample rather than pick Top-K, and run attention on the CPU (arguing Top-K degrades quality on tasks where attention is not that sparse)
+- ClusterKV: cluster semantically and recall by cluster instead of by positional page
+
+*** Why it works (and where the new pits are)
+
+Plugging in the vector-retrieval toolbox improved both accuracy and granularity. But A2ATS points to three new pits (this part is from A2ATS's own text):
+1. PQCache's and ClusterKV's codebooks/clusters have to be trained per input during prefill, which needs repeated reads of the entire KV cache, so memory-access overhead is high
+2. MagicPIG's LSH tables are large (A2ATS measures auxiliary memory at roughly 2.344)
+3. More fundamentally: whether a quantization codebook is good depends on the score error, while ordinary k-means minimizes the reconstruction error of the keys themselves; the two objectives are inconsistent
+
+** 2025-02 | A2ATS: remove the position stamp, then correct the quantization with query statistics
+
+*** The problem it saw
+
+To make "one codebook serve all inputs" (so no per-input training), you first have to deal with RoPE: once a key has its position stamp, keys with the same meaning look different at different positions. The authors measured it: train codebooks on two different 32k-token texts and compare them. Codebooks for position-free keys have similarity mostly above 0.9; with positions it is about 0.85, and below 0.8 in some layers. The codebooks are not shareable.
+
+The second problem is the wrong objective: between the quantization error (k-k̂) and the score error (k-k̂)H(k-k̂)^T sits a matrix H (the query second moment). The two agree only if H is roughly the identity, and the authors measured H to be neither uniform nor diagonal.
+
+*** Its fix
+
+*Windowed RoPE.* Tokens that are close use normal positional encoding; tokens that are far are all treated as being at one fixed distance. Concretely: for distance below w=64, standard RoPE; for distance at least w, a single fixed rotation R_b (b=2048). Far keys then carry no position stamp (k̃=k), so one codebook can be shared. The basis for this is an earlier finding (ReRoPE) that models are insensitive to the exact position of far tokens (this is the paper's own stated basis; I did not verify whether the two are equivalent).
+
+*Query-aware VQ.* If you replace the Euclidean distance in ordinary k-means with a distance weighted by query statistics, (k-c)H(k-c)^T, you get it. H is estimated offline from a small representative dataset; take a Cholesky factorization H=LL^T, multiply keys by L so the problem becomes ordinary k-means, then map the centroids back. The result is one offline-trained 4096-entry codebook per layer per head, with no training at inference time.
+
+*Heterogeneous architecture.* The GPU holds weights and codebooks and uses the codes to approximate scores and pick Top-K; the full KV cache sits on the CPU, which runs attention only over the selected tokens (a custom SIMD/multithreaded kernel) and sends the result back.
+
+*** Why it works (and where the new pits are)
+
+Results: RULER average (16K to 96K), Llama-3.1-8B full attention 88.8, A2ATS 86.6, MagicPIG 85.7, Quest 80.7; Mistral-7B full attention 86.7, A2ATS 86.3. A2ATS fetches only about 3% as top-k (about 0.06 sparsity under the paper's memory-access accounting), with auxiliary memory about 0.008. Throughput up to 2.7x at 64K on an H800.
+
+An interesting ablation (Llama): baseline 81.4; WRoPE alone 85.9; query-aware VQ alone 81.1 (slightly lower); both 86.6. The authors' explanation is that position-stamped queries distort the estimate of H, so the position stamp has to be removed first. In other words, the main effect comes from WRoPE, and query-aware VQ adds the last bit only after it.
+
+Remaining pits (the authors' own): accuracy still drops by 2.2 (Llama); single-GPU only; at small batch sizes CPU-GPU transfer makes it slower than full attention. Two more points I noticed: H is estimated offline, and whether it drifts under distribution shift (code, multilingual) is not systematically tested; WRoPE changes the model's positional semantics, and whether tasks sensitive to the relative order of far tokens (exact sequential reasoning) are hurt is unclear, since the paper only looks at RULER/LongBench.
+
+* Frontier Extension
+
+*RetroInfer (Microsoft Research, 2025-05, later in VLDB):* also treats the KV cache as vector storage. It builds a "wave index" that finds critical tokens with a clustering index, keeps cluster centroids on the GPU, splits tokens into "steady / retrieval / estimation" zones, and adds a wave buffer that manages placement and transfer between GPU and CPU. It reports 386 tokens/s versus 86 tokens/s for FlashAttention on a single A100 at 120K context.
+
+Difference from A2ATS (based on the abstract): A2ATS focuses on "is the quantized score accurate" (offline codebook plus query weighting), while RetroInfer focuses on "index plus system" (the estimation zone, buffer, overlapped transfers), pushing the problem toward a "storage engine". I did not verify whether it directly cites or criticizes A2ATS, so I can only say they are neighbors on the same line, not a confirmed predecessor/successor pair.
+
+As of now I could not confirm anyone directly improving A2ATS on its two core points (WRoPE, query-aware quantization).
+
+* The Whole Line in One Picture
+
+#+begin_example
+time ->   2023            2024                     2025
+         ------------------------------------------------------------
+problem: notes too big   dropped can't come back   pages too coarse / index
+                                                   costly / position stamp
+                                                   makes codebooks unshareable
+         |                |                        |
+fix:     drop (H2O,       keep, fetch by query     retrieve like a vector DB
+         Scissorhands,    (SparQ,Quest,            (PQCache,MagicPIG,
+         StreamingLLM)    InfLLM,Loki)              ClusterKV)
+                                                    |
+                                                    v
+                                           A2ATS: remove position stamp (WRoPE)
+                                                + score error as objective (QAVQ)
+                                                + CPU/GPU division of labor
+                                                    |
+                                                    v
+                                           RetroInfer: index + buffer (systemized)
+
+The "default assumption" overturned at each step:
+ "drop the unimportant" -> "importance depends on the query" -> "fetch granularity
+ should be a single key" -> "the index objective should be score error, not key
+ error" -> "position encoding is an obstacle"
+#+end_example
+
+* Insight
+
+On the surface this line keeps swapping the indexing method: eviction, paging, PQ, LSH, clustering. Underneath, what really changes is "what you are optimizing":
+1. Eviction optimizes "which notes to keep", a static problem
+2. Retrieval turns it into "which to flip to at this step", a dynamic problem
+3. Vector retrieval turns that into "how to approximate scores quickly", an approximate nearest-neighbor problem
+4. A2ATS then points out that the reconstruction error assumed by default in approximate nearest-neighbor search is not the metric we care about; what we care about is the pre-softmax score error, and that is determined by the distribution of queries
+
+A second, hidden thread is that "position encoding keeps getting in the way": every method that has to build an index ahead of time hits the wall that RoPE makes keys vary with position. A2ATS does not go around it; it concedes that "position does not matter for far tokens", trading a bit of the model's positional semantics for a reusable codebook.
+
+Where it probably goes next (my inference): adaptive per-layer, per-head budgets (the authors also mention this); multi-GPU and prefill-decode disaggregated serving; making H update online instead of offline; and more systematic "vector store + cache" designs, which RetroInfer is already pursuing.
+
+* Takeaways
+
+- When approximating, first ask "which quantity is the error measured on". A2ATS's core contribution is changing the k-means objective from "look like the key" to "look like the score", rather than inventing a new quantizer. This kind of "change the objective, not the tool" is cheap and pays off clearly
+- In an ablation, "adding one module alone does not help" often signals a dependency between modules (here the position stamp contaminates H). When you see it, look for the hidden prerequisite
+- If you want to use this line in your own KV cache system: either measure the effect of WRoPE on your tasks first and then decide whether to adopt it, or borrow only the idea of "weighting the quantization distance by query second moments", which does not require changing the positional encoding
+
+* Honesty Notes (what is confirmed, what is inferred)
+
+- Confirmed (from the A2ATS text/abstract): A2ATS's method details, numbers, baselines (H2O, SnapKV, Quest, MagicPIG), its criticisms of PQCache/ClusterKV/Quest/MagicPIG; the basis for Windowed RoPE is ReRoPE
+- Confirmed (from each paper's abstract page): the basic idea and date of Scissorhands, H2O, StreamingLLM, SparQ, InfLLM, Quest, Loki, PQCache, MagicPIG, ClusterKV, RetroInfer
+- Inferred: placing InfLLM in the "retrieve by query" group; the "inheritance" relations among Scissorhands/H2O/StreamingLLM; "what assumption each step overturned" is my narrative synthesis, not any paper's own words
+- Thin: for SparQ, InfLLM and Loki I read only the abstract page, not the full text, so their algorithmic details are only sketched; whether RetroInfer cites A2ATS is not verified; I found no other follow-up work citing A2ATS; I did not trace the full 5 layers (about 3 layers in practice, and I did not dig from Scissorhands/H2O back to the Transformer / sparse attention foundations)

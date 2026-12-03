@@ -1,0 +1,30 @@
+#+TITLE: A²ATS 中文精读 (arXiv:2502.12665)
+#+NOTE: 基于 CC-BY 4.0 原文自行整理的精读，非逐句翻译（全文翻译见 translation_zh.md）。
+
+* 一句话
+长上下文推理里，把完整 KV cache 放 CPU、每步只取 top-K token 的"检索式"方法，关键在于 *便宜又准地估计注意力分数*。A²ATS 用 *跨输入共享的 key 向量量化码本* 估分，并用两招把它做准：WRoPE（去掉 key 的位置依赖）与 query-aware VQ（把 VQ 目标改成注意力分数误差）。
+
+* 问题
+- KV cache 随长度线性增长：每步访存变大（带宽瓶颈）、单请求占显存多（batch 上不去）。
+- 量化类压缩比有限且要反量化；淘汰类（H2O、SnapKV）精度掉得明显（本文 RULER 上 H2O 仅 27.0）。
+- 检索类（Quest、PQCache/ClusterKV、MagicPIG）精度更好，但要么 per-input 现训码本（要反复读全量 KV），要么 metadata/LSH 表占额外内存（Quest 0.031、MagicPIG 2.344，单位为相对 key cache）。
+
+* 两个观察（Motivation）
+1. *post-PE 码本不能共享*：Llama-3.1-8B 上，两个不同输入的 pre-RoPE key 码本余弦相似度多数层 >0.9，post-RoPE 只有 ~0.85、部分层 <0.8（图 1）。RoPE 让语义相同的 key 在不同位置长得不一样。
+2. *VQ 目标与注意力目标错位*：VQ 最小化 E‖k−k̂‖²，而注意力分数误差是 E[(k−k̂) H (k−k̂)ᵀ]，H=E[qᵀq] 是 query 二阶矩。仅当 H∝I 时二者等价；实测 H 非对角、非均匀（图 2），query-aware 的分数 MSE 更低（图 3）。
+
+* 方法
+- *WRoPE*：窗口 w=64 内用标准 RoPE；窗口外的 token 一律当作相对距离固定为 b=2048，即 u_ij = q_i R_b k_jᵀ。于是 k̃=k（无位置依赖），可用 pre-RoPE 共享码本；q 乘一次 R_b 即可。依据：模型对远处 token 的精确位置不敏感（引 ReRoPE 的苏剑林博客）。
+- *Query-aware VQ*：H=LLᵀ（Cholesky），令 z=kL，则 (k−c)H(k−c)ᵀ=‖z−c^z‖²，在 z 空间做普通 k-means++，再还原 C=C^z L⁻¹。推理时按 (kL−c_jL) 的最近邻编码。零额外算法复杂度，只是离线算 H。
+- *共享码本*：每层每头离线一次，4096 码字（12bit 索引/token/head），校准数据约 64K token FineWeb + 16K token 随机 uuid 串。辅助内存因此只有 0.008（与 H2O/SnapKV 相同量级）。
+- *异构推理*：权重 + 码本 + 索引在 GPU（编码、估分、选 top-K）；完整 KV 在 CPU 内存，top-K 索引与 q 传 CPU，CPU 自写 SIMD/多线程 selective attention 内核，结果回传 GPU。
+
+* 结果
+- RULER，稀疏度 ≈0.06（实际访问约 6% KV）：Llama-3.1-8B 平均 86.6（全注意力 88.8；MagicPIG 85.7，Quest 80.7，SnapKV 72.7，H2O 27.0）；MegaBeam-Mistral-7B 平均 86.3（全注意力 86.7）。96K 时 Llama 79.6 vs 全注意力 83.1。
+- 消融（Llama）：基线 81.4 → +WRoPE 85.9 → +QAVQ 86.6；单独 QAVQ 反而 81.1（低于基线），因为 RoPE 的位置依赖污染了 H 的估计，二者要配合。
+- LongBench 6 任务平均 64.55 vs 全注意力 64.62（几乎无损），不过这些任务本身对稀疏不敏感（H2O 也有 62.43）。
+- 吞吐（H800 + Xeon 8469C）：16K 上限 >160 tok/s，2.1× 于全注意力（全注意力 batch 22 OOM）；64K batch≤16、≈45 tok/s，2.7×。小 batch（≤5）反而略慢于全注意力（PCIe 传输）。
+
+* 局限（作者自述 + 我的补充）
+- 作者：仍有不可忽略的精度损失；仅单卡。
+- 补充/待核：(1) 吞吐对比的是全注意力 *不 offload* 的 baseline，没有与 Quest/MagicPIG/PQCache 的端到端吞吐对比；(2) 码本用 FineWeb+uuid 校准，对代码/多语言/推理链的泛化未测；(3) WRoPE 的 b、w 只给了一组值，未见敏感性分析；(4) 只测 8B/7B 级 dense 模型，无 GQA 之外的架构（MLA、MoE）；(5) 是否在最终 attention 计算里也用 WRoPE（还是仅用于选 token）文中表述不够明确，需看代码 github.com/junhuihe-hjh/A2ATS。
