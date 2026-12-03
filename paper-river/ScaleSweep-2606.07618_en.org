@@ -1,0 +1,192 @@
+#+title:      ScaleSweep: Accurate NVFP4 Post-Training Quantization of LLMs via Block Scale Initialization
+#+date:       [2026-12-02 Wed 23:40]
+#+filetags:   :paper:river:quantization:llm:en:
+#+identifier: 20261202T234045-en
+#+source:     https://arxiv.org/abs/2606.07618
+#+authors:    Li Lin, Xiaojun Wan (Peking University)
+#+venue:      arXiv preprint 2026-05-30 (cs.LG), "under review"; no official code
+
+* The River of the Problem
+
+One small, concrete question: in NVFP4, every 16 numbers share one FP8 scale (the block scale). What value should that scale take?
+
+The intuitive answer is "make the largest of the 16 numbers land exactly on FP4's maximum, 6." That is AbsMax. But this intuition was designed to avoid overflow and clipping, not to minimize total error. Once you only care about minimum error, the best scale is often slightly smaller than what AbsMax gives, and sometimes slightly larger.
+
+The difficulty is that the scale is itself an FP8 number with only 126 positive values to choose from. Trying all of them for one block sounds cheap, but you have to do it for every weight block, activation block, KV block and query block, and at inference time that becomes real overhead. So people on this line have been pulled two ways: try more candidates and get more accuracy, or try fewer and stay fast.
+
+*Honest note*: this paper is v1, submitted 2026-05-30, marked "under review". I read about 100k of its ~101k characters of full text (as paraphrased by a WebFetch tool, not a verbatim read of the PDF; the last ~1k characters, the tail of the appendix, were not read). So the full text is not thin. But "who it criticizes" comes from the paper's own introduction and related work, not from a citation graph I verified independently. See "Link Verification Status" at the end for which links are confirmed and which are inferred.
+
+* Source Map
+
+#+begin_example
+[2022] GPTQ (Frantar et al.)          [2023] SmoothQuant, etc.
+  |  Problem: at 4 bits, plain rounding error on each number is too big
+  |  Fix: quantize column by column with error compensation / move
+  |       activation difficulty into the weights
+  v
+[2023] MX / MXFP4 (Microscaling)  [taken from the Four Over Six river, not re-verified]
+  |  Problem: one scale per whole tensor, dynamic range is far from enough
+  |  Fix: one power-of-two scale per 32 values
+  v
+[2025] NVFP4 (NVIDIA et al., hardware support + pretraining recipe)
+  |  Problem: power-of-two scales are too coarse
+  |  Fix: groups of 16 + FP8 E4M3 scale + one FP32 global scale
+  |  Leaves behind: how to pick the scale? Default is AbsMax
+  v
+  +--------------------------+------------------------------+
+  |                          |                              |
+  v                          v                              v
+[2025-09] MR-GPTQ        [2025-12] Four Over Six         (INT side) LeanQuant,
+ (Egiazarian et al.)      (Cook et al.)                   NeUQI: do not transfer
+  | rotation (QuaRot etc.)  | besides AbsMax, also try      (NVFP4 has two-level
+  | may hurt on NVFP4;      | a scale that maps max to 4,    scaling)
+  | includes an MSE search  | pick the better of the two
+  | for scales              |
+  v                          v
+  +------------+-------------+
+               |
+               | Problem: only 2 candidates, still a visible gap to the optimal
+               |          scale; nobody says which range is worth trying
+               | Fix: derive lower and upper bounds, enumerate a small FP8
+               |      neighborhood, objective is MSE or WMSE
+               v
+[2026-05] ScaleSweep  <== target paper
+               |
+       (concurrent / later; no verified citation link to ScaleSweep)
+               v
+[2026-05] ScaleSearch (2605.12464), SOAR (2605.12245)
+[2026-08] H-Scale (2608.28113)
+#+end_example
+
+* Evolution Narrative
+
+** 2022-2023 | GPTQ and SmoothQuant: first admit that rounding goes wrong
+
+*** What problem it saw
+Squeeze weights to 4 bits and each number has only 16 slots. Rounding directly accumulates across the whole model and accuracy drops. Activations also contain a few very large values that wreck the scale of the whole table.
+
+*** Its fix
+GPTQ quantizes one column, then spreads that column's error over the not-yet-quantized columns so they cancel it. SmoothQuant moves the difficulty in activations onto the weights via scaling. Both work "on integer grids".
+
+*** Why it works (and where the new pit is)
+They work because they do not change the format, only how rounding is done. But they assume an INT grid: uniform, with scales shared over a whole tensor or channel. Once the format changes (to floating point, to one scale per 16 numbers), those assumptions need rechecking. ScaleSweep says GPTQ and SmoothQuant remain usable on NVFP4, whereas rotation methods (QuaRot, SpinQuant, OSTQuant) "may degrade".
+
+** 2023-2025 | MXFP4 to NVFP4: the scale goes from "one per tensor" to "one per small block"
+
+*** What problem it saw
+One scale for a whole tensor means big values squash small ones.
+
+*** Its fix
+Cut the scale into small blocks. MXFP4 uses one power-of-two scale per 32 numbers. NVFP4 goes further: one FP8 E4M3 scale per 16 numbers, wrapped in an FP32 global scale. If you think of NVFP4 as MXFP4 with "power of two" replaced by "one of 126 FP8 values" and the block halved, you get it.
+
+*** Why it works (and where the new pit is)
+Smaller blocks and finer scales mean an outlier only hurts 16 numbers instead of a whole table. The new pit is that the scale itself became a variable to choose. NVIDIA's default is AbsMax: align the block maximum with 6. Before NVFP4 nobody had to ask seriously, because with power-of-two scales there were hardly any candidates.
+
+** 2025 | MR-GPTQ and Four Over Six: people start doubting AbsMax
+
+*** What problem they saw
+Two lines hit the same wall independently. MR-GPTQ (Egiazarian et al.) found that NVFP4's small blocks are exactly what makes outlier-suppression tricks like rotation ineffective, even harmful; its own recipe includes a search for MSE-optimal scales. Four Over Six (Cook et al.) found that FP4's step between 4 and 6 is 2, so values near the block maximum get rounded coarsely.
+
+*** Their fix
+4/6 is the simplest: for each block, besides the AbsMax scale (max aligned to 6), also try a scale that aligns the max to 4, and keep whichever has lower error. Turn AbsMax's "one candidate" into "two candidates" and you get 4/6.
+
+*** Why it works (and where the new pit is)
+When aligned to 4, values that were between 4 and 6 get pulled into finer slots and error drops. But it still "picks from two presets": why 4? why not something else? ScaleSweep's stance, in direction if not verbatim, is that 4/6 is still an AbsMax-family heuristic with a noticeable gap to the optimum. That "why only these two" is the starting point of the next step.
+
+** 2026 | ScaleSweep: turn "try a few" into "which range to try, sweep it in one go"
+
+*** What problem it saw
+Earlier work either used AbsMax alone or chose between two presets. Nobody answered two things: (1) how far the truly optimal FP8 scale is from AbsMax, and (2) whether the whole range can be swept without adding much cost.
+
+*** Its fix
+First fix the global scale (taking Cook et al.'s choice, S = max|x| / (256 x 6)), so blocks become independent. Then anchor at s_base = floor(max|x|/6) (rounded in FP8) and sweep only nearby:
+
+- Upper bound (Lemmas 4.1/4.2): if a scale exceeds max|x|/3.5, halving it is never worse. So the cap is 12/7 times s_base, which in E4M3 bit-pattern space is 7 steps up.
+- MSE lower bound (Lemma 4.3): for a 16-element block the optimal scale is at least 4/5 of s_base, i.e. 3 steps down. The proof uses an "r to 2r" argument plus convexity certificates for the ratios 7/9, 10/13 and 11/14.
+- WMSE lower bound: no provable bound exists (the optimal scale can become arbitrarily small); the authors set 1/2 of s_base empirically, 8 steps down.
+
+So the sweep range is [-3, +7] for MSE and [-8, +7] for WMSE, 11 to 16 candidates in total. WMSE weights use the diagonal of X^T X, so channel i has importance ||X[:, i]||^2; activations, query, key and value get their own analogous weights. Two variants: ScaleSweepMSE and ScaleSweep (WMSE). It is an initializer and can sit in front of RTN or GPTQ directly.
+
+*** Why it works (and where the new pit is)
+The intuition: it no longer guesses candidates; the bounds tell you "the optimum must lie in this small range", so exhaustive search is safe. Numbers from the paper (simulated quantization, RedPajama calibration, 128x2048):
+
+- Llama-3.1-8B-Instruct, WA, RTN: AbsMax 94.81%, 4/6 95.30%, ScaleSweepMSE 97.41%, ScaleSweep 96.03% (recovery relative to full precision).
+- Llama-3.1-8B, WAKVQ (weights + activations + KV + query all quantized), GPTQ: AbsMax 90.46%, 4/6 92.16%, ScaleSweep 93.92%. The abstract's "retains over 93%" corresponds to the worst model's lower limit.
+- Error analysis: relative to "optimal FP32 scale, then quantized to FP8", the MSE gap is below 10% almost everywhere, and often it is even better.
+- Overhead (RTX PRO 6000 Blackwell, hidden 8192, Triton prototype): ScaleSweepMSE has latency close to the vLLM default quantization operator; the WMSE version is about 1.37x.
+
+The new pits are also clear:
+
+- It does not always win. On Qwen3-4B WA, 4/6 or ScaleSweepMSE is better; on Qwen3-8B WAKV + GPTQ, AbsMax (97.29%) beats ScaleSweep (96.04%); on Qwen3-8B WAKVQ + RTN the MSE version beats the WMSE version.
+- A narrower sweep range sometimes does slightly better; the authors attribute this to the local surrogate (MSE/WMSE) not perfectly predicting downstream performance.
+- The WMSE lower bound is empirical, not proven.
+- Only 4 models (Llama-3.1-8B, Llama-3.2-3B, Qwen3-8B, Qwen3-4B), all small; all quantization is simulated; NVFP4 only.
+- Baselines are only AbsMax and 4/6.
+
+* Frontier Extension
+
+As of my search (2026-12), I *did not find any follow-up paper confirmed to cite ScaleSweep*. What I can confirm is concurrent or slightly later work on the same problem, with no verified citation link to ScaleSweep:
+
+- ScaleSearch ("Search Your Block Floating Point Scales!", arXiv 2605.12464, 2026-05-12, Gupta et al., including Tri Dao): a fine-grained search over BFP scales using the microscaling format's mantissa bits; reports a 27% reduction in NVFP4 quantization error. About two weeks before ScaleSweep. An earlier interpretation in this archive judged that ScaleSweep's body does not cite it; I did not re-check.
+- SOAR (arXiv 2605.12245, 2026-05-12, Bao et al.): closed-form joint optimization of global and block scales (CJSO), then decouples the "quantization scale" from the "dequantization scale" and does a discrete search (DSS). Baselines are 4over6 and RaZeR.
+- H-Scale (arXiv 2608.28113, 2026-08-28, Yu et al.): opens a window around the FP8 scale chosen by a baseline such as 4/6, and picks the one with minimal Hessian-weighted error using diag(X^T X). This is nearly isomorphic to ScaleSweep's WMSE variant (window plus diagonal weights), but in the body I read, ScaleSweep, ScaleSearch and SOAR do not appear, so this is independent convergence, not inheritance. Its baselines are RTN, GPTQ, 4over6, ArcQuant, MR-GPTQ and GPTAQ, and it covers NVFP4 weight-only quantization (g=16).
+
+So the most accurate statement is: between May and August 2026 this problem was picked up by at least four groups almost simultaneously, and they do not seem to know about each other.
+
+* One Picture
+
+#+begin_example
+Time      | Approach                    | Answer to "how to pick the scale"
+----------+-----------------------------+-------------------------------------------
+2022-23   | GPTQ / SmoothQuant          | ignore the scale; compensate/shift on INT grids
+          |                             |
+2023      | MXFP4                       | one scale per 32 values, power of two only
+          |                             | (almost no choice)
+          |                             |
+2025      | NVFP4                       | one FP8 scale per 16 values (126 choices)
+          |                             | default: AbsMax (max aligned to 6)
+          |                             |
+2025-09   | MR-GPTQ                     | includes an MSE search, but main focus is
+          |                             | rotation + GPTQ
+2025-12   | Four Over Six               | AbsMax + "align to 4", pick one of two
+          |                             |
+2026-05   | ScaleSweep                  | derive bounds -> sweep the FP8 neighborhood
+          | (ScaleSearch / SOAR concur.)| (search / closed-form joint opt. / decoupled
+          |                             |  quant-dequant scale)
+          |                             |
+2026-08   | H-Scale (indep. convergence)| neighborhood window + Hessian weights, on top of 4/6
+          v
+ candidates:  1  ->  2  ->  11~16 (bounded)
+ basis:       format constraint -> heuristic -> error analysis gives the range
+#+end_example
+
+* Insights
+
+What really changed along this line: the scale went from "a guardrail set to avoid overflow" to "a variable to be optimized". MXFP4's power-of-two scales left almost no choice, so nobody asked "which one". Only when NVFP4 offered 126 values did "choosing" become meaningful for the first time. AbsMax is an answer from the previous era, and in the new format it is just an unremarkable starting point.
+
+The second change is "heuristic -> bounded search": 4/6 is a clever heuristic, whereas ScaleSweep tries to first prove where the optimum lies and then enumerate that range. It managed this for the MSE half, but not for the WMSE half, which is taken empirically. That is its weakest link.
+
+Likely next directions (speculation): (1) couple scale selection with GPTQ's rounding rather than "pick scale, then round"; (2) use downstream loss rather than MSE/WMSE as the objective, since the paper itself found that narrowing the range is sometimes better; (3) these papers are highly isomorphic, so someone will run a unified comparison; right now each uses a different baseline set and they cannot be compared across.
+
+* Takeaways
+
+This means you can start by asking: "in the format we have, which defaults are merely guardrails left over from the previous format?" If you work on NVFP4 in Quark, block-scale initialization is a separately replaceable step, so you can first run the MSE variant's 11-candidate sweep on weights as a control, at almost no added cost. But note that all of these conclusions come from simulated quantization of small models; nobody has verified the gains on MoE or large models.
+
+* Link Verification Status
+
+Verified (I read the corresponding page or archive entry):
+- ScaleSweep's title, authors, abstract, method, results and limitations (arXiv HTML full text, ~100k of ~101k characters, via tool paraphrase).
+- ScaleSweep's criticism of AbsMax and 4/6: taken from the paper's own statements.
+- MR-GPTQ = arXiv 2509.23202 (confirmed via search results).
+- Four Over Six = arXiv 2512.02010 (a paper-river already exists in this repo).
+- Abstracts of ScaleSearch 2605.12464, SOAR 2605.12245 and H-Scale 2608.28113 (arXiv pages).
+- H-Scale's body does not cite ScaleSweep/ScaleSearch/SOAR (read from a tool summary of its HTML).
+
+Inferred or not verified:
+- The 2022-2023 GPTQ/SmoothQuant section and the MXFP4 (2023) section: years and descriptions come from general knowledge and this repo's FourOverSix river; I did not re-check the originals.
+- The arXiv number of "NVIDIA et al. 2026, Pretraining LLMs with NVFP4": not verified; I cite no specific number.
+- The claim that MR-GPTQ and 4/6 "hit the same wall": my own reading of the timing (2025-09 vs 2025-12), not a statement from either paper.
+- ScaleSweep not citing ScaleSearch/SOAR: taken from the judgment in interpretations/ScaleSweep-2606.07618/README.md in this repo; I did not re-check its reference list.
+- LeanQuant and NeUQI "do not transfer": taken from ScaleSweep's own claim; I did not read those two papers.
+- "No follow-up confirmed to cite ScaleSweep": only means my search found none; I did not check the Semantic Scholar / Google Scholar "cited by" pages.
+- Next-direction items (1)-(3): pure speculation.
