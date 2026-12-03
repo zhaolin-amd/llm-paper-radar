@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
@@ -171,6 +172,27 @@ class ArxivSource(Source):
             )
 
 
+def write_day_papers(out_path, papers: list[Paper]) -> tuple[int, int]:
+    """Write a day's fetch to `out_path`; returns (total_in_file, newly_added).
+
+    Re-fetching a day that already has data (late-announce recheck) unions by
+    id: arxiv holds some papers in moderation and releases them days after
+    their submittedDate, so the same window grows over time. The existing
+    record wins (it may carry pipeline-added fields) and the file never
+    shrinks if this fetch was partial.
+    """
+    records = [p.model_dump(mode="json") for p in papers]
+    added = len(records)
+    if out_path.exists() and out_path.stat().st_size > 2:
+        existing = json.loads(out_path.read_text())
+        known = {r["id"] for r in existing}
+        fresh = [r for r in records if r["id"] not in known]
+        records = existing + fresh
+        added = len(fresh)
+    out_path.write_text(json.dumps(records, indent=2))
+    return len(records), added
+
+
 def _extract_arxiv_id(url: str) -> str | None:
     m = ARXIV_ID_RE.search(url)
     return m.group(1) if m else None
@@ -182,7 +204,6 @@ def _entry_published(entry: dict) -> datetime:
 
 
 if __name__ == "__main__":
-    import json
     import time
     from pathlib import Path
 
@@ -271,10 +292,11 @@ if __name__ == "__main__":
                         f"Refusing to clobber. Investigate upstream."
                     )
                 else:
-                    out_path.write_text(
-                        json.dumps([p.model_dump(mode="json") for p in papers], indent=2)
+                    total, added = write_day_papers(out_path, papers)
+                    print(
+                        f"arxiv: wrote {total} papers for {target.date()} "
+                        f"({added} new)"
                     )
-                    print(f"arxiv: wrote {len(papers)} papers for {target.date()}")
 
             fetched += 1
             is_last = idx == total - 1
