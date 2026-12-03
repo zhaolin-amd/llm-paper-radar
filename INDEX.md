@@ -1,6 +1,7 @@
 # Digest History Index
 
-- [12-01](digests/2026-12-01.md) — 50 scanned, 0 passed, top: (no papers passed)
+- [12-02](digests/2026-12-02.md) — 336 scanned, 5 passed, top: Diff4Diff: Differential Activation Quantization fo
+- [12-01](digests/2026-12-01.md) — 423 scanned, 8 passed, top: SealKV: Accurate Low-Bit KV Compression for Faster
 - [11-30](digests/2026-11-30.md) — 159 scanned, 5 passed, top: A Shared Future-Attention Direction in Key Space f
 - [11-29](digests/2026-11-29.md) — 200 scanned, 5 passed, top: NestMSQ: Nested Multi-State Quantization for Fast 
 - [11-28](digests/2026-11-28.md) — 210 scanned, 4 passed, top: ZenMargin: Margin-Refined Two-Limb FP4 Attention f
