@@ -1,0 +1,228 @@
+#+title:      Speculative Evaluation of Stochastic LLMs (HBN / HBN-async)
+#+date:       [2026-12-07 Mon 07:27]
+#+filetags:   :paper:river:en:
+#+identifier: 20261207T072759-en
+#+source:     https://arxiv.org/abs/2609.28560
+#+authors:    Qianli Shen, Xiang Li, Ruomeng Ding, Yanxi Chen, Daoyuan Chen, Yaliang Li (Alibaba Group / NUS / UNC Chapel Hill)
+#+venue:      arXiv 2609.28560 [stat.ML], 2026-09-23 (v1; no formal publication info seen)
+
+* The River of the Problem
+
+You trained a model and want to report an AIME score. Let it attempt the same problem 32 times and each attempt may be right or wrong, so the "score" is really an estimate of a random quantity. Even with 32 rollouts per task, the paper's own example (AIME24 with Qwen3.5-4B) leaves a 95% confidence interval with a half-width of 1.85 percentage points. To halve the error bar you need roughly 4x the samples.
+
+And evaluation is increasingly a component inside a loop: systems that automatically modify agents or search over workflows re-evaluate after every change, and a candidate change often brings only a point or two. If evaluation noise is large, the search keeps useless changes and discards useful ones.
+
+So here is a plain idea. Today every task gets b samples: fair, but wasteful. If the model gets a task right 99% of the time, 32 samples carry little information; a task where it is right half the time is the truly noisy one. Can the budget be shifted toward the noisy tasks?
+
+The difficulty: you do not know which tasks are noisy, and finding out requires sampling, which spends the same budget. It is the old problem of "learning how to spend the money while spending it". Statisticians met it in 1934; LLM evaluation just moves it to a new setting, with a new complication: LLM generations are slow and long, and "sample a batch, wait for all of it, then decide how to sample the rest" leaves GPUs idle during the wait.
+
+* The Source Map
+
+A note first: this paper did not grow out of a single "A criticizes B, B criticizes C" citation chain. It welds two lines together: the classical sampling-allocation line (Neyman through the small-pilot trap), and the LLM-evaluation-budget line (repeated evaluation, then LLM-judge budget allocation, then online adaptivity). The "layers" below are ordered by problem dependence; citation relations follow the paper's own statements in Appendix D.
+
+#+begin_example
+[1934/1992] Neyman - optimal allocation in stratified sampling
+  |
+  | Problem: with fixed total samples, how many per stratum?
+  | Fix: allocate proportional to each stratum's std dev (n_i ~ sigma_i)
+  | Gap: requires knowing sigma_i in advance - you don't
+  v
+[1975] Sukhatme & Tang - scout with a small preliminary sample first
+  |
+  | Problem: sigma_i unknown; can a small preliminary sample estimate it?
+  | Fix: two stages - the pilot decides between proportional and
+  |      estimated-Neyman allocation
+  | Gap: when the pilot is small, the variance estimate is itself noise
+  v
+[2022 arXiv / 2024 JoE] Cai & Rafi - with small pilots, Neyman can be worse than uniform
+  |
+  | Problem: with a fixed pilot and a growing main wave, how does
+  |          plug-in Neyman behave?
+  | Finding: when outcomes are near-homoskedastic or heavy-tailed, it can
+  |          have larger variance than balanced allocation
+  | Gap: a warning only; no good recipe for LLM-scale budgets (b=8~64)
+  v
+  +----------------------- LLM-evaluation side -----------------------+
+  |                                                                   |
+[2024.10] Blackwell et al. - benchmark scores are random; quantify it  |
+  |   Problem: people skip repeats to save cost and never know the     |
+  |            error bar                                               |
+  v                                                                   |
+[2025] ReliableEval (Lior et al.) - how many repeats are enough        |
+  |   Problem: randomness from prompt perturbations; how many          |
+  |            resamplings                                             |
+  v                                                                   |
+[2026] Saha et al. / Lee et al. - budget allocation for LLM-judge     |
+  |   scores                                                           |
+  |   Problem: entries of a score vector differ in noise               |
+  |   Fix: variance-adaptive / round-by-round with upper confidence    |
+  |        bounds; Lee's oracle reduces to Neyman as a special case    |
+  v                                                                   |
+[2026.06] Morikawa et al. - TS-Neyman (posterior sampling, one        |
+  |   sample at a time, online)                                        |
+  |   Fix: each step uses posterior-sampled variances to decide who    |
+  |        gets the next sample                                        |
+  |   Gap: every step depends on the previous feedback -> hard to      |
+  |        run in parallel / under delayed feedback                    |
+  +-------------------------------------------------------------------+
+  v
+[2026.09] This paper: HBN / HBN-async  <- target
+  |
+  | Fix 1: two stages + hierarchical Bayes, so pilot noise "borrows
+  |        strength" across tasks
+  | Fix 2: before the single sync barrier, speculatively execute
+  |        from partial pilot feedback
+  v
+[to date] No independent follow-up citing this paper found (see "Frontier")
+#+end_example
+
+* The Evolution
+
+** 1934 | Neyman: if strata differ in noise, don't split evenly
+
+*** What problem it saw
+
+To estimate a population mean, split the population into strata and draw some samples from each, with the total fixed. The intuitive choice is the same number per stratum. Neyman saw that within-stratum spread differs a lot across strata: an even split wastes samples on the stable strata and starves the noisy ones.
+
+*** Its fix
+
+Allocate samples proportional to each stratum's standard deviation: more for noisy strata, fewer for stable ones, which minimizes total variance for a fixed budget. In this paper's setting each task is a stratum, its pass probability is p_i, one rollout has variance p_i(1-p_i), so the optimal n_i is proportional to sqrt(p_i(1-p_i)). How much variance this saves versus uniform depends on how unequal the tasks' noise is: if every task has p=0.5 there is no benefit at all (Cauchy-Schwarz bounds the ratio by 1, with equality when all are equal).
+
+*** Why it works (and where the new hole is)
+
+Mathematically clean; it is the ceiling "if you know the truth". But you must know each stratum's standard deviation beforehand. In LLM evaluation p_i is the model's pass rate on task i, which is exactly what you are trying to measure. (Note: I did not re-fetch Neyman's original; this relies on the Neyman 1992 reprint cited by the paper and general statistics background.)
+
+** 1975 | Sukhatme & Tang: scout with a small sample first
+
+*** What problem it saw
+
+The optimal allocation above needs an oracle. In practice the variances are unknown, and guessing does not work.
+
+*** Its fix
+
+A two-stage design: spend a small preliminary sample (pilot) to estimate the variances, then use the estimates to decide the second stage. Per the paper's Appendix D, Sukhatme-Tang use a fixed preliminary sample to choose between proportional allocation and estimated-Neyman allocation.
+
+*** Why it works (and where the new hole is)
+
+It splits "learning the variance" from "spending the budget", a clear idea and the skeleton this paper reuses directly. The new hole: if the pilot is small, the estimated variance is itself noisy, and noisy estimates steering the allocation can steer it wrong.
+
+** 2022-2024 | Cai & Rafi: with small pilots, Neyman can be worse than splitting evenly
+
+*** What problem it saw
+
+Everyone assumes "Neyman beats uniform", but that holds when the pilot is large enough. Cai & Rafi ask, in a framework with a fixed pilot and a main wave growing to infinity: how does this plug-in Neyman actually behave?
+
+*** Its fix
+
+This is an analysis paper, not a new algorithm: they show that when outcomes are near-homoskedastic or heavy-tailed, plug-in Neyman can have larger asymptotic variance than balanced (uniform) allocation, and advise researchers with small pilots not to use it in those cases (as stated in the arXiv abstract, which I checked).
+
+*** Why it works (and where the new hole is)
+
+It supplies the key warning for this paper: the naive plug-in rule, which estimates variance as 0 when a pilot is all-correct or all-wrong, loses out at small budgets. LLM evaluation budgets are exactly small (8 to 64 per task), pilots have only a few samples, and many tasks come out "all right" or "all wrong". A task whose variance is estimated as 0 gets only the mandatory single follow-up sample, while its true pass rate may be 0.9 or 0.1. Cai & Rafi say the road has a pothole; they don't say how to get around it at small budgets.
+
+** 2024-2026 | The LLM-evaluation side: from "should we repeat" to "how to allocate repeats"
+
+*** What problem it saw
+
+A second line starts from the LLM end. Blackwell et al. (2024) point out that LLM outputs are random yet most benchmark studies skip repeats to save cost, so they never know how uncertain the score is. ReliableEval (EMNLP Findings 2025) treats prompt perturbations as a source of randomness and uses a method-of-moments analysis for how many repeats give stable conclusions. These answer "whether and how many times to repeat", not "how to split the repeats across tasks".
+
+*** Its fix
+
+The next step brings the Neyman idea into LLM evaluation, but mostly for LLM-judge scores: Saha et al. (2026) allocate queries across prompt-response pairs round by round with variance upper confidence bounds; Lee et al. (2026) extend to multiple judges with different costs, and with one equal-cost judge and p=2 their oracle reduces exactly to Neyman. These target "estimating a whole score vector", whereas this paper targets "estimating the mean of one fixed benchmark" (the paper's Appendix D distinction).
+
+*** Why it works (and where the new hole is)
+
+They supply the online, round-by-round adaptive idea, with guarantees mostly about large-budget asymptotics. This paper says such results "complement" its focus on b=8~64 small budgets. Also, online policies depend on feedback at each step; when LLM generation really runs in parallel, they must handle delayed feedback and in-flight requests. That is the next gap.
+
+** 2026.06 | TS-Neyman: online allocation via posterior sampling
+
+*** What problem it saw
+
+Under sparse pilots the plug-in rule breaks. (This paper relays TS-Neyman's report of severe failures of plug-in rules under sparse pilots.)
+
+*** Its fix
+
+I checked the abstract: it treats the problem as sequential allocation, uses "how much variance one more sample would remove" as a priority index, replaces the unknown variance with an inverse-chi-squared posterior draw (Thompson sampling), and proves the allocation proportions converge almost surely to the Neyman target, with a central limit theorem for the estimator.
+
+*** Why it works (and where the new hole is)
+
+It is steadier than plug-in under small pilots. But every allocation decision depends on the result of the previous sample, while an LLM generation takes tens of seconds to minutes; you cannot "sample one, look, sample the next" without GPUs idling. And once adaptive, the estimator need not be unbiased at finite budgets. This paper adapts it to a Bernoulli version as an external baseline (Appendix C.3).
+
+** 2026.09 | HBN / HBN-async: let pilot noise lend strength across tasks, then hide the one wait
+
+*** What problem it saw
+
+Put the ledger together: Neyman needs variances; variances need a pilot; a small pilot's variance estimate is noisy and produces false zeros ("all right / all wrong -> variance = 0"); online methods adapt but need per-step feedback, which parallel LLM generation cannot afford. So you want: (1) a single synchronization point; (2) a way to make good use of the small pilot; (3) an estimator that stays unbiased.
+
+*** Its fix
+
+*Statistical layer.* Make the two-stage design hierarchical Bayesian: assume each task's pass rate p_i comes from a shared Beta distribution, whose mean xi and "between-task dispersion" delta have their own priors. The whole pilot's counts jointly update xi and delta, and the posterior expectation of p(1-p) is each task's "noise score". If you walk this back, with xi and delta no longer shared and each task using its own independent Beta(alpha, alpha), you get the IBN ablation; remove the prior as well and use the pilot's empirical variance, and you get EN, the plug-in rule Cai & Rafi warned about. HBN's benefit: a task that was all-correct in the pilot still gets a positive posterior variance score as long as other tasks in the benchmark sit in the middle, so it is not zeroed out.
+
+The allocation itself is an exact integer solution: each task is guaranteed one fresh sample, and the remaining budget is assigned greedily by "how much variance one more sample on this task removes"; because the marginal gains diminish, greedy is the exact integer optimum. The pilot size m and the weight w for combining pilot and follow-up estimators do not look at target data; they are computed in advance from (b, N) and a reference prior (minimizing prior-averaged risk), so the second stage is fresh independent sampling, and the weighted combination of pilot and follow-up estimators remains unbiased.
+
+*Systems layer.* The scheme above has a synchronization point: you must wait for all pilot scores before knowing the final allocation. HBN-sync waits honestly, and a long pilot tail leaves workers idle. HBN-async instead, while the pilot is still unfinished, computes a "provisional allocation" from the partial feedback and queues up in advance the follow-up requests likely to be kept; when the pilot is complete, it reconciles against the official allocation: reuse what already finished, submit what is missing, drop the surplus. Three disciplines: pilot first; follow-up requests are gated by their allocation ratio; requests are recovered by IDs fixed beforehand, to avoid latency-dependent selection bias from "whoever finishes first gets chosen". The statistical design and the final allocation rule are unchanged, so unbiasedness is unchanged.
+
+*** Why it works (and where the new hole is)
+
+Numbers (all as reported by the paper):
+- Variance: over 107 benchmark-checkpoint profiles, with budget b from 8 to 64, HBN's mean Uniform-normalized variance drops from 87.2% to 66.4% (a 12.8%-33.6% reduction). Hindsight-tuned EN reaches only 94.3%-91.5%, IBN 89.6%-67.0%: HBN fixes its design ahead of time without looking at target outcomes and still beats these two "best in hindsight" controls. The Oracle, which knows the truth, is at 40.7%-39.3%, so there is a lot of headroom (a small pilot cannot learn it). Against the (tuned) Bernoulli TS-Neyman, HBN is lower at all four budgets by 0.79-1.97 percentage points, though that comparison does not charge TS's sequential-feedback overhead.
+- Compute: useful FLOPs are 2.00%-5.62% above Uniform (high-variance tasks tend to be longer); wasted speculative FLOPs fall from 2.23% at b=8 to 0.026% at b=64.
+- Time: HBN-sync costs +33.73% (b=8) to +11.10% (b=64) over Uniform; HBN-async brings that to +11.15% and +6.56%.
+- Practical benefit: against a "variance-equivalent" Uniform budget, at b>=16 Uniform needs 13.64%-42.81% more time while HBN-async needs only 2.85%-6.56% more, a clear advantage; but at b=8 HBN-async is actually slower than the equivalent Uniform, so no clear benefit.
+
+New holes (the paper's own limitations): it assumes conditionally independent Bernoulli outcomes (no non-binary or correlated outcomes); with misspecified priors or an unfavorable profile, gains are not guaranteed (1 of the 107 profiles got worse, by at most 2.4%); the systems experiments use coupled synthetic rewards to control the final allocation and do not reproduce the correlation between correctness and generation length; each setting was timed only once, so run-to-run variance of timing is unquantified; and the allocation ignores that tasks differ in generation cost.
+
+* Frontier
+
+*As of 2026-12-07 I found no independent paper that explicitly cites and improves HBN.* The v1 appeared on 2026-09-23, less than three months ago. Search results included a third-party recommender site listing a few "similar papers" whose titles are roughly: a cost-aware LLM evaluation via Bayesian bandit / Gittins indices, heteroskedastic signals in budgeted LLM verification, and sharp limits for honest uncertainty in hard-budget repeated evaluation. These are only recommender-site titles; I did not verify that they exist or that they cite HBN, so I do *not* treat them as follow-ups, only as an unconfirmed signal that this direction is heating up.
+
+Adjacent works that definitely exist but are concurrent/parallel rather than follow-ups to HBN:
+- Wu, Nair, Candes (2026, FAQ): uses historical model-question data in a factor model to choose questions actively, tightening confidence intervals under a fixed query budget; it changes "which tasks to evaluate", not "how many times per task".
+- Liu et al. (2026, Approximate Neyman Allocation): stratifies via a surrogate model's semantic entropy and then runs approximate Neyman; surrogate generations are outside the target budget and there is no paid pilot to recycle.
+- Jiang et al. (2026, VIGOR): likewise "add rollouts by within-group reward variance", but serving RL training signal, not an unbiased evaluation estimate.
+
+* The Whole Line at a Glance
+
+#+begin_example
+ When      Who          The hole they saw              Their fix                    The gap left
+ --------  -----------  -----------------------------  ---------------------------  ---------------------------
+ 1934      Neyman       strata differ in noise;        n_i ~ sigma_i                sigma_i unknown
+                        even split wastes
+ 1975      Sukhatme     sigma_i must be learned        small pilot -> choose        small pilot -> noisy
+           & Tang       first                          allocation scheme            estimates
+ 2022-24   Cai & Rafi   plug-in Neyman with a small    (analysis) warning: don't    no good small-budget recipe
+                        pilot can be worse than        use when near-homoskedastic
+                        uniform                        or heavy-tailed
+ 2024-26   Blackwell /  LLM scores are random;         theory of repeat counts;     mostly online / large-budget
+           ReliableEval/ how to allocate repeats       variance-adaptive allocation asymptotics; hard to run
+           Saha / Lee                                  for judge-score vectors      with parallel generation
+ 2026.06   TS-Neyman    plug-in breaks under sparse    posterior-sampling           every step depends on the
+                        pilots                         sequential allocation        previous feedback
+ 2026.09   HBN          false zeros from all-right /   hierarchical Bayes sharing   heterogeneous cost, non-
+ (this)    HBN-async    all-wrong pilots; pilot        pilot info + ex-ante (m, w), binary outcomes, barrier
+                        barrier idles GPUs             exact integer allocation     still dominant at b=8
+                                                       + speculative pre-allocation,
+                                                       unbiasedness preserved
+
+ Main thread: "how to sample most cheaply" -> "what if variance is unknown"
+       -> "don't let a small pilot's noise mislead you"
+       -> "once estimated, execution must keep up (statistical + systems speculation)"
+#+end_example
+
+* Insight
+
+On the surface this is "moving Neyman allocation into LLM evaluation". Looking deeper, what changes along this line is "who pays for uncertainty". In the early work (Neyman 1934, Sukhatme-Tang 1975) the assumption is that statistics are free to compute and samples are the only cost. Cai & Rafi begin to point out that error in estimating the variance is itself a cost: a small pilot backfires. LLM evaluation adds another cost: *waiting*. A sample is not a number but a generation that takes tens of seconds, and waiting leaves GPUs idle. HBN's two "speculations" match these two costs: statistical speculation (use the pilot to guess which tasks deserve more samples) saves samples, and systems speculation (use incomplete pilots to guess which follow-up requests will be kept) saves waiting. One interesting point is that the two speculations are the same kind of bet, placing it in advance and reconciling afterward, and unbiasedness is protected by "fixing m, w and request IDs beforehand", which is what lets "speculation" and "still trustworthy" hold at the same time.
+
+My judgment (not stated in the paper): the next step most likely heads toward *cost awareness*. The paper's own future work points there (tasks differ widely in generation length, which is why useful FLOPs rise 2%-5.6%), and toward non-binary and correlated outcomes (such as pass@k or LLM-judge scores). Another possibility is the interface to agent self-improvement loops: evaluation is no longer one-off but an online A/B stream, where "waiting" may be worth more than "sample count".
+
+* Takeaway
+
+When an "adaptive" scheme is hard to execute because of feedback latency, don't rush to replace it with a simpler non-adaptive one. First ask: can the dependency be concentrated at a single synchronization point, with the idle gap before that point filled by speculation? HBN keeps one sync (the end of the pilot) and uses the "waiting for the pilot" time to run in advance the follow-up requests likely to be kept, at the cost of 0.026%-2.2% wasted compute. The pattern is fairly general: any pipeline of "scout with a small batch, then execute a large batch" (hyperparameter search, data selection, hard-example mining) has a barrier that speculation can fill.
+
+* Honest Annotations (verification status of sources)
+
+- Verified (arXiv abstract pages): TS-Neyman 2606.08418; Liu et al. 2605.10075; Lee et al. 2605.23362 (v2 2026-11-06); Saha et al. 2602.15481; Blackwell et al. 2410.03492; Hamilton et al. 2507.01372; Wu/Nair/Candes 2601.20251; VIGOR 2607.22002; Cai & Rafi (arXiv 2206.04643, JoE 242(1) 105793); ReliableEval 2505.22169 (EMNLP Findings 2025).
+- Relayed only from this paper's references/Appendix D, original not fetched: Neyman 1934/1992, Sukhatme & Tang 1975, Horvitz-Thompson 1952, Multiple-PPI (2603.27414), Strategic Scaling (Zuo & Zhu, ICLR 2026), Efficient Benchmarking, tinyBenchmarks.
+- For the several 2026 papers I read only the abstracts, not the full texts; the "what hole did each see" transitions are partly relayed from the HBN paper and partly my inference.
+- The "five layers" are conceptual layers ordered by problem dependence, not a strict single citation chain.
+- Frontier: no verifiable follow-up citing paper found.
