@@ -15,7 +15,7 @@ What it checks, per file:
   1. total `$` count is even (no unclosed math),
   2. no stray `$` inside a `$$...$$` display block (nested `$` closes it early —
      e.g. `\text{$b$-bit}` -> orphans the following `\left`),
-  3. denylisted macros GitHub rejects (`\operatorname`, `\lVert`/`\rVert`,
+  3. denylisted macros GitHub rejects (`\operatorname`, `\lVert`/`\rVert`, `\tag`,
      `\big`/`\Big` sizing, `\def`/`\newcommand`/`\color`/`\require`/...),
   4. balanced `{ }` and balanced `\left ... \right` within each math span.
 
@@ -43,6 +43,8 @@ DENYLIST: list[tuple[re.Pattern, str]] = [
     (re.compile(r"\\newcommand|\\renewcommand|\\def\b"), r"macro definitions are not allowed on GitHub"),
     (re.compile(r"\\color\b|\\textcolor\b"), r"\color/\textcolor is not allowed on GitHub"),
     (re.compile(r"\\require\b|\\htmlClass\b|\\href\b"), r"\require/\htmlClass/\href is not allowed on GitHub"),
+    (re.compile(r"\\tag\*?\{"), r"\tag{n} → GitHub showed a display equation wrong (HBN 2609.28560 §2 eq. 1, 2026-12-07); "
+                           r"number it as plain text instead: append \qquad(n) inside the fence"),
     (re.compile(r"\\[{}]"), r"literal \{ or \} in math → GitHub markdown strips the backslash "
                            r"(breaks \left\{); use \lbrace / \rbrace"),
 ]

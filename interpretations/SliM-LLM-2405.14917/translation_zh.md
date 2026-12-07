@@ -94,7 +94,7 @@ LLM 的量化通常可分为量化感知训练（QAT）和 PTQ 两类，PTQ 已�
 
 ```math
 \left\lbrace\begin{array}{lr}\hat{\boldsymbol{w}}_{q}=\mathrm{clamp}(\lfloor\dfrac{\boldsymbol{w}_{f}}{s}\rceil+z,0,2^{N}-1),\\
-s=\dfrac{w_{\mathrm{max}}-w_{\mathrm{min}}}{2^{N}-1},\quad z=-\lfloor\dfrac{w_{\mathrm{min}}}{s}\rceil\end{array}\right. \tag{1}
+s=\dfrac{w_{\mathrm{max}}-w_{\mathrm{min}}}{2^{N}-1},\quad z=-\lfloor\dfrac{w_{\mathrm{min}}}{s}\rceil\end{array}\right. \qquad(1)
 ```
 
 其中 $`\hat{\boldsymbol{w}}_{q}`$ 表示量化后的整数权重， $`\lfloor\cdot\rceil`$ 为取整（round）操作， $`\mathrm{clamp}(\cdot)`$ 将取值约束在整数范围内（例如 $`N=2`$ 时为 $`[0,1,2,3]`$ ）。 $`s`$ 为缩放因子， $`z`$ 为量化零点。当转换为 1-bit 量化时，计算方式为：
@@ -102,13 +102,13 @@ s=\dfrac{w_{\mathrm{max}}-w_{\mathrm{min}}}{2^{N}-1},\quad z=-\lfloor\dfrac{w_{\
 ```math
 \begin{array}{lr}\hat{\boldsymbol{w}}_{b}=\mathrm{sign}(\boldsymbol{w}_{f}),\quad \alpha=\frac{1}{l}\|\boldsymbol{w}_{f}\|_{\ell 1}\\
 \mathrm{sign}(w)=\begin{cases}1&\text{if } w\geq 0,\\
--1&\text{others}.\end{cases}\end{array} \tag{2}
+-1&\text{others}.\end{cases}\end{array} \qquad(2)
 ```
 
 其中 $`\hat{\boldsymbol{w}}_{b}`$ 是二值化结果， $`\alpha`$ 表示二值化尺度， $`l`$ 是权重中元素的数量（Qin et al., 2023），用于通过 $`\alpha\hat{\boldsymbol{w}}_{b}`$ 反量化。我们可以按照常见做法（Nagel et al., 2020；Frantar et al., 2022）将 PTQ 的逐层损失形式化为：
 
 ```math
-\mathcal{L}(\hat{\boldsymbol{w}}_{f})=\|\boldsymbol{x}\boldsymbol{w}_{f}^{\top}-\boldsymbol{x}\hat{\boldsymbol{w}}_{f}^{\top}\|^{2}\approx \mathrm{tr}((\hat{\boldsymbol{w}}_{f}-\boldsymbol{w})\boldsymbol{H}(\hat{\boldsymbol{w}}_{f}-\boldsymbol{w})^{\top}) \tag{3}
+\mathcal{L}(\hat{\boldsymbol{w}}_{f})=\|\boldsymbol{x}\boldsymbol{w}_{f}^{\top}-\boldsymbol{x}\hat{\boldsymbol{w}}_{f}^{\top}\|^{2}\approx \mathrm{tr}((\hat{\boldsymbol{w}}_{f}-\boldsymbol{w})\boldsymbol{H}(\hat{\boldsymbol{w}}_{f}-\boldsymbol{w})^{\top}) \qquad(3)
 ```
 
 其中 $`\boldsymbol{x}\in\mathbb{R}^{t\times m}`$ 表示来自校准数据集的输入向量， $`\hat{\boldsymbol{w}}_{f}\in\mathbb{R}^{n\times m}`$ 是式 (1) 或式 (2) 量化结果的反量化权重， $`\boldsymbol{H}=\frac{1}{P}\sum_{k=1}^{P}\boldsymbol{x}^{[k]^{\top}}\boldsymbol{x}^{[k]}`$ 是通过 Levenberg-Marquardt 近似（Marquardt, 1963；Frantar & Alistarh, 2022）由一组输入激活得到的代理 Hessian 矩阵。
@@ -155,7 +155,7 @@ s=\dfrac{w_{\mathrm{max}}-w_{\mathrm{min}}}{2^{N}-1},\quad z=-\lfloor\dfrac{w_{\
 \text{约束}:\quad &|\mathcal{G}_{N-1}|=|\mathcal{G}_{N+1}|,\\
 &\text{其中}\ \mathcal{G}_{N-1}=\lbrace b_{i}\mid b_{i}=N-1\rbrace,\\
 &\mathcal{G}_{N+1}=\lbrace b_{j}\mid b_{j}=N+1\rbrace
-\end{aligned} \tag{4}
+\end{aligned} \qquad(4)
 ```
 
 其中 $`\mathcal{D}_{kl}(\cdot\|\cdot)`$ 表示两个输出之间的 Kullback-Leibler（KL）散度， $`\hat{\boldsymbol{w}}_{sba}`$ 通常代表采用分组混合精度的权重反量化结果，记为 $`[\hat{\boldsymbol{w}}_{0,b_{0}},\hat{\boldsymbol{w}}_{1,b_{1}}...\hat{\boldsymbol{w}}_{k-1,b_{k-1}},\hat{\boldsymbol{w}}_{k,b_{k}}]`$ ，其中 $`b_{i}`$ 表示第 $`i`$ 个分组的比特宽度， $`\mathcal{G}`$ 是具有相同比特宽度的分组集合， $`N`$ 为目标平均比特宽度。我们采用了一种补偿约束策略来为 SBA 保持一致的平均比特数。
@@ -209,7 +209,7 @@ s=\dfrac{w_{\mathrm{max}}-w_{\mathrm{min}}}{2^{N}-1},\quad z=-\lfloor\dfrac{w_{\
 ```
 
 ```math
-\|\boldsymbol{w}_{i}^{us}-\tau\cdot s(\mathcal{Q}(\boldsymbol{w}_{i}^{us},\tau\cdot s,\tau\cdot z)-\tau\cdot z)\|_{2}^{2} \tag{5}
+\|\boldsymbol{w}_{i}^{us}-\tau\cdot s(\mathcal{Q}(\boldsymbol{w}_{i}^{us},\tau\cdot s,\tau\cdot z)-\tau\cdot z)\|_{2}^{2} \qquad(5)
 ```
 
 其中 $`\mathcal{Q}(\cdot)`$ 表示式 (1) 中的量化过程， $`\|\cdot\|_{2}^{2}`$ 表示 $`\ell_{2}`$ 损失，与式 (3) 保持一致。 $`\boldsymbol{w}_{i}^{s}`$ 和 $`\boldsymbol{w}_{i}^{us}`$ 分别表示由掩码操作产生的分组 $`i`$ 中的显著和非显著部分。在式 (5) 中， $`\tau`$ 扩展了 $`s`$ 和 $`z`$ 的解空间，灵活调整 $`s`$ 和 $`z`$ 以在最优 $`\tau^{*}`$ 下搜索最优损失，且不引入额外的参数，因为 $`\boldsymbol{w}_{i}^{s}`$ 和 $`\boldsymbol{w}_{i}^{us}`$ 共享同一个量化器。 $`\tau`$ 的搜索空间通过将区间 $`[1-\lambda,1+\lambda]`$ 线性划分为 $`2n`$ 个候选值来构成。我们根据经验将 $`\lambda`$ 设为 0.1， $`n`$ 设为 50，以在效率和精度之间取得平衡。
