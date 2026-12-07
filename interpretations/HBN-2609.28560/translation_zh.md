@@ -41,19 +41,19 @@
 设每题平均预算为 $`b\in\mathbb{Z}_{\geq 1}`$ 。一个分配 $`\mathbf{n}\in\mathbb{Z}_{\geq 1}^{N}`$ 要满足 $`\sum_{i=1}^{N}n_{i}=Nb`$ 。在该分配下定义 $`\widehat{p}_{i}=n_{i}^{-1}\sum_{t=1}^{n_{i}}Y_{i,t}`$ 与 $`\widehat{\mu}(\mathbf{n})=N^{-1}\sum_{i=1}^{N}\widehat{p}_{i}`$ 。该估计量条件无偏，方差为
 
 ```math
-\mathrm{Var}\left(\widehat{\mu}\mid\mathbf{p},\mathbf{n}\right)=\frac{1}{N^{2}}\sum_{i=1}^{N}\frac{\sigma_{i}^{2}}{n_{i}},\qquad\sigma_{i}^{2}=p_{i}(1-p_{i}).\tag{1}
+\mathrm{Var}\left(\widehat{\mu}\mid\mathbf{p},\mathbf{n}\right)=\frac{1}{N^{2}}\sum_{i=1}^{N}\frac{\sigma_{i}^{2}}{n_{i}},\qquad\sigma_{i}^{2}=p_{i}(1-p_{i}).\qquad(1)
 ```
 
 因此"神谕"（oracle）分配要解：
 
 ```math
-\min_{\mathbf{n}\in\mathbb{Z}_{\geq 1}^{N}}\sum_{i=1}^{N}\frac{\sigma_{i}^{2}}{n_{i}}\quad\text{subject to}\quad\sum_{i=1}^{N}n_{i}=Nb.\tag{2}
+\min_{\mathbf{n}\in\mathbb{Z}_{\geq 1}^{N}}\sum_{i=1}^{N}\frac{\sigma_{i}^{2}}{n_{i}}\quad\text{subject to}\quad\sum_{i=1}^{N}n_{i}=Nb.\qquad(2)
 ```
 
 **神谕 Neyman 分配。** Uniform 取 $`n_{i}=b`$ ，方差为 $`V_{\mathrm{unif}}(\mathbf{p})=(N^{2}b)^{-1}\sum_{i}\sigma_{i}^{2}`$ 。为得到解析基准，先放松整数约束和每题至少一次的下界。若神谕知道 $`\mathbf{p}`$ ，经典 Neyman 分配为 $`n_{i}^{*}=Nb\sigma_{i}/\sum_{j}\sigma_{j}`$ 。对总方差为正的 profile，它相对 Uniform 的方差比为
 
 ```math
-R_{N}:=\frac{V_{\mathrm{oracle}}}{V_{\mathrm{unif}}}=\frac{(\sum_{i}\sigma_{i})^{2}}{N\sum_{i}\sigma_{i}^{2}}\leq 1.\tag{3}
+R_{N}:=\frac{V_{\mathrm{oracle}}}{V_{\mathrm{unif}}}=\frac{(\sum_{i}\sigma_{i})^{2}}{N\sum_{i}\sigma_{i}^{2}}\leq 1.\qquad(3)
 ```
 
 不等号由 Cauchy-Schwarz 给出。也就是说，题目间的异质性带来降方差空间，但所需的 $`\sigma_{i}`$ 是未知的，实际策略必须先用 pilot 学习，再分配剩余预算。
@@ -63,7 +63,7 @@ R_{N}:=\frac{V_{\mathrm{oracle}}}{V_{\mathrm{unif}}}=\frac{(\sum_{i}\sigma_{i})^
 定义两阶段各自的估计量： $`\widehat{\mu}_{0}=(Nm)^{-1}\sum_{i}S_{i}`$ ，以及 $`\widehat{\mu}_{1}=N^{-1}\sum_{i}L_{i}(S)^{-1}\sum_{t=1}^{L_{i}(S)}Y^{(1)}_{i,t}`$ 。只要阶段权重 $`w\in[0,1]`$ 是在目标评测之前就定下的确定值，pilot 就能被无偏地回收利用：
 
 ```math
-\widehat{\mu}_{w}=w\widehat{\mu}_{0}+(1-w)\widehat{\mu}_{1}.\tag{4}
+\widehat{\mu}_{w}=w\widehat{\mu}_{0}+(1-w)\widehat{\mu}_{1}.\qquad(4)
 ```
 
 原因是 pilot 估计量无偏，而续采估计量在给定 pilot 条件下无偏，所以任何事前固定的 $`w`$ 都给出无偏的合并估计。
@@ -71,7 +71,7 @@ R_{N}:=\frac{V_{\mathrm{oracle}}}{V_{\mathrm{unif}}}=\frac{(\sum_{i}\sigma_{i})^
 在这个策略类里，要寻找事前承诺的 $`m`$ 、 $`w`$ 以及只依赖 pilot 的分配规则 $`\mathbf{L}(\cdot)`$ ：
 
 ```math
-\min_{m\in\mathbb{Z},\ 1\leq m\leq b-1,\ 0\leq w\leq 1,\ \mathbf{L}(\cdot)\ \text{pilot-measurable}}\mathrm{Var}(\widehat{\mu}_{w}\mid\mathbf{p})\quad\text{subject to}\quad\mathbf{L}(S)\in\mathbb{Z}_{\geq 1}^{N},\quad\sum_{i=1}^{N}L_{i}(S)=N(b-m).\tag{P}
+\min_{m\in\mathbb{Z},\ 1\leq m\leq b-1,\ 0\leq w\leq 1,\ \mathbf{L}(\cdot)\ \text{pilot-measurable}}\mathrm{Var}(\widehat{\mu}_{w}\mid\mathbf{p})\quad\text{subject to}\quad\mathbf{L}(S)\in\mathbb{Z}_{\geq 1}^{N},\quad\sum_{i=1}^{N}L_{i}(S)=N(b-m).\qquad(P)
 ```
 
 这个设计在最终续采分配之前引入了一个同步点。阶段越多，自适应越细，但协调开销越大；第 3.2 节专门处理围绕这个两阶段屏障的执行问题。附录 D 对相关工作做了完整讨论，包括这一选择与经典两阶段设计及近期在线分配方法的关系。
@@ -85,7 +85,7 @@ R_{N}:=\frac{V_{\mathrm{oracle}}}{V_{\mathrm{unif}}}=\frac{(\sum_{i}\sigma_{i})^
 **层次方差估计。** 令 $`\xi\in(0,1)`$ 表示该 benchmark-checkpoint 对的潜在平均成功概率， $`\delta\in(0,1)`$ 表示归一化后的题间离散度。对两者设独立超先验 $`\pi_{\xi}`$ 与 $`\pi_{\delta}`$ ，令 $`\kappa=(1-\delta)/\delta`$ ，并取
 
 ```math
-p_{i}\mid\xi,\delta\overset{\mathrm{iid}}{\sim}\mathrm{Beta}\left(\xi\kappa,(1-\xi)\kappa\right).\tag{5}
+p_{i}\mid\xi,\delta\overset{\mathrm{iid}}{\sim}\mathrm{Beta}\left(\xi\kappa,(1-\xi)\kappa\right).\qquad(5)
 ```
 
 超先验与条件任务模型一起诱导出 $`(\xi,\delta,\mathbf{p})`$ 上的联合层次先验 $`\pi`$ 。这种参数化给出 $`\mathbb{E}[p_{i}\mid\xi,\delta]=\xi`$ ， $`\mathrm{Var}(p_{i}\mid\xi,\delta)=\xi(1-\xi)\delta`$ ，以及期望采样方差 $`\mathbb{E}[p_{i}(1-p_{i})\mid\xi,\delta]=\xi(1-\xi)(1-\delta)`$ 。
@@ -95,13 +95,13 @@ p_{i}\mid\xi,\delta\overset{\mathrm{iid}}{\sim}\mathrm{Beta}\left(\xi\kappa,(1-\
 对第 2 节的 pilot 计数 $`S=(S_{1},\ldots,S_{N})`$ ，记 $`\mathrm{B}(a,b)`$ 为 Beta 函数。Beta-二项共轭给出超参数后验：
 
 ```math
-\pi(\xi,\delta\mid S)\propto\pi_{\xi}(\xi)\pi_{\delta}(\delta)\prod_{i=1}^{N}\frac{\mathrm{B}(\xi\kappa+S_{i},(1-\xi)\kappa+m-S_{i})}{\mathrm{B}(\xi\kappa,(1-\xi)\kappa)}.\tag{6}
+\pi(\xi,\delta\mid S)\propto\pi_{\xi}(\xi)\pi_{\delta}(\delta)\prod_{i=1}^{N}\frac{\mathrm{B}(\xi\kappa+S_{i},(1-\xi)\kappa+m-S_{i})}{\mathrm{B}(\xi\kappa,(1-\xi)\kappa)}.\qquad(6)
 ```
 
 Neyman 分配依赖的是一次新 rollout 的条件采样方差 $`p_{i}(1-p_{i})`$ 。由于 $`p_{i}`$ 未知，就用它的后验期望：
 
 ```math
-\widetilde{v}_{i}(S):=\mathbb{E}[p_{i}(1-p_{i})\mid S]=\mathbb{E}_{\xi,\delta\mid S}\left[\frac{(\xi\kappa+S_{i})((1-\xi)\kappa+m-S_{i})}{(\kappa+m)(\kappa+m+1)}\right].\tag{7}
+\widetilde{v}_{i}(S):=\mathbb{E}[p_{i}(1-p_{i})\mid S]=\mathbb{E}_{\xi,\delta\mid S}\left[\frac{(\xi\kappa+S_{i})((1-\xi)\kappa+m-S_{i})}{(\kappa+m)(\kappa+m+1)}\right].\qquad(7)
 ```
 
 整个向量 $`S`$ 负责更新共享的超参数，而 $`S_{i}`$ 提供该题自己的证据。因此即使某题 pilot 全对或全错， $`\widetilde{v}_{i}(S)`$ 仍然为正。
@@ -109,7 +109,7 @@ Neyman 分配依赖的是一次新 rollout 的条件采样方差 $`p_{i}(1-p_{i}
 **后验 Neyman 分配。** 看完完整 pilot 后，最小化后验期望方差，在放松整数与下界的情形下得到 $`L_{i}\propto\sqrt{\widetilde{v}_{i}(S)}`$ 。实际评测时求解的是
 
 ```math
-\mathbf{L}^{\mathrm{B}}(S)\in\arg\min_{L_{i}\in\mathbb{Z}_{\geq 1},\ \sum_{i}L_{i}=N(b-m)}\sum_{i=1}^{N}\frac{\widetilde{v}_{i}(S)}{L_{i}}.\tag{8}
+\mathbf{L}^{\mathrm{B}}(S)\in\arg\min_{L_{i}\in\mathbb{Z}_{\geq 1},\ \sum_{i}L_{i}=N(b-m)}\sum_{i=1}^{N}\frac{\widetilde{v}_{i}(S)}{L_{i}}.\qquad(8)
 ```
 
 做法是从 $`L_{i}=1`$ 出发，把剩下的每个 rollout 依次分给"边际方差下降"最大的题，边际下降量为 $`\Delta_{i}(L_{i})=\widetilde{v}_{i}(S)/[L_{i}(L_{i}+1)]`$ 。这些增益随 $`L_{i}`$ 递减，所以贪心得到的就是精确的整数最优解，同时保持预算总量，并保证每题都有新 rollout。
@@ -121,25 +121,25 @@ Neyman 分配依赖的是一次新 rollout 的条件采样方差 $`p_{i}(1-p_{i}
 ```
 
 ```math
-A_{m}(\mathbf{p})=\frac{1}{N^{2}m}\sum_{i}p_{i}(1-p_{i}),\qquad B_{m}(\mathbf{p};\mathbf{L})=\frac{1}{N^{2}}\mathbb{E}_{S\mid\mathbf{p}}\left[\sum_{i}\frac{p_{i}(1-p_{i})}{L_{i}(S)}\right].\tag{9}
+A_{m}(\mathbf{p})=\frac{1}{N^{2}m}\sum_{i}p_{i}(1-p_{i}),\qquad B_{m}(\mathbf{p};\mathbf{L})=\frac{1}{N^{2}}\mathbb{E}_{S\mid\mathbf{p}}\left[\sum_{i}\frac{p_{i}(1-p_{i})}{L_{i}(S)}\right].\qquad(9)
 ```
 
 HBN 只用 $`(b,N)`$ 和参考先验 $`\pi`$ 事前选定 $`(m,w)`$ 。记 $`\overline{v}_{\pi}=\mathbb{E}_{\pi}[p_{i}(1-p_{i})]`$ 。对每个候选 pilot，定义去掉公共因子 $`N^{-2}`$ 的先验平均方差质量：
 
 ```math
-A_{\pi,m}=\frac{N\overline{v}_{\pi}}{m},\qquad B_{\pi,m}=\mathbb{E}_{S\sim\pi}\left[\sum_{i=1}^{N}\frac{\widetilde{v}_{i}(S)}{L_{i}^{\mathrm{B}}(S)}\right].\tag{10}
+A_{\pi,m}=\frac{N\overline{v}_{\pi}}{m},\qquad B_{\pi,m}=\mathbb{E}_{S\sim\pi}\left[\sum_{i=1}^{N}\frac{\widetilde{v}_{i}(S)}{L_{i}^{\mathrm{B}}(S)}\right].\qquad(10)
 ```
 
 期望同时覆盖超参数、任务概率和 pilot 结果。相对先验平均的 Uniform 风险，Bayes 风险为
 
 ```math
-\mathcal{R}_{\pi,N}(b,m,w)=\frac{b}{N\overline{v}_{\pi}}\left\lbrace w^{2}A_{\pi,m}+(1-w)^{2}B_{\pi,m}\right\rbrace .\tag{11}
+\mathcal{R}_{\pi,N}(b,m,w)=\frac{b}{N\overline{v}_{\pi}}\left\lbrace w^{2}A_{\pi,m}+(1-w)^{2}B_{\pi,m}\right\rbrace .\qquad(11)
 ```
 
 对每个整数 $`m`$ ，Bayes 最优权重与最小风险有闭式：
 
 ```math
-w_{\pi,m}^{*}=\frac{B_{\pi,m}}{A_{\pi,m}+B_{\pi,m}},\qquad\mathcal{R}_{\pi,N}^{*}(b,m)=\frac{b}{N\overline{v}_{\pi}}\frac{A_{\pi,m}B_{\pi,m}}{A_{\pi,m}+B_{\pi,m}}.\tag{12}
+w_{\pi,m}^{*}=\frac{B_{\pi,m}}{A_{\pi,m}+B_{\pi,m}},\qquad\mathcal{R}_{\pi,N}^{*}(b,m)=\frac{b}{N\overline{v}_{\pi}}\frac{A_{\pi,m}B_{\pi,m}}{A_{\pi,m}+B_{\pi,m}}.\qquad(12)
 ```
 
 在整数 $`m=1,\ldots,b-1`$ 上最小化 $`\mathcal{R}_{\pi,N}^{*}(b,m)`$ 选出 $`m_{\mathrm{B}}^{*}`$ ，再令 $`w_{\mathrm{B}}^{*}=w_{\pi,m_{\mathrm{B}}^{*}}^{*}`$ 。两者都在参考先验下离线确定，不依赖任何目标评测的结果。完整的统计流程见附录 A 的算法 1。
@@ -151,7 +151,7 @@ HBN 在统计上引入了唯一一个同步点：只有当每个 pilot 奖励都
 在屏障之前的某个时刻 $`t`$ ，第 $`i`$ 题已有 $`n_{i}(t)\leq m`$ 个已打分的 pilot rollout 和 $`S_{i}(t)`$ 个成功，且至少有一题满足 $`n_{i}(t)\lt m`$ 。把 $`S(t)`$ 与 $`\mathbf{n}(t)`$ 记为对应向量。把式 (7) 中公共的计数 $`m`$ 换成各题自己的计数 $`n_{i}(t)`$ ，就得到用于预分配的临时后验；在这个分布下套用式 (7) 得到部分分配得分：
 
 ```math
-\widetilde{v}_{i}^{(t)}=\mathbb{E}_{\xi,\delta\mid S(t),\mathbf{n}(t)}\left[\frac{(\xi\kappa+S_{i}(t))((1-\xi)\kappa+n_{i}(t)-S_{i}(t))}{(\kappa+n_{i}(t))(\kappa+n_{i}(t)+1)}\right].\tag{13}
+\widetilde{v}_{i}^{(t)}=\mathbb{E}_{\xi,\delta\mid S(t),\mathbf{n}(t)}\left[\frac{(\xi\kappa+S_{i}(t))((1-\xi)\kappa+n_{i}(t)-S_{i}(t))}{(\kappa+n_{i}(t))(\kappa+n_{i}(t)+1)}\right].\qquad(13)
 ```
 
 把 $`\widetilde{v}_{i}^{(t)}`$ 代入式 (8) 得到临时分配 $`\mathbf{L}^{\mathrm{B},(t)}`$ ，随着 pilot 奖励陆续到达而更新。如果生成延迟与结果有关，这个调度信号可以对成本敏感。一旦所有指定的 pilot 奖励都到齐，它就恢复为与 HBN-sync 相同的最终分配规则，没有按完成时间做选择。
@@ -230,7 +230,7 @@ Uniform 让全部 $`Nb`$ 个均匀分配的请求从一开始就可调度，在�
 第一部分是任务分配带来的有用计算变化：HBN 改变了被接受 rollout 在各题之间的分布，而各题的生成成本不同，总数 $`Nb`$ 不变。第二部分只出现在 HBN-async：预分配的 rollout 没被最终分配选中所造成的投机浪费，包括已完成但被丢弃的和运行中被中止的请求。由于 Uniform 的实际计算全部有用，记账恒等式为
 
 ```math
-F_{\mathrm{HBN}}-F_{\mathrm{Uniform}}=\left(F^{\mathrm{useful}}_{\mathrm{HBN}}-F_{\mathrm{Uniform}}\right)+F^{\mathrm{waste}}_{\mathrm{HBN}}.\tag{14}
+F_{\mathrm{HBN}}-F_{\mathrm{Uniform}}=\left(F^{\mathrm{useful}}_{\mathrm{HBN}}-F_{\mathrm{Uniform}}\right)+F^{\mathrm{waste}}_{\mathrm{HBN}}.\qquad(14)
 ```
 
 这里 HBN 指任一执行方案；对 HBN-sync， $`F^{\mathrm{waste}}_{\mathrm{HBN}}=0`$ 。表 2 报告了 HBN-async 的这一分解。有用计算相对 Uniform 在汇总口径上增加 2.00% 到 5.62%，而浪费的投机计算占 Uniform 计算量的比例从 $`b=8`$ 的 2.23% 降到 $`b=64`$ 的 0.026%。因此在较大预算下，额外计算主要落在被接受的生成上，尽管被接受 rollout 的数量完全相同。
@@ -338,13 +338,13 @@ Speculative Evaluation 把层次贝叶斯分配与异步预分配结合，用来
 对 $`\alpha>0`$ ，独立贝叶斯 Neyman（IBN）使用
 
 ```math
-\widetilde{v}_{i}^{\mathrm{IBN}}=\frac{(S_{i}+\alpha)(m-S_{i}+\alpha)}{(m+2\alpha)(m+2\alpha+1)}.\tag{15}
+\widetilde{v}_{i}^{\mathrm{IBN}}=\frac{(S_{i}+\alpha)(m-S_{i}+\alpha)}{(m+2\alpha)(m+2\alpha+1)}.\qquad(15)
 ```
 
 它是匹配先验 $`p_{i}\overset{\mathrm{iid}}{\sim}\mathrm{Beta}(\alpha,\alpha)`$ 下 $`p_{i}(1-p_{i})`$ 的后验期望。 $`\alpha\downarrow 0`$ 的分配规则极限就是经验 Neyman（EN）：
 
 ```math
-\widetilde{v}_{i}^{\mathrm{EN}}=\frac{S_{i}(m-S_{i})}{m(m+1)}.\tag{16}
+\widetilde{v}_{i}^{\mathrm{EN}}=\frac{S_{i}(m-S_{i})}{m(m+1)}.\qquad(16)
 ```
 
 相对于插值（plug-in）的 Bernoulli 方差，因子 $`m/(m+1)`$ 对所有题相同，所以不改变分配。
@@ -356,19 +356,19 @@ EN 用评测 profile 为每个 $`(N,b)`$ 选 $`(m,w)`$ ；IBN 在每个候选先
 **按任务概率 profile 汇总的 EN 设计。** 用 $`j`$ 索引保留的 profile，令 $`\mathcal{J}_{N}=\lbrace j:N_{j}=N\rbrace`$ 。五种任务数 $`N\in\lbrace 19,30,86,93,100\rbrace `$ 分别含 $`5,24,6,6,66`$ 个 profile。对 profile $`j`$ ，记 $`v_{ji}=\widehat{p}_{ji}^{(K)}(1-\widehat{p}_{ji}^{(K)})`$ ， $`V_{j}=\sum_{i}v_{ji}`$ 。对每个 $`b`$ 和每个 $`m=1,\ldots,b-1`$ ，从固定的任务概率 profile 抽 8192 个 pilot 向量，按式 (16) 构造 EN 得分，并计算精确的续采分配 $`\mathbf{L}_{j}^{\mathrm{EN}}(S;m,b)`$ 。由此估计
 
 ```math
-C_{j,b,m}^{\mathrm{EN}}=\mathbb{E}_{S\mid\widehat{\mathbf{p}}_{j}^{(K)}}\left[\frac{1}{V_{j}}\sum_{i=1}^{N}\frac{v_{ji}}{L_{ji}^{\mathrm{EN}}(S;m,b)}\right],\qquad\overline{C}_{N,b,m}^{\mathrm{EN}}=\frac{1}{|\mathcal{J}_{N}|}\sum_{j\in\mathcal{J}_{N}}C_{j,b,m}^{\mathrm{EN}}.\tag{17}
+C_{j,b,m}^{\mathrm{EN}}=\mathbb{E}_{S\mid\widehat{\mathbf{p}}_{j}^{(K)}}\left[\frac{1}{V_{j}}\sum_{i=1}^{N}\frac{v_{ji}}{L_{ji}^{\mathrm{EN}}(S;m,b)}\right],\qquad\overline{C}_{N,b,m}^{\mathrm{EN}}=\frac{1}{|\mathcal{J}_{N}|}\sum_{j\in\mathcal{J}_{N}}C_{j,b,m}^{\mathrm{EN}}.\qquad(17)
 ```
 
 由于 pilot 对每个 profile 的 Uniform 归一化方差的贡献是 $`bw^{2}/m`$ ，组均值候选目标为
 
 ```math
-\mathcal{R}_{N,b}^{\mathrm{EN}}(m,w)=b\left\lbrace \frac{w^{2}}{m}+(1-w)^{2}\overline{C}_{N,b,m}^{\mathrm{EN}}\right\rbrace .\tag{18}
+\mathcal{R}_{N,b}^{\mathrm{EN}}(m,w)=b\left\lbrace \frac{w^{2}}{m}+(1-w)^{2}\overline{C}_{N,b,m}^{\mathrm{EN}}\right\rbrace .\qquad(18)
 ```
 
 不需要对权重做网格搜索。对每个候选 $`m`$ ，最小化权重与风险为
 
 ```math
-w_{N,b,m}^{\mathrm{EN}}=\frac{\overline{C}_{N,b,m}^{\mathrm{EN}}}{m^{-1}+\overline{C}_{N,b,m}^{\mathrm{EN}}},\qquad\mathcal{R}_{N,b}^{\mathrm{EN},*}(m)=b\frac{m^{-1}\overline{C}_{N,b,m}^{\mathrm{EN}}}{m^{-1}+\overline{C}_{N,b,m}^{\mathrm{EN}}},\tag{19}
+w_{N,b,m}^{\mathrm{EN}}=\frac{\overline{C}_{N,b,m}^{\mathrm{EN}}}{m^{-1}+\overline{C}_{N,b,m}^{\mathrm{EN}}},\qquad\mathcal{R}_{N,b}^{\mathrm{EN},*}(m)=b\frac{m^{-1}\overline{C}_{N,b,m}^{\mathrm{EN}}}{m^{-1}+\overline{C}_{N,b,m}^{\mathrm{EN}}},\qquad(19)
 ```
 
 然后选使风险最小的整数 $`m`$ ，严格平局时取较小的 pilot。这样为每个 $`(N,b)`$ 得到一个 $`(m,w)`$ 调度，表 6 给出所选调度。
@@ -392,7 +392,7 @@ w_{N,b,m}^{\mathrm{EN}}=\frac{\overline{C}_{N,b,m}^{\mathrm{EN}}}{m^{-1}+\overli
 对每个 $`\alpha\in\mathcal{A}`$ ，内层设计把 $`p_{i}\overset{\mathrm{iid}}{\sim}\mathrm{Beta}(\alpha,\alpha)`$ ，此时 $`\overline{v}_{\alpha}=\mathbb{E}[p_{i}(1-p_{i})]=\alpha/[2(2\alpha+1)]`$ 。对每个 $`(\alpha,N,b,m)`$ （ $`m=1,\ldots,b-1`$ ）估计
 
 ```math
-A_{\alpha,N,m}=\frac{N\overline{v}_{\alpha}}{m},\qquad B_{\alpha,N,b,m}=\mathbb{E}_{S\sim\pi_{\alpha}}\left[\sum_{i=1}^{N}\frac{\widetilde{v}_{i}^{\mathrm{IBN}}(S)}{L_{i}^{\mathrm{IBN}}(S;m,b)}\right].\tag{20}
+A_{\alpha,N,m}=\frac{N\overline{v}_{\alpha}}{m},\qquad B_{\alpha,N,b,m}=\mathbb{E}_{S\sim\pi_{\alpha}}\left[\sum_{i=1}^{N}\frac{\widetilde{v}_{i}^{\mathrm{IBN}}(S)}{L_{i}^{\mathrm{IBN}}(S;m,b)}\right].\qquad(20)
 ```
 
 期望用 8 组独立重复、每组 8192 个先验预测面板来估计。Beta-Bernoulli 的 pilot 路径通过等价的 Pólya 瓮预测分布生成，从而同时对 $`\mathbf{p}`$ 与 $`S`$ 积分。在一组重复内，公共均匀随机数让不同 pilot 大小的路径嵌套，并在不同 $`\alpha`$ 之间复用。
@@ -400,7 +400,7 @@ A_{\alpha,N,m}=\frac{N\overline{v}_{\alpha}}{m},\qquad B_{\alpha,N,b,m}=\mathbb{
 与 HBN 一样，匹配先验的权重与风险有闭式：
 
 ```math
-w_{\alpha,N,b,m}^{\mathrm{IBN}}=\frac{B_{\alpha,N,b,m}}{A_{\alpha,N,m}+B_{\alpha,N,b,m}},\qquad\mathcal{R}_{\alpha,N,b}^{\mathrm{IBN},*}(m)=\frac{b}{N\overline{v}_{\alpha}}\frac{A_{\alpha,N,m}B_{\alpha,N,b,m}}{A_{\alpha,N,m}+B_{\alpha,N,b,m}}.\tag{21}
+w_{\alpha,N,b,m}^{\mathrm{IBN}}=\frac{B_{\alpha,N,b,m}}{A_{\alpha,N,m}+B_{\alpha,N,b,m}},\qquad\mathcal{R}_{\alpha,N,b}^{\mathrm{IBN},*}(m)=\frac{b}{N\overline{v}_{\alpha}}\frac{A_{\alpha,N,m}B_{\alpha,N,b,m}}{A_{\alpha,N,m}+B_{\alpha,N,b,m}}.\qquad(21)
 ```
 
 对每个 $`(\alpha,N,b)`$ ，选使风险最小的整数 $`m`$ （严格平局取较小的 $`m`$ ），并保留其闭式权重。
@@ -408,7 +408,7 @@ w_{\alpha,N,b,m}^{\mathrm{IBN}}=\frac{B_{\alpha,N,b,m}}{A_{\alpha,N,m}+B_{\alpha
 **IBN 的外层后见选择。** 随后把这 23 个匹配先验调度分别在每个保留 profile 上重放。对 profile $`j`$ 、预算 $`b`$ 与强度 $`\alpha`$ ，令 $`\widehat{r}_{j,b,\alpha}`$ 为对 8192 个独立 pilot 向量平均后的 Uniform 归一化方差。表中显示的 IBN 在每个预算上单独选：
 
 ```math
-\alpha_{b}^{*}\in\arg\min_{\alpha\in\mathcal{A}}\widehat{r}_{b,\alpha},\qquad\widehat{r}_{b,\alpha}=\frac{1}{107}\sum_{j=1}^{107}\widehat{r}_{j,b,\alpha},\tag{22}
+\alpha_{b}^{*}\in\arg\min_{\alpha\in\mathcal{A}}\widehat{r}_{b,\alpha},\qquad\widehat{r}_{b,\alpha}=\frac{1}{107}\sum_{j=1}^{107}\widehat{r}_{j,b,\alpha},\qquad(22)
 ```
 
 严格平局取较小的 $`\alpha`$ 。选出的强度在 $`b=8,16,32,64`$ 上分别为 $`\alpha_{b}^{*}=0.13,0.13,0.12,0.11`$ ，这些就是表 1 所用的 IBN 设置。
@@ -434,7 +434,7 @@ w_{\alpha,N,b,m}^{\mathrm{IBN}}=\frac{B_{\alpha,N,b,m}}{A_{\alpha,N,m}+B_{\alpha
 **感知序列长度的 FLOP 代理。** 设 $`P_{r}`$ 与 $`C_{r}`$ 为请求 $`r`$ 的 prompt 长度与观测到的 completion 长度，记 $`Q_{r}=P_{r}+C_{r}`$ 。其成本估计为
 
 ```math
-\widehat{F}_{r}=2\theta_{\mathrm{core}}Q_{r}+2\theta_{\mathrm{head}}C_{r}+2ad_{\mathrm{attn}}Q_{r}(Q_{r}+1).\tag{23}
+\widehat{F}_{r}=2\theta_{\mathrm{core}}Q_{r}+2\theta_{\mathrm{head}}C_{r}+2ad_{\mathrm{attn}}Q_{r}(Q_{r}+1).\qquad(23)
 ```
 
 这里一次乘加算两次 FLOP； $`\theta_{\mathrm{core}}`$ 是存储的文本核心参数量，不含输入 embedding、输出头、视觉与多 token 预测模块； $`\theta_{\mathrm{head}}`$ 是输出投影的规模（权重共享时取 embedding 矩阵大小）； $`a`$ 是全注意力层数； $`d_{\mathrm{attn}}`$ 是 query 头数乘以头维度。这些数来自 checkpoint 权重与模型配置，系数见表 7。
@@ -489,7 +489,7 @@ w_{\alpha,N,b,m}^{\mathrm{IBN}}=\frac{B_{\alpha,N,b,m}}{A_{\alpha,N,m}+B_{\alpha
 并选择
 
 ```math
-i_{t+1}\in\arg\max_{i}\frac{\widetilde{p}_{i}(t)(1-\widetilde{p}_{i}(t))}{n_{i}(t)(n_{i}(t)+1)}.\tag{24}
+i_{t+1}\in\arg\max_{i}\frac{\widetilde{p}_{i}(t)(1-\widetilde{p}_{i}(t))}{n_{i}(t)(n_{i}(t)+1)}.\qquad(24)
 ```
 
 公共的目标权重因子 $`N^{-2}`$ 在指标中被约掉。严格平局按任务序号打破，对被选中的题观测一个新结果，更新其后验，重复直到 $`t=Nb`$ 。最终估计为 $`\widehat{\mu}_{\mathrm{TS}}=N^{-1}\sum_{i}S_{i}(Nb)/n_{i}(Nb)`$ ，包含初始观测。由于结果也会影响之后的样本数，该估计量在有限预算下不一定无偏，所以评估的是均方误差（MSE），而不只是方差。
