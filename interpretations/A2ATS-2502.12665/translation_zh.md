@@ -36,13 +36,13 @@ Junhui He（武汉大学）、Junna Xing、Nan Wang、Rui Xu（阿里云计算�
 RoPE 是 SOTA LLM 中常用的位置编码。具体而言，对第 $`i`$ 个 token，将一个与位置相关的旋转矩阵 $`R_i\in\mathbb{R}^{d\times d}`$ 作用于 query $`q_i`$ 和 key $`k_i`$ ，得到对应的 post-PE 状态，记为 $`\tilde{q}_i`$ 和 $`\tilde{k}_i`$ ：
 
 ```math
-\tilde{q}_i=q_i R_i,\quad \tilde{k}_i=k_i R_i \tag{1}
+\tilde{q}_i=q_i R_i,\quad \tilde{k}_i=k_i R_i \qquad(1)
 ```
 
 则上下文的 KV cache 矩阵可分别记为 $`\tilde{K}=[\tilde{k}_1;\tilde{k}_2;\dots;\tilde{k}_n]\in\mathbb{R}^{n\times d}`$ 和 $`V=[v_1;v_2;\dots;v_n]\in\mathbb{R}^{n\times d}`$ ，其中 $`n`$ 表示上下文长度。接着，如式 (2) 所示，利用这些 post-PE 状态计算输出状态 $`o_i`$ ：
 
 ```math
-o_i=\mathrm{Softmax}\left(\frac{\tilde{q}_i\tilde{K}^\top}{\sqrt{d}}\right)V=\mathrm{Softmax}\left(\frac{u_i}{\sqrt{d}}\right)V \tag{2}
+o_i=\mathrm{Softmax}\left(\frac{\tilde{q}_i\tilde{K}^\top}{\sqrt{d}}\right)V=\mathrm{Softmax}\left(\frac{u_i}{\sqrt{d}}\right)V \qquad(2)
 ```
 
 其中 $`u_i=\tilde{q}_i\tilde{K}^\top\in\mathbb{R}^{1\times n}`$ 表示 softmax 之前的注意力分数。由于旋转矩阵的固有性质 $`R_iR_j^\top=R_{i-j}`$ （Su et al., 2021），第 $`i`$ 个 query 与第 $`j`$ 个 key 之间的注意力分数 $`u_{i,j}`$ 可表示为：
@@ -52,7 +52,7 @@ o_i=\mathrm{Softmax}\left(\frac{\tilde{q}_i\tilde{K}^\top}{\sqrt{d}}\right)V=\ma
 u_{i,j}&=\tilde{q}_i\tilde{k}_j^\top=q_iR_i(k_jR_j)^\top\\
 &=q_iR_iR_j^\top k_j^\top\\
 &=q_iR_{i-j}k_j^\top
-\end{aligned} \tag{3}
+\end{aligned} \qquad(3)
 ```
 
 该式说明 RoPE 如何将相对位置 $`i-j`$ 直接编码进注意力分数，使模型能有效捕捉 token 之间的位置关系。
@@ -62,13 +62,13 @@ u_{i,j}&=\tilde{q}_i\tilde{k}_j^\top=q_iR_i(k_jR_j)^\top\\
 向量量化（Buzo et al., 1980）是一种数据压缩技术，将输入向量映射到从学习得到的码本中选取的有限码字集合。形式化地，给定数据分布为 $`\mathcal{D}`$ 的输入空间 $`X\subseteq\mathbb{R}^{1\times d}`$ ，向量量化旨在构造一个含 $`L`$ 个码字的码本 $`C=\lbrace c_1,c_2,\dots,c_L\rbrace\subset\mathbb{R}^{1\times d}`$ ，以最小化如下目标：
 
 ```math
-J(C)=\mathbb{E}_{x\sim\mathcal{D}}\left[\|x-\hat{x}\|^2\right] \tag{4}
+J(C)=\mathbb{E}_{x\sim\mathcal{D}}\left[\|x-\hat{x}\|^2\right] \qquad(4)
 ```
 
 其中 $`x\in\mathbb{R}^{1\times d}`$ 表示输入向量， $`\hat{x}=c_{f(x;C)}`$ 表示量化后的向量， $`f(x;C)`$ 表示将 $`x`$ 映射到其最近码字的量化函数：
 
 ```math
-f(x;C)=\mathrm{argmin}_j\|x-c_j\|^2 \tag{5}
+f(x;C)=\mathrm{argmin}_j\|x-c_j\|^2 \qquad(5)
 ```
 
 寻找最优码本 $`C`$ 的计算代价很高，因此通常采用 LBG 和 k-means++（Linde et al., 1980; Arthur and Vassilvitskii, 2007）等近似算法来寻找次优但有效的码本。得到码本后，向量量化用输入 $`x`$ 的索引 $`s=f(x;C)`$ 代替原始向量来压缩 $`x`$ 。由于索引的存储需求远低于原始向量，向量量化可获得显著的数据压缩比。
@@ -76,7 +76,7 @@ f(x;C)=\mathrm{argmin}_j\|x-c_j\|^2 \tag{5}
 多项研究（Lingle, 2024; Zhang et al., 2024; Liu et al., 2024a）探索了将向量量化应用于 LLM 的 post-PE key 状态，以高效近似注意力分数。设 $`s\in\lbrace 1,2,\dots,L\rbrace^{1\times n}`$ 表示所有 post-PE key 状态的码字索引向量，其长度为 $`n`$ ，每个元素 $`s_i\in\lbrace 1,2,\dots,L\rbrace`$ 表示第 $`i`$ 个 key 状态的码字索引。则 $`\tilde{k}_i`$ 可被量化为 $`\hat{k}_i=c_{s_i}`$ ，注意力分数 $`u_{i,j}`$ 可近似为：
 
 ```math
-\hat{u}_{i,j}=\tilde{q}_i\hat{k}_j^\top=\tilde{q}_ic_{s_j}^\top \tag{6}
+\hat{u}_{i,j}=\tilde{q}_i\hat{k}_j^\top=\tilde{q}_ic_{s_j}^\top \qquad(6)
 ```
 
 该式说明了如何在无需对 $`\tilde{k}_j`$ 进行访存密集型访问的情况下近似注意力分数。
@@ -90,7 +90,7 @@ PQCache（Zhang et al., 2024）与 ClusterKV（Liu et al., 2024a）提出对 pos
 为量化码本 $`C_1`$ 与 $`C_2`$ 之间的相似性，我们将码本间的余弦相似度定义为度量，形式化为：
 
 ```math
-\mathrm{sim}(C_1,C_2)=\frac{1}{2L}\sum_{i=1}^{L}\max_{j\in\lbrace 1,2,\dots,L\rbrace}\cos({c_1}_i,{c_2}_j)+\frac{1}{2L}\sum_{i=1}^{L}\max_{j\in\lbrace 1,2,\dots,L\rbrace}\cos({c_2}_i,{c_1}_j) \tag{7}
+\mathrm{sim}(C_1,C_2)=\frac{1}{2L}\sum_{i=1}^{L}\max_{j\in\lbrace 1,2,\dots,L\rbrace}\cos({c_1}_i,{c_2}_j)+\frac{1}{2L}\sum_{i=1}^{L}\max_{j\in\lbrace 1,2,\dots,L\rbrace}\cos({c_2}_i,{c_1}_j) \qquad(7)
 ```
 
 其中 $`{c_1}_i,{c_1}_j\in C_1`$ ， $`{c_2}_i,{c_2}_j\in C_2`$ 。该度量计算的是：从一个码本中的每个码字到另一个码本中任意码字的最大余弦相似度的平均值。余弦相似度越接近 $`1`$ ，表示码本越相似；越接近 $`0`$ 或为负值，表示码本相似性越低。
@@ -112,7 +112,7 @@ PQCache（Zhang et al., 2024）与 ClusterKV（Liu et al., 2024a）提出对 pos
 形式化地，设 $`C`$ 表示由向量量化构造的码本， $`J(C)`$ 表示使用 $`C`$ 时向量量化的 MSE， $`J^{\prime}(C)`$ 表示使用 $`C`$ 时注意力分数近似的 MSE。我们需要研究下式是否成立：
 
 ```math
-\mathrm{argmin}_C J(C)\equiv\mathrm{argmin}_C J^{\prime}(C) \tag{8}
+\mathrm{argmin}_C J(C)\equiv\mathrm{argmin}_C J^{\prime}(C) \qquad(8)
 ```
 
 为回答这一问题，我们分析 $`J`$ 与 $`J^{\prime}`$ 之间的关系。对于向量量化，目标 $`J`$ 可改写为：
@@ -121,7 +121,7 @@ PQCache（Zhang et al., 2024）与 ClusterKV（Liu et al., 2024a）提出对 pos
 \begin{aligned}
 J(C)&=\mathbb{E}_{\tilde{k}\sim\mathcal{D}^{\mathrm{key}}}\left[\|\tilde{k}-\hat{k}\|^2\right]\\
 &=\mathbb{E}_{\tilde{k}\sim\mathcal{D}^{\mathrm{key}}}\left[(\tilde{k}-\hat{k})(\tilde{k}-\hat{k})^\top\right]
-\end{aligned} \tag{9}
+\end{aligned} \qquad(9)
 ```
 
 其中 $`\mathcal{D}^{\mathrm{key}}`$ 表示 post-PE key 状态的分布， $`\hat{k}`$ 表示量化后的 key。对于注意力分数近似，目标 $`J^{\prime}`$ 表述为：
@@ -132,7 +132,7 @@ J^{\prime}(C)&=\mathbb{E}_{\tilde{k}\sim\mathcal{D}^{\mathrm{key}},\ \tilde{q}\s
 &=\mathbb{E}_{\tilde{k}\sim\mathcal{D}^{\mathrm{key}},\ \tilde{q}\sim\mathcal{D}^{\mathrm{query}}}\left[(\tilde{q}(\tilde{k}-\hat{k})^\top)^2\right]\\
 &=\mathbb{E}_{\tilde{k}\sim\mathcal{D}^{\mathrm{key}},\ \tilde{q}\sim\mathcal{D}^{\mathrm{query}}}\left[(\tilde{k}-\hat{k})\tilde{q}^\top\tilde{q}(\tilde{k}-\hat{k})^\top\right]\\
 &=\mathbb{E}_{\tilde{k}\sim\mathcal{D}^{\mathrm{key}}}\left[(\tilde{k}-\hat{k})H(\tilde{k}-\hat{k})^\top\right]
-\end{aligned} \tag{10}
+\end{aligned} \qquad(10)
 ```
 
 其中 $`\mathcal{D}^{\mathrm{query}}`$ 表示 post-PE query 状态的分布， $`H=\mathbb{E}_{\tilde{q}\sim\mathcal{D}^{\mathrm{query}}}[\tilde{q}^\top\tilde{q}]\in\mathbb{R}^{d\times d}`$ 表示 query 状态的二阶矩矩阵。
@@ -158,13 +158,13 @@ A2ATS 分为两个阶段。在离线预处理阶段（第 1 阶段），A2ATS �
 为克服这一低效问题，同时消除 post-PE key 状态固有的位置依赖性，我们提出窗口化旋转位置编码（Windowed Rotary Position Embedding，WRoPE）。该方法基于 Su (2023b)；Su (2023a) 的发现：基于 Transformer 的模型对非局部 token 的位置信息不敏感。WRoPE 的核心思想是：对局部 token（即窗口内的 token）使用标准 RoPE，对非局部 token（即窗口外的 token）使用近似的位置信息。具体而言，WRoPE 按如下方式计算注意力分数：
 
 ```math
-u_{i,j}=\begin{cases}q_iR_{i-j}k_j^\top, & i-j\lt w\\ q_iR_bk_j^\top, & i-j\geq w\end{cases} \tag{11}
+u_{i,j}=\begin{cases}q_iR_{i-j}k_j^\top, & i-j\lt w\\ q_iR_bk_j^\top, & i-j\geq w\end{cases} \qquad(11)
 ```
 
 其中 $`w`$ 是窗口大小，作为区分局部与非局部 token 的阈值， $`b`$ 是一个常数，表示非局部 token 的固定相对位置近似。对于局部 token（即 $`i-j\lt w`$ ），WRoPE 的作用与式 (3) 所定义的标准 RoPE 完全相同。对于窗口之外的非局部 token（即 $`i-j\geq w`$ ），与位置相关的旋转矩阵 $`R_{i-j}`$ 被替换为固定的旋转矩阵 $`R_b`$ ，即用常数偏移 $`b`$ 近似相对位置信息 $`(i-j)`$ 。于是，post-PE query 和 key 状态可计算为：
 
 ```math
-\tilde{q}_i=q_iR_b,\quad \tilde{k}_i=k_i \tag{12}
+\tilde{q}_i=q_iR_b,\quad \tilde{k}_i=k_i \qquad(12)
 ```
 
 由于 post-PE key 状态 $`\tilde{k}_i`$ 与其 pre-PE 对应状态 $`k_i`$ 相同，WRoPE 将位置依赖性从 post-PE 表示中解耦，从而为后续的向量量化提供优化。
@@ -174,19 +174,19 @@ u_{i,j}=\begin{cases}q_iR_{i-j}k_j^\top, & i-j\lt w\\ q_iR_bk_j^\top, & i-j\geq 
 如第 3.2 节所述，由于向量量化与注意力分数近似之间的目标不一致，传统向量量化无法实现准确的注意力分数近似。为解决这一局限，我们提出查询感知向量量化，一种直接优化注意力分数近似目标的定制化向量量化方法。具体而言，我们将传统向量量化中的欧氏距离平方 $`\|\tilde{k}-\hat{k}\|^2`$ 替换为由式 (10) 导出的查询感知二次型 $`(\tilde{k}-\hat{k})H(\tilde{k}-\hat{k})^\top`$ ，其中 $`H`$ 表示 query 状态的二阶矩矩阵。形式化地，查询感知向量量化最小化如下目标：
 
 ```math
-J^{\prime}(C)=\mathbb{E}_{\tilde{k}\sim\mathcal{D}^{\mathrm{key}}}\left[(\tilde{k}-\hat{k})H(\tilde{k}-\hat{k})^\top\right] \tag{13}
+J^{\prime}(C)=\mathbb{E}_{\tilde{k}\sim\mathcal{D}^{\mathrm{key}}}\left[(\tilde{k}-\hat{k})H(\tilde{k}-\hat{k})^\top\right] \qquad(13)
 ```
 
 其中 $`\hat{k}=c_{f^{\prime}(\tilde{k};C)}`$ 表示量化后的 $`\tilde{k}`$ ，对应的查询感知量化函数为：
 
 ```math
-f^{\prime}(\tilde{k};C)=\mathrm{argmin}_j(\tilde{k}-c_j)H(\tilde{k}-c_j)^\top \tag{14}
+f^{\prime}(\tilde{k};C)=\mathrm{argmin}_j(\tilde{k}-c_j)H(\tilde{k}-c_j)^\top \qquad(14)
 ```
 
 在码本构造过程中，我们对目标函数进行重新表述，以便使用 k-means++（Arthur and Vassilvitskii, 2007）等传统高效的向量量化算法。具体来说，我们对正定矩阵 $`H=LL^T`$ 做 Cholesky 分解，其中 $`L\in\mathbb{R}^{d\times d}`$ 表示 Cholesky 因子。令
 
 ```math
-z=\tilde{k}L,\quad C^z=CL,\quad \hat{z}=\hat{k}L \tag{15}
+z=\tilde{k}L,\quad C^z=CL,\quad \hat{z}=\hat{k}L \qquad(15)
 ```
 
 其中 $`z\in\mathbb{R}^{1\times d}`$ 表示变换后的 key 状态。于是，注意力分数近似目标 $`J^{\prime}`$ 可重新推导为：
@@ -197,7 +197,7 @@ J^{\prime}(C)&=\mathbb{E}_{\tilde{k}\sim\mathcal{D}^{\mathrm{key}}}\left[(\tilde
 &=\mathbb{E}_{\tilde{k}\sim\mathcal{D}^{\mathrm{key}}}\left[(\tilde{k}-\hat{k})LL^\top(\tilde{k}-\hat{k})^\top\right]\\
 &=\mathbb{E}_{\tilde{k}\sim\mathcal{D}^{\mathrm{key}}}\left[(\tilde{k}L-\hat{k}L)(\tilde{k}L-\hat{k}L)^\top\right]\\
 &=\mathbb{E}_{z\sim D^z}\left[(z-\hat{z})(z-\hat{z})^\top\right]
-\end{aligned} \tag{16}
+\end{aligned} \qquad(16)
 ```
 
 量化函数 $`f^{\prime}`$ 可重新推导为：
@@ -208,31 +208,31 @@ f^{\prime}(\tilde{k};C)&=\mathrm{argmin}_j(\tilde{k}-c_j)H(\tilde{k}-c_j)^\top\\
 &=\mathrm{argmin}_j(\tilde{k}L-c_jL)(\tilde{k}L-c_jL)^\top\\
 &=\mathrm{argmin}_j(z-c^z_j)(z-c^z_j)^\top\\
 &=f(z;C^z)
-\end{aligned} \tag{17}
+\end{aligned} \qquad(17)
 ```
 
 其中 $`f(z;C^z)`$ 表示传统向量量化的量化函数。于是可以推出：
 
 ```math
-\hat{z}=\hat{k}L=c_{f^{\prime}(\tilde{k};C)}L=c^z_{f(z;C^z)} \tag{18}
+\hat{z}=\hat{k}L=c_{f^{\prime}(\tilde{k};C)}L=c^z_{f(z;C^z)} \qquad(18)
 ```
 
 式 (16) 和 (18) 表明，注意力分数近似的目标等价于在变换后的 $`z`$ 上进行传统向量量化的目标。这种对齐使得我们能够在码本构造过程中使用传统的高效向量量化算法。在离线预处理阶段，我们在一个有代表性的数据集上收集 $`z`$ ，并使用 k-means++（Arthur and Vassilvitskii, 2007）构造其码本 $`C^z`$ 。然后， $`\tilde{k}`$ 对应的原始共享码本 $`C`$ 计算为：
 
 ```math
-C=C^zL^{-1} \tag{19}
+C=C^zL^{-1} \qquad(19)
 ```
 
 在推理时，通过查询感知量化函数计算 $`\tilde{k}`$ 的码字索引：
 
 ```math
-f^{\prime}(\tilde{k};C)=\mathrm{argmin}_j(\tilde{k}L-c_jL)(\tilde{k}L-c_jL)^\top \tag{20}
+f^{\prime}(\tilde{k};C)=\mathrm{argmin}_j(\tilde{k}L-c_jL)(\tilde{k}L-c_jL)^\top \qquad(20)
 ```
 
 设 $`s\in\lbrace 1,2,\dots,L\rbrace^{1\times n}`$ 表示应用查询感知向量量化之后所有 key 状态的码字索引向量，其中 $`s_j=f^{\prime}(\tilde{k}_j;C)`$ 。则注意力分数近似为：
 
 ```math
-\hat{u}_{i,j}=\tilde{q}_i\hat{k}_j=\tilde{q}_ic_{s_j} \tag{21}
+\hat{u}_{i,j}=\tilde{q}_i\hat{k}_j=\tilde{q}_ic_{s_j} \qquad(21)
 ```
 
 ### 4.3 异构推理设计

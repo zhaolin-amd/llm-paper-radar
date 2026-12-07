@@ -53,19 +53,19 @@ AbsMax 和 4/6 等现有 NVFP4 缩放因子初始化策略依赖基于 FP4 最�
 对于缩放因子为 $`s`$ 的 FP4 量化，定义缩放格式 $`\mathrm{FP4}(s)`$ 为按 $`s`$ 缩放后的标准 FP4 格式。其可表示值集合为
 
 ```math
-\mathcal{G}_{\mathrm{FP4}(s)}=\lbrace s\cdot v\mid v\in\mathcal{G}_{\mathrm{FP4}}\rbrace. \tag{1}
+\mathcal{G}_{\mathrm{FP4}(s)}=\lbrace s\cdot v\mid v\in\mathcal{G}_{\mathrm{FP4}}\rbrace. \qquad(1)
 ```
 
 令 $`\mathbf{w}\in\mathbb{R}_{\geq 0}^{n}`$ 表示非负权重。缩放因子 $`s`$ 下的加权量化损失为
 
 ```math
-\mathcal{L}(s;\mathbf{x},\mathbf{w})=\sum_{i=0}^{n-1}w_{i}\left(x_{i}-\left\lfloor x_{i}\right\rceil_{\mathrm{FP4}(s)}\right)^{2}. \tag{2}
+\mathcal{L}(s;\mathbf{x},\mathbf{w})=\sum_{i=0}^{n-1}w_{i}\left(x_{i}-\left\lfloor x_{i}\right\rceil_{\mathrm{FP4}(s)}\right)^{2}. \qquad(2)
 ```
 
 当 $`\mathbf{w}=\mathbf{1}`$ 时，该目标退化为无加权损失
 
 ```math
-\mathcal{L}(s;\mathbf{x})=\sum_{i=0}^{n-1}\left(x_{i}-\left\lfloor x_{i}\right\rceil_{\mathrm{FP4}(s)}\right)^{2}. \tag{3}
+\mathcal{L}(s;\mathbf{x})=\sum_{i=0}^{n-1}\left(x_{i}-\left\lfloor x_{i}\right\rceil_{\mathrm{FP4}(s)}\right)^{2}. \qquad(3)
 ```
 
 为简便起见，在上下文清楚时，两种形式都记作 $`\mathcal{L}`$ 。
@@ -75,27 +75,27 @@ AbsMax 和 4/6 等现有 NVFP4 缩放因子初始化策略依赖基于 FP4 最�
 NVFP4 将 FP4 值与两级缩放相结合，以在低比特宽度约束下提升量化保真度。NVFP4 使用的 FP4 格式遵循 OCP 微缩放格式规范（Open Compute Project, 2023），其可表示值为
 
 ```math
-\mathcal{G}_{\mathrm{FP4}}=\lbrace 0,\pm 0.5,\pm 1,\pm 1.5,\pm 2,\pm 3,\pm 4,\pm 6\rbrace. \tag{4}
+\mathcal{G}_{\mathrm{FP4}}=\lbrace 0,\pm 0.5,\pm 1,\pm 1.5,\pm 2,\pm 3,\pm 4,\pm 6\rbrace. \qquad(4)
 ```
 
 给定输入张量 $`\mathbf{x}\in\mathbb{R}^{N}`$ ，NVFP4 将其表示为 $`(\mathbf{q},\mathbf{s},S)`$ ，其中 $`\mathbf{q}\in\mathcal{G}_{\mathrm{FP4}}^{N}`$ 表示 FP4 值， $`\mathbf{s}\in\mathcal{G}_{\mathrm{FP8}}^{N/16}`$ 表示每 16 个元素共享的 FP8 E4M3 微块缩放因子， $`S\in\mathcal{G}_{\mathrm{FP32}}`$ 表示全局 FP32 缩放因子。重建张量 $`\hat{\mathbf{x}}`$ 按下式计算：
 
 ```math
-\hat{x}_{i}=q_{i}\cdot s_{\lfloor i/16\rfloor}\cdot S. \tag{5}
+\hat{x}_{i}=q_{i}\cdot s_{\lfloor i/16\rfloor}\cdot S. \qquad(5)
 ```
 
 对于 NVFP4 量化，一种被广泛采用的初始化策略是 AbsMax（NVIDIA et al., 2026）：
 
 ```math
-S=\frac{\max_{i}|x_{i}|}{448\cdot 6}, \tag{6}
+S=\frac{\max_{i}|x_{i}|}{448\cdot 6}, \qquad(6)
 ```
 
 ```math
-s_{k}=\left\lfloor\frac{\max_{\lfloor i/16\rfloor=k}|x_{i}|}{S\cdot 6}\right\rceil_{\mathrm{FP8}},\ k\in[N/16], \tag{7}
+s_{k}=\left\lfloor\frac{\max_{\lfloor i/16\rfloor=k}|x_{i}|}{S\cdot 6}\right\rceil_{\mathrm{FP8}},\ k\in[N/16], \qquad(7)
 ```
 
 ```math
-q_{i}=\left\lfloor\frac{x_{i}}{S\cdot s_{\lfloor i/16\rfloor}}\right\rceil_{\mathrm{FP4}},\ i\in[N], \tag{8}
+q_{i}=\left\lfloor\frac{x_{i}}{S\cdot s_{\lfloor i/16\rfloor}}\right\rceil_{\mathrm{FP4}},\ i\in[N], \qquad(8)
 ```
 
 其中 $`448`$ 和 $`6`$ 分别是 FP8 E4M3 和 FP4 E2M1 的最大可表示幅值。
@@ -107,13 +107,13 @@ q_{i}=\left\lfloor\frac{x_{i}}{S\cdot s_{\lfloor i/16\rfloor}}\right\rceil_{\mat
 **MSE 目标。** 对于权重张量 $`W\in\mathbb{R}^{d_{\mathrm{in}}\times d_{\mathrm{out}}}`$ ，NVFP4 量化下的重建保真度自然可以用 MSE 目标度量。由此得到的优化目标为
 
 ```math
-\mathcal{L}_{\mathrm{NVFP4}}^{\mathrm{MSE}}(\mathbf{s},S;W)=\sum_{i=0}^{d_{\mathrm{in}}/16-1}\sum_{j=0}^{d_{\mathrm{out}}-1}\mathcal{L}\left(s_{i,j}\cdot S;\,W_{16i:16(i+1),\,j}\right). \tag{9}
+\mathcal{L}_{\mathrm{NVFP4}}^{\mathrm{MSE}}(\mathbf{s},S;W)=\sum_{i=0}^{d_{\mathrm{in}}/16-1}\sum_{j=0}^{d_{\mathrm{out}}-1}\mathcal{L}\left(s_{i,j}\cdot S;\,W_{16i:16(i+1),\,j}\right). \qquad(9)
 ```
 
 **WMSE 目标。** 对于权重量化，重建误差不仅取决于权重张量本身，还取决于经过线性层传播的输入激活。考虑线性层的局部重建误差
 
 ```math
-\|XW-X\hat{W}\|_{F}^{2}=\mathrm{tr}\left((W-\hat{W})^{T}X^{T}X(W-\hat{W})\right), \tag{10}
+\|XW-X\hat{W}\|_{F}^{2}=\mathrm{tr}\left((W-\hat{W})^{T}X^{T}X(W-\hat{W})\right), \qquad(10)
 ```
 
 其中 $`X\in\mathbb{R}^{T\times d_{\mathrm{in}}}`$ 是输入激活矩阵， $`\hat{W}\in\mathbb{R}^{d_{\mathrm{in}}\times d_{\mathrm{out}}}`$ 是量化后的权重张量。
@@ -121,19 +121,19 @@ q_{i}=\left\lfloor\frac{x_{i}}{S\cdot s_{\lfloor i/16\rfloor}}\right\rceil_{\mat
 直接优化式 (10) 对量化参数优化并不现实，因为完整的 Gram 矩阵 $`X^{T}X`$ 会耦合不同输入通道上的量化误差。因此，我们采用模型压缩与量化中常用的对角近似（LeCun et al., 1989; Guo et al., 2022; Liu et al., 2024），只保留 $`X^{T}X`$ 的对角项。在该近似下，重建目标变为
 
 ```math
-\sum_{i=0}^{d_{\mathrm{in}}-1}\sum_{j=0}^{d_{\mathrm{out}}-1}\mathrm{Imp}_{i}\left(W_{i,j}-\hat{W}_{i,j}\right)^{2}, \tag{11}
+\sum_{i=0}^{d_{\mathrm{in}}-1}\sum_{j=0}^{d_{\mathrm{out}}-1}\mathrm{Imp}_{i}\left(W_{i,j}-\hat{W}_{i,j}\right)^{2}, \qquad(11)
 ```
 
 其中第 $`i`$ 个输入通道的重要性分数定义为
 
 ```math
-\mathrm{Imp}_{i}=(X_{:,i})^{T}X_{:,i}=\|X_{:,i}\|_{2}^{2}. \tag{12}
+\mathrm{Imp}_{i}=(X_{:,i})^{T}X_{:,i}=\|X_{:,i}\|_{2}^{2}. \qquad(12)
 ```
 
 由此自然得到 NVFP4 量化的如下 WMSE 目标：
 
 ```math
-\mathcal{L}_{\mathrm{NVFP4}}^{\mathrm{WMSE}}(\mathbf{s},S;W,\mathrm{Imp})=\sum_{i=0}^{d_{\mathrm{in}}/16-1}\sum_{j=0}^{d_{\mathrm{out}}-1}\mathcal{L}\left(s_{i,j}\cdot S;\,W_{16i:16(i+1),\,j},\mathrm{Imp}_{16i:16(i+1)}\right). \tag{13}
+\mathcal{L}_{\mathrm{NVFP4}}^{\mathrm{WMSE}}(\mathbf{s},S;W,\mathrm{Imp})=\sum_{i=0}^{d_{\mathrm{in}}/16-1}\sum_{j=0}^{d_{\mathrm{out}}-1}\mathcal{L}\left(s_{i,j}\cdot S;\,W_{16i:16(i+1),\,j},\mathrm{Imp}_{16i:16(i+1)}\right). \qquad(13)
 ```
 
 类似地，对于线性层中的激活量化，每个输入通道的重要性分数可由关联权重矩阵中对应输入通道的平方范数得到。对于注意力算子中的 query 状态和 KV cache 量化，注意力输出计算为 $`\mathrm{softmax}(QK^{T})VW^{O}`$ ，其输入为 query 状态 $`Q`$ 、key cache $`K`$ 、value cache $`V`$ 以及输出投影矩阵 $`W^{O}`$ 。据此，query 状态 $`Q`$ 、key cache $`K`$ 和 value cache $`V`$ 的重要性分数，分别由 $`K`$ 、 $`Q`$ 和 $`W^{O}`$ 的输入通道平方范数得到。
@@ -145,7 +145,7 @@ q_{i}=\left\lfloor\frac{x_{i}}{S\cdot s_{\lfloor i/16\rfloor}}\right\rceil_{\mat
 如式 (9) 和式 (13) 所示，一旦固定全局缩放因子，不同微块的优化就变得相互独立。NVFP4 的两级缩放机制可以解释为一种双重量化：块缩放因子被量化为 FP8 值，而全局缩放因子充当相应的 FP8 量化缩放因子。此前对 FP8 量化的分析（Kuzmin et al., 2022; Micikevicius et al., 2022）表明，FP8 引入的量化误差相对较小。因此，只需选择一个能为块缩放因子优化保留足够动态范围的全局缩放因子即可。遵循 Cook et al. (2026)，我们设
 
 ```math
-S=\frac{\max_{i}|x_{i}|}{256\cdot 6}. \tag{14}
+S=\frac{\max_{i}|x_{i}|}{256\cdot 6}. \qquad(14)
 ```
 
 如图 2 所示，不同的全局缩放因子选择，对 AbsMax 和 ScaleSweep 的归一化 MSE 都只产生很小的差异。
@@ -170,7 +170,7 @@ S=\frac{\max_{i}|x_{i}|}{256\cdot 6}. \tag{14}
 由于块缩放因子以 FP8 格式表示，正的有限可表示值只有 $`126`$ 个候选。因此，一个自然的策略是遍历所有候选缩放因子，选择使式 (2) 最小的那个。然而，遍历整个 FP8 缩放因子空间效率不高。为提高优化效率，需要为遍历范围推导更紧的下界和上界。为此，定义基础缩放因子为
 
 ```math
-s_{\mathrm{base}}=\frac{\max_{i}|x_{i}|}{6},\quad s_{\mathrm{base}}^{\mathrm{FP8}}=\left\lfloor s_{\mathrm{base}}\right\rfloor_{\mathrm{FP8}}. \tag{15}
+s_{\mathrm{base}}=\frac{\max_{i}|x_{i}|}{6},\quad s_{\mathrm{base}}^{\mathrm{FP8}}=\left\lfloor s_{\mathrm{base}}\right\rfloor_{\mathrm{FP8}}. \qquad(15)
 ```
 
 **块缩放因子上界。**
@@ -178,7 +178,7 @@ s_{\mathrm{base}}=\frac{\max_{i}|x_{i}|}{6},\quad s_{\mathrm{base}}^{\mathrm{FP8
 **引理 4.1。** 若 $`s>\frac{\max_{i}|x_{i}|}{3.5}`$ ，则
 
 ```math
-\mathcal{L}(s;\mathbf{x},\mathbf{w})\geq\mathcal{L}(s/2;\mathbf{x},\mathbf{w}). \tag{16}
+\mathcal{L}(s;\mathbf{x},\mathbf{w})\geq\mathcal{L}(s/2;\mathbf{x},\mathbf{w}). \qquad(16)
 ```
 
 根据引理 4.1，当 $`s>\frac{12}{7}s_{\mathrm{base}}`$ 时，缩放因子 $`s`$ 不可能取得比 $`s/2`$ 更低的量化损失。因此，ScaleSweep 的上界设为 $`\frac{12}{7}s_{\mathrm{base}}`$ 。使用同样的技术，非 FP4 格式对应的上界可推导为基准缩放因子的 $`2\times`$ 。
@@ -186,7 +186,7 @@ s_{\mathrm{base}}=\frac{\max_{i}|x_{i}|}{6},\quad s_{\mathrm{base}}^{\mathrm{FP8
 **引理 4.2。** 在附录 A 中引入的 EeMm 浮点格式下，对任意 $`1\leq\alpha\leq 2`$ 和任意正数 $`x`$ ，以下不等式成立：
 
 ```math
-I_{\mathrm{EeMm}}\left(\lfloor\alpha x\rfloor_{\mathrm{EeMm}}\right)-I_{\mathrm{EeMm}}\left(\lfloor x\rfloor_{\mathrm{EeMm}}\right)\leq\left\lceil\left(1-\frac{1}{\alpha}\right)2^{m+1}\right\rceil, \tag{17}
+I_{\mathrm{EeMm}}\left(\lfloor\alpha x\rfloor_{\mathrm{EeMm}}\right)-I_{\mathrm{EeMm}}\left(\lfloor x\rfloor_{\mathrm{EeMm}}\right)\leq\left\lceil\left(1-\frac{1}{\alpha}\right)2^{m+1}\right\rceil, \qquad(17)
 ```
 
 其中 $`I_{\mathrm{EeMm}}(\cdot)`$ 表示 EeMm 值的浮点比特模式的整数解释。
@@ -207,7 +207,7 @@ I_{\mathrm{EeMm}}\left(\lfloor\alpha x\rfloor_{\mathrm{EeMm}}\right)-I_{\mathrm{
 **引理 4.3。** 对于块大小 $`16`$ ，即 $`n=16`$ ，当 $`\frac{11}{7}s_{\mathrm{base}}^{\mathrm{FP8}}\leq 448`$ 时，有
 
 ```math
-\arg\min_{s\in\mathcal{G}_{\mathrm{FP8}}}\mathcal{L}(s;\mathbf{x})\geq\frac{4}{5}s_{\mathrm{base}}^{\mathrm{FP8}}. \tag{18}
+\arg\min_{s\in\mathcal{G}_{\mathrm{FP8}}}\mathcal{L}(s;\mathbf{x})\geq\frac{4}{5}s_{\mathrm{base}}^{\mathrm{FP8}}. \qquad(18)
 ```
 
 对于 MSE 目标，基于引理 4.3，ScaleSweep 的下界可设为 $`\frac{4}{5}s_{\mathrm{base}}^{\mathrm{FP8}}`$ 。相应地，比特模式空间中的下界为 $`I_{\mathrm{E4M3}}\left(s_{\mathrm{base}}^{\mathrm{FP8}}\right)-3`$ ，各尾数字段对应的下界汇总于表 2。
@@ -347,7 +347,7 @@ I_{\mathrm{EeMm}}\left(\lfloor\alpha x\rfloor_{\mathrm{EeMm}}\right)-I_{\mathrm{
 EeMm 表示由 1 个符号位、 $`e`$ 个指数位和 $`m`$ 个尾数位组成的浮点格式。除非另有说明，指数偏置定义为
 
 ```math
-B=2^{e-1}-1. \tag{19}
+B=2^{e-1}-1. \qquad(19)
 ```
 
 本工作中只考虑有限浮点数，因此排除了对应无穷和 NaN 的特殊编码。
@@ -355,7 +355,7 @@ B=2^{e-1}-1. \tag{19}
 对于符号位为 $`c`$ 、指数字段为 $`a`$ 、尾数字段为 $`b`$ 的浮点数，其表示的有限值记为 $`v(c,a,b)`$ ，定义为
 
 ```math
-v(c,a,b)=\begin{cases}(-1)^{c}2^{a-B}\left(1+\dfrac{b}{2^{m}}\right),&a\neq 0,\\ (-1)^{c}2^{1-B}\dfrac{b}{2^{m}},&a=0,\end{cases} \tag{20}
+v(c,a,b)=\begin{cases}(-1)^{c}2^{a-B}\left(1+\dfrac{b}{2^{m}}\right),&a\neq 0,\\ (-1)^{c}2^{1-B}\dfrac{b}{2^{m}},&a=0,\end{cases} \qquad(20)
 ```
 
 其中 $`c\in\lbrace 0,1\rbrace`$ ， $`a\in[2^{e}]`$ ， $`b\in[2^{m}]`$ 。
@@ -363,13 +363,13 @@ v(c,a,b)=\begin{cases}(-1)^{c}2^{a-B}\left(1+\dfrac{b}{2^{m}}\right),&a\neq 0,\\
 EeMm 格式中所有可表示有限值的集合记为
 
 ```math
-\mathcal{G}_{\mathrm{EeMm}}=\lbrace v(c,a,b)\mid c\in\lbrace 0,1\rbrace,\ a\in[2^{e}],\ b\in[2^{m}]\rbrace. \tag{21}
+\mathcal{G}_{\mathrm{EeMm}}=\lbrace v(c,a,b)\mid c\in\lbrace 0,1\rbrace,\ a\in[2^{e}],\ b\in[2^{m}]\rbrace. \qquad(21)
 ```
 
 该值的比特模式对应的整数解释定义为
 
 ```math
-I_{\mathrm{EeMm}}(v(c,a,b))=c\cdot 2^{e+m}+a\cdot 2^{m}+b. \tag{22}
+I_{\mathrm{EeMm}}(v(c,a,b))=c\cdot 2^{e+m}+a\cdot 2^{m}+b. \qquad(22)
 ```
 
 ## 附录 B　证明
@@ -379,19 +379,19 @@ I_{\mathrm{EeMm}}(v(c,a,b))=c\cdot 2^{e+m}+a\cdot 2^{m}+b. \tag{22}
 *证明。* 由于 $`s>\max_{i}|x_{i}|/3.5`$ ，每个元素都满足 $`|x_{i}|\lt 3.5s`$ 。因此，在缩放因子为 $`s`$ 的最近点 FP4 量化下，没有元素会被舍入到 $`\pm 4s`$ ，其最近的判决边界始于 $`3.5s`$ 。于是， $`\mathrm{FP4}(s)`$ 下所有被激活的量化值都属于
 
 ```math
-\lbrace 0,\pm 0.5s,\pm s,\pm 1.5s,\pm 2s,\pm 3s\rbrace. \tag{23}
+\lbrace 0,\pm 0.5s,\pm s,\pm 1.5s,\pm 2s,\pm 3s\rbrace. \qquad(23)
 ```
 
 该集合完全包含于 $`\mathcal{G}_{\mathrm{FP4}(s/2)}`$ 中。因此，对每个 $`x_{i}`$ ，量化值 $`\left\lfloor x_{i}\right\rceil_{\mathrm{FP4}(s)}`$ 在 $`\mathrm{FP4}(s/2)`$ 下同样可行。由最近点量化的最优性，
 
 ```math
-\left|x_{i}-\left\lfloor x_{i}\right\rceil_{\mathrm{FP4}(s/2)}\right|^{2}\leq\left|x_{i}-\left\lfloor x_{i}\right\rceil_{\mathrm{FP4}(s)}\right|^{2}. \tag{24}
+\left|x_{i}-\left\lfloor x_{i}\right\rceil_{\mathrm{FP4}(s/2)}\right|^{2}\leq\left|x_{i}-\left\lfloor x_{i}\right\rceil_{\mathrm{FP4}(s)}\right|^{2}. \qquad(24)
 ```
 
 两边乘以 $`w_{i}\geq 0`$ 并对所有元素求和，得到
 
 ```math
-\mathcal{L}(s/2;\mathbf{x},\mathbf{w})\leq\mathcal{L}(s;\mathbf{x},\mathbf{w}). \tag{25}
+\mathcal{L}(s/2;\mathbf{x},\mathbf{w})\leq\mathcal{L}(s;\mathbf{x},\mathbf{w}). \qquad(25)
 ```
 
 $`\blacksquare`$
@@ -405,91 +405,91 @@ $`\blacksquare`$
 **次正规情形。** 假设 $`x`$ 位于次正规范围。则
 
 ```math
-I_{\mathrm{EeMm}}\left(\lfloor x\rfloor_{\mathrm{EeMm}}\right)=\lfloor b\rfloor. \tag{26}
+I_{\mathrm{EeMm}}\left(\lfloor x\rfloor_{\mathrm{EeMm}}\right)=\lfloor b\rfloor. \qquad(26)
 ```
 
 由于 $`\alpha\leq 2`$ ，有 $`\alpha b\lt 2M`$ ，因此
 
 ```math
-I_{\mathrm{EeMm}}\left(\lfloor\alpha x\rfloor_{\mathrm{EeMm}}\right)\leq\lfloor\alpha b\rfloor. \tag{27}
+I_{\mathrm{EeMm}}\left(\lfloor\alpha x\rfloor_{\mathrm{EeMm}}\right)\leq\lfloor\alpha b\rfloor. \qquad(27)
 ```
 
 于是，
 
 ```math
-I_{\mathrm{EeMm}}\left(\lfloor\alpha x\rfloor_{\mathrm{EeMm}}\right)-I_{\mathrm{EeMm}}\left(\lfloor x\rfloor_{\mathrm{EeMm}}\right)\leq\lfloor\alpha b\rfloor-\lfloor b\rfloor. \tag{28}
+I_{\mathrm{EeMm}}\left(\lfloor\alpha x\rfloor_{\mathrm{EeMm}}\right)-I_{\mathrm{EeMm}}\left(\lfloor x\rfloor_{\mathrm{EeMm}}\right)\leq\lfloor\alpha b\rfloor-\lfloor b\rfloor. \qquad(28)
 ```
 
 利用
 
 ```math
-\lfloor\alpha b\rfloor-\lfloor b\rfloor\leq\lceil(\alpha-1)b\rceil, \tag{29}
+\lfloor\alpha b\rfloor-\lfloor b\rfloor\leq\lceil(\alpha-1)b\rceil, \qquad(29)
 ```
 
 并结合 $`b\lt M`$ ，得到
 
 ```math
-\lfloor\alpha b\rfloor-\lfloor b\rfloor\leq\left\lceil(\alpha-1)M\right\rceil. \tag{30}
+\lfloor\alpha b\rfloor-\lfloor b\rfloor\leq\left\lceil(\alpha-1)M\right\rceil. \qquad(30)
 ```
 
 由于 $`1\leq\alpha\leq 2`$ ，
 
 ```math
-(\alpha-1)M\leq\left(1-\frac{1}{\alpha}\right)2M. \tag{31}
+(\alpha-1)M\leq\left(1-\frac{1}{\alpha}\right)2M. \qquad(31)
 ```
 
 因此，
 
 ```math
-I_{\mathrm{EeMm}}\left(\lfloor\alpha x\rfloor_{\mathrm{EeMm}}\right)-I_{\mathrm{EeMm}}\left(\lfloor x\rfloor_{\mathrm{EeMm}}\right)\leq\left\lceil\left(1-\frac{1}{\alpha}\right)2M\right\rceil. \tag{32}
+I_{\mathrm{EeMm}}\left(\lfloor\alpha x\rfloor_{\mathrm{EeMm}}\right)-I_{\mathrm{EeMm}}\left(\lfloor x\rfloor_{\mathrm{EeMm}}\right)\leq\left\lceil\left(1-\frac{1}{\alpha}\right)2M\right\rceil. \qquad(32)
 ```
 
 **未越过二进制区间（binade）边界的正规情形。** 假设 $`x`$ 位于正规范围。则
 
 ```math
-I_{\mathrm{EeMm}}\left(\lfloor x\rfloor_{\mathrm{EeMm}}\right)=aM+\lfloor b\rfloor. \tag{33}
+I_{\mathrm{EeMm}}\left(\lfloor x\rfloor_{\mathrm{EeMm}}\right)=aM+\lfloor b\rfloor. \qquad(33)
 ```
 
 假设乘以 $`\alpha`$ 后没有进入下一个指数区间：
 
 ```math
-\alpha(M+b)\leq 2M. \tag{34}
+\alpha(M+b)\leq 2M. \qquad(34)
 ```
 
 则
 
 ```math
-I_{\mathrm{EeMm}}\left(\lfloor\alpha x\rfloor_{\mathrm{EeMm}}\right)\leq aM+\left\lfloor\alpha(M+b)-M\right\rfloor. \tag{35}
+I_{\mathrm{EeMm}}\left(\lfloor\alpha x\rfloor_{\mathrm{EeMm}}\right)\leq aM+\left\lfloor\alpha(M+b)-M\right\rfloor. \qquad(35)
 ```
 
 因此，
 
 ```math
-I_{\mathrm{EeMm}}\left(\lfloor\alpha x\rfloor_{\mathrm{EeMm}}\right)-I_{\mathrm{EeMm}}\left(\lfloor x\rfloor_{\mathrm{EeMm}}\right)\leq\left\lfloor b+(\alpha-1)(M+b)\right\rfloor-\lfloor b\rfloor. \tag{36}
+I_{\mathrm{EeMm}}\left(\lfloor\alpha x\rfloor_{\mathrm{EeMm}}\right)-I_{\mathrm{EeMm}}\left(\lfloor x\rfloor_{\mathrm{EeMm}}\right)\leq\left\lfloor b+(\alpha-1)(M+b)\right\rfloor-\lfloor b\rfloor. \qquad(36)
 ```
 
 利用
 
 ```math
-\left\lfloor b+(\alpha-1)(M+b)\right\rfloor-\lfloor b\rfloor\leq\left\lceil(\alpha-1)(M+b)\right\rceil, \tag{37}
+\left\lfloor b+(\alpha-1)(M+b)\right\rfloor-\lfloor b\rfloor\leq\left\lceil(\alpha-1)(M+b)\right\rceil, \qquad(37)
 ```
 
 并结合 $`\alpha(M+b)\leq 2M`$ ，得到
 
 ```math
-\left\lfloor b+(\alpha-1)(M+b)\right\rfloor-\lfloor b\rfloor\leq\left(1-\frac{1}{\alpha}\right)2M. \tag{38}
+\left\lfloor b+(\alpha-1)(M+b)\right\rfloor-\lfloor b\rfloor\leq\left(1-\frac{1}{\alpha}\right)2M. \qquad(38)
 ```
 
 于是，
 
 ```math
-I_{\mathrm{EeMm}}\left(\lfloor\alpha x\rfloor_{\mathrm{EeMm}}\right)-I_{\mathrm{EeMm}}\left(\lfloor x\rfloor_{\mathrm{EeMm}}\right)\leq\left\lceil\left(1-\frac{1}{\alpha}\right)2M\right\rceil. \tag{39}
+I_{\mathrm{EeMm}}\left(\lfloor\alpha x\rfloor_{\mathrm{EeMm}}\right)-I_{\mathrm{EeMm}}\left(\lfloor x\rfloor_{\mathrm{EeMm}}\right)\leq\left\lceil\left(1-\frac{1}{\alpha}\right)2M\right\rceil. \qquad(39)
 ```
 
 **越过二进制区间边界的正规情形。** 现假设 $`\alpha(M+b)>2M`$ 。在二进制区间边界 $`\alpha(M+b)=2M`$ 处，上一情形已经得到所需的上界。此外， $`\lfloor\alpha x\rfloor_{\mathrm{EeMm}}`$ 恰好是该边界上第一个可表示值。越过该点之后，要使 $`I_{\mathrm{EeMm}}\left(\lfloor\alpha x\rfloor_{\mathrm{EeMm}}\right)`$ 增加 1，需要 $`x`$ 的尾数字段增加 $`2/\alpha`$ ，而要使 $`I_{\mathrm{EeMm}}\left(\lfloor x\rfloor_{\mathrm{EeMm}}\right)`$ 增加 1，需要增加 $`1`$ 。由于 $`2/\alpha\geq 1`$ ，该差值不会超过其在边界处的值。因此，
 
 ```math
-I_{\mathrm{EeMm}}\left(\lfloor\alpha x\rfloor_{\mathrm{EeMm}}\right)-I_{\mathrm{EeMm}}\left(\lfloor x\rfloor_{\mathrm{EeMm}}\right)\leq\left\lceil\left(1-\frac{1}{\alpha}\right)2M\right\rceil. \tag{40}
+I_{\mathrm{EeMm}}\left(\lfloor\alpha x\rfloor_{\mathrm{EeMm}}\right)-I_{\mathrm{EeMm}}\left(\lfloor x\rfloor_{\mathrm{EeMm}}\right)\leq\left\lceil\left(1-\frac{1}{\alpha}\right)2M\right\rceil. \qquad(40)
 ```
 
 $`\blacksquare`$
@@ -501,37 +501,37 @@ $`\blacksquare`$
 **符号。** 令
 
 ```math
-s_{0}=s_{\mathrm{base}}^{\mathrm{FP8}}=\left\lfloor\frac{\max_{i}|x_{i}|}{6}\right\rfloor_{\mathrm{FP8}}. \tag{41}
+s_{0}=s_{\mathrm{base}}^{\mathrm{FP8}}=\left\lfloor\frac{\max_{i}|x_{i}|}{6}\right\rfloor_{\mathrm{FP8}}. \qquad(41)
 ```
 
 由 FP4 值集合的对称性，只需考虑非负值。定义非负 FP4 E2M1 网格为
 
 ```math
-\mathcal{G}=\left\lbrace 0,\tfrac{1}{2},1,\tfrac{3}{2},2,3,4,6\right\rbrace. \tag{42}
+\mathcal{G}=\left\lbrace 0,\tfrac{1}{2},1,\tfrac{3}{2},2,3,4,6\right\rbrace. \qquad(42)
 ```
 
 归一化的单坐标量化损失定义为
 
 ```math
-d_{r}(y)=\min_{g\in\mathcal{G}}(y-rg)^{2}. \tag{43}
+d_{r}(y)=\min_{g\in\mathcal{G}}(y-rg)^{2}. \qquad(43)
 ```
 
 令 $`y_{i}=|x_{i}|/s_{0}`$ ，并定义缩放比 $`r=s/s_{0}`$ 。则在 FP8 缩放因子 $`s`$ 上最小化 $`\mathcal{L}(s;\mathbf{x})`$ ，等价于在相应的 FP8 比值 $`r`$ 上最小化
 
 ```math
-\bar{\mathcal{L}}(r;\mathbf{y})=\sum_{i=0}^{15}d_{r}(y_{i}). \tag{44}
+\bar{\mathcal{L}}(r;\mathbf{y})=\sum_{i=0}^{15}d_{r}(y_{i}). \qquad(44)
 ```
 
 进一步，设
 
 ```math
-s_{0}=\frac{m}{8}2^{a},\qquad m\in\lbrace 8,\dots,15\rbrace. \tag{45}
+s_{0}=\frac{m}{8}2^{a},\qquad m\in\lbrace 8,\dots,15\rbrace. \qquad(45)
 ```
 
 则归一化坐标满足
 
 ```math
-\max_{i}y_{i}=6\alpha,\qquad 1\leq\alpha\lt\rho_{m}, \tag{46}
+\max_{i}y_{i}=6\alpha,\qquad 1\leq\alpha\lt\rho_{m}, \qquad(46)
 ```
 
 其中 $`\rho_{m}=\frac{m+1}{m}`$ 。
@@ -547,37 +547,37 @@ s_{0}=\frac{m}{8}2^{a},\qquad m\in\lbrace 8,\dots,15\rbrace. \tag{45}
 **证明思路。** 对每个候选比值 $`r\lt\tfrac{5}{4}`$ ，我们找到另一个有效比值 $`r^{\prime}`$ ，满足
 
 ```math
-r\lt r^{\prime}\leq\tfrac{11}{4}, \tag{47}
+r\lt r^{\prime}\leq\tfrac{11}{4}, \qquad(47)
 ```
 
 并证明
 
 ```math
-\bar{\mathcal{L}}(r^{\prime};\mathbf{y})\leq\bar{\mathcal{L}}(r;\mathbf{y}) \tag{48}
+\bar{\mathcal{L}}(r^{\prime};\mathbf{y})\leq\bar{\mathcal{L}}(r;\mathbf{y}) \qquad(48)
 ```
 
 对所有允许的归一化坐标 $`\mathbf{y}`$ 成立。
 
 ```math
-\bar{\mathcal{L}}(r^{\prime};\mathbf{y})-\bar{\mathcal{L}}(r;\mathbf{y}) \tag{49}
+\bar{\mathcal{L}}(r^{\prime};\mathbf{y})-\bar{\mathcal{L}}(r;\mathbf{y}) \qquad(49)
 ```
 
 的最坏情形增量，由最大坐标的最大可能贡献与其余 $`15`$ 个坐标各自的最大可能贡献相结合得到。因此，只需验证
 
 ```math
-A_{r^{\prime},r}=\sup_{6\leq y\leq 6\rho_{m}}\left(d_{r^{\prime}}(y)-d_{r}(y)\right),\quad B_{r^{\prime},r}=\sup_{0\leq y\leq 6\rho_{m}}\left(d_{r^{\prime}}(y)-d_{r}(y)\right),\quad A_{r^{\prime},r}+15B_{r^{\prime},r}\leq 0. \tag{50}
+A_{r^{\prime},r}=\sup_{6\leq y\leq 6\rho_{m}}\left(d_{r^{\prime}}(y)-d_{r}(y)\right),\quad B_{r^{\prime},r}=\sup_{0\leq y\leq 6\rho_{m}}\left(d_{r^{\prime}}(y)-d_{r}(y)\right),\quad A_{r^{\prime},r}+15B_{r^{\prime},r}\leq 0. \qquad(50)
 ```
 
 **排除 $`r\leq\tfrac{3}{4}`$ 。** 我们首先考虑满足 $`r\leq\tfrac{3}{4}`$ 的比值，此时选取 $`r^{\prime}=2r`$ 。由 $`r`$ 和 $`2r`$ 诱导的网格共享大部分重建点，而与 $`r`$ 相关的网格还额外包含中间点 $`\tfrac{1}{2}r`$ 和 $`\tfrac{3}{2}r`$ 。因此，
 
 ```math
-d_{2r}(y)-d_{r}(y)\leq\frac{r^{2}}{4},\qquad 0\leq y\leq 6\rho_{m}, \tag{51}
+d_{2r}(y)-d_{r}(y)\leq\frac{r^{2}}{4},\qquad 0\leq y\leq 6\rho_{m}, \qquad(51)
 ```
 
 其中等号在 $`y=\tfrac{1}{2}r`$ 和 $`y=\tfrac{3}{2}r`$ 处取得。于是
 
 ```math
-B_{2r,r}=\sup_{0\leq y\lt 6\rho_{m}}\left(d_{2r}(y)-d_{r}(y)\right)=\frac{r^{2}}{4}. \tag{52}
+B_{2r,r}=\sup_{0\leq y\lt 6\rho_{m}}\left(d_{2r}(y)-d_{r}(y)\right)=\frac{r^{2}}{4}. \qquad(52)
 ```
 
 因此，把 $`r`$ 换成 $`2r`$ ，在其余 $`15`$ 个坐标上使总损失至多增加 $`15r^{2}/4`$ 。
@@ -585,55 +585,55 @@ B_{2r,r}=\sup_{0\leq y\lt 6\rho_{m}}\left(d_{2r}(y)-d_{r}(y)\right)=\frac{r^{2}}
 现在考虑最大坐标 $`y_{\max}=6\alpha`$ 。由于 $`r\leq\tfrac{3}{4}`$ 且 $`\alpha\geq 1`$ ，在缩放比 $`r`$ 下可达到的最大重建值等于 $`6r`$ ，由此得到
 
 ```math
-d_{r}(6\alpha)=(6\alpha-6r)^{2}. \tag{53}
+d_{r}(6\alpha)=(6\alpha-6r)^{2}. \qquad(53)
 ```
 
 在缩放比 $`2r`$ 下，选取 FP4 网格点 $`4`$ 得到重建值 $`8r`$ ，因此
 
 ```math
-d_{2r}(6\alpha)\leq(6\alpha-8r)^{2}. \tag{54}
+d_{2r}(6\alpha)\leq(6\alpha-8r)^{2}. \qquad(54)
 ```
 
 因此，
 
 ```math
-d_{2r}(6\alpha)-d_{r}(6\alpha)\leq(6\alpha-8r)^{2}-(6\alpha-6r)^{2}=-24\alpha r+28r^{2}. \tag{55}
+d_{2r}(6\alpha)-d_{r}(6\alpha)\leq(6\alpha-8r)^{2}-(6\alpha-6r)^{2}=-24\alpha r+28r^{2}. \qquad(55)
 ```
 
 利用 $`\alpha\geq 1`$ 和 $`r\leq\tfrac{3}{4}`$ 得到
 
 ```math
-A_{2r,r}=\sup_{6\leq y\leq 6\rho_{m}}\left(d_{2r}(y)-d_{r}(y)\right)\leq-24\alpha r+28r^{2}\leq-24r+28r^{2}. \tag{56}
+A_{2r,r}=\sup_{6\leq y\leq 6\rho_{m}}\left(d_{2r}(y)-d_{r}(y)\right)\leq-24\alpha r+28r^{2}\leq-24r+28r^{2}. \qquad(56)
 ```
 
 将此界与
 
 ```math
-B_{2r,r}=\frac{r^{2}}{4} \tag{57}
+B_{2r,r}=\frac{r^{2}}{4} \qquad(57)
 ```
 
 结合，得到
 
 ```math
-A_{2r,r}+15B_{2r,r}\leq-24r+28r^{2}+\frac{15r^{2}}{4}=-r\left(24-\frac{127}{4}r\right). \tag{58}
+A_{2r,r}+15B_{2r,r}\leq-24r+28r^{2}+\frac{15r^{2}}{4}=-r\left(24-\frac{127}{4}r\right). \qquad(58)
 ```
 
 由于 $`r\leq\tfrac{3}{4}`$ ，
 
 ```math
-24-\frac{127}{4}r\geq 24-\frac{127}{4}\cdot\frac{3}{4}=\frac{3}{16}>0. \tag{59}
+24-\frac{127}{4}r\geq 24-\frac{127}{4}\cdot\frac{3}{4}=\frac{3}{16}>0. \qquad(59)
 ```
 
 因此，
 
 ```math
-A_{2r,r}+15B_{2r,r}\lt 0, \tag{60}
+A_{2r,r}+15B_{2r,r}\lt 0, \qquad(60)
 ```
 
 这意味着
 
 ```math
-\bar{\mathcal{L}}(2r;\mathbf{y})\lt\bar{\mathcal{L}}(r;\mathbf{y}). \tag{61}
+\bar{\mathcal{L}}(2r;\mathbf{y})\lt\bar{\mathcal{L}}(r;\mathbf{y}). \qquad(61)
 ```
 
 所以，没有任何比值 $`r\leq\tfrac{3}{4}`$ 可能是最优的。
@@ -641,7 +641,7 @@ A_{2r,r}+15B_{2r,r}\lt 0, \tag{60}
 **排除 $`r\in(3/4,4/5)`$ 。** 还需考虑区间 $`(3/4,4/5)`$ 内的 FP8 比值。由于正的正规 E4M3 值的有效数为 $`m/8`$ ，其中 $`m\in\lbrace 8,\dots,15\rbrace`$ ，任意两个此类 FP8 值之间的比值都具有如下形式
 
 ```math
-r=\frac{j}{m}2^{\Delta a},\qquad j,m\in\lbrace 8,\dots,15\rbrace. \tag{62}
+r=\frac{j}{m}2^{\Delta a},\qquad j,m\in\lbrace 8,\dots,15\rbrace. \qquad(62)
 ```
 
 有限枚举表明， $`(3/4,4/5)`$ 内仅有的合法比值是
@@ -653,33 +653,33 @@ r=\frac{j}{m}2^{\Delta a},\qquad j,m\in\lbrace 8,\dots,15\rbrace. \tag{62}
 我们使用凸证书排除其余情形。对固定的候选比值 $`r`$ ，考虑有效的 FP8 比值 $`u_{j}`$ 和非负权重 $`\lambda_{j}`$ ，满足 $`\sum_{j}\lambda_{j}=1`$ ，并定义
 
 ```math
-\Delta_{\lbrace u_{j}\rbrace,r}(y)=\sum_{j}\lambda_{j}d_{u_{j}}(y)-d_{r}(y). \tag{63}
+\Delta_{\lbrace u_{j}\rbrace,r}(y)=\sum_{j}\lambda_{j}d_{u_{j}}(y)-d_{r}(y). \qquad(63)
 ```
 
 这一构造扩展了前面的论证，允许与多个比值的凸组合比较，而不是只与单个比值 $`r^{\prime}`$ 比较。定义
 
 ```math
-A_{\lbrace u_{j}\rbrace,r}=\sup_{6\leq y\leq 6\rho_{m}}\Delta_{\lbrace u_{j}\rbrace,r}(y),\qquad B_{\lbrace u_{j}\rbrace,r}=\sup_{0\leq y\leq 6\rho_{m}}\Delta_{\lbrace u_{j}\rbrace,r}(y). \tag{64}
+A_{\lbrace u_{j}\rbrace,r}=\sup_{6\leq y\leq 6\rho_{m}}\Delta_{\lbrace u_{j}\rbrace,r}(y),\qquad B_{\lbrace u_{j}\rbrace,r}=\sup_{0\leq y\leq 6\rho_{m}}\Delta_{\lbrace u_{j}\rbrace,r}(y). \qquad(64)
 ```
 
 若
 
 ```math
-A_{\lbrace u_{j}\rbrace,r}+15B_{\lbrace u_{j}\rbrace,r}\leq 0, \tag{65}
+A_{\lbrace u_{j}\rbrace,r}+15B_{\lbrace u_{j}\rbrace,r}\leq 0, \qquad(65)
 ```
 
 则对任意包含最大坐标的块，
 
 ```math
-\sum_{j}\lambda_{j}\bar{\mathcal{L}}(u_{j};\mathbf{y})-\bar{\mathcal{L}}(r;\mathbf{y}) \tag{66}
+\sum_{j}\lambda_{j}\bar{\mathcal{L}}(u_{j};\mathbf{y})-\bar{\mathcal{L}}(r;\mathbf{y}) \qquad(66)
 ```
 
 ```math
-=\sum_{i=0}^{15}\Delta_{\lbrace u_{j}\rbrace,r}(y_{i})\leq A_{\lbrace u_{j}\rbrace,r}+15B_{\lbrace u_{j}\rbrace,r} \tag{67}
+=\sum_{i=0}^{15}\Delta_{\lbrace u_{j}\rbrace,r}(y_{i})\leq A_{\lbrace u_{j}\rbrace,r}+15B_{\lbrace u_{j}\rbrace,r} \qquad(67)
 ```
 
 ```math
-\leq 0. \tag{68}
+\leq 0. \qquad(68)
 ```
 
 因此，至少有一个比值 $`u_{j}`$ 取得严格小于 $`r`$ 的损失，意味着 $`r`$ 不可能是最优的。
@@ -687,7 +687,7 @@ A_{\lbrace u_{j}\rbrace,r}+15B_{\lbrace u_{j}\rbrace,r}\leq 0, \tag{65}
 所需的证书汇总于表 5。所有列出的证书都满足
 
 ```math
-A_{\lbrace u_{j}\rbrace,r}+15B_{\lbrace u_{j}\rbrace,r}\leq 0. \tag{69}
+A_{\lbrace u_{j}\rbrace,r}+15B_{\lbrace u_{j}\rbrace,r}\leq 0. \qquad(69)
 ```
 
 由于 $`\sum_{j}\lambda_{j}=1`$ ， $`\Delta_{\lbrace u_{j}\rbrace,r}(y)`$ 中的 $`y^{2}`$ 项相互抵消。因此， $`\Delta_{\lbrace u_{j}\rbrace,r}(y)`$ 是关于 $`y`$ 的分段仿射函数，所有极值都在断点处取得。于是， $`A_{\lbrace u_{j}\rbrace,r}`$ 和 $`B_{\lbrace u_{j}\rbrace,r}`$ 都可以通过枚举有限个断点来计算。系数 $`\lambda_{j}`$ 通过穷举搜索或求解线性规划得到。
@@ -695,13 +695,13 @@ A_{\lbrace u_{j}\rbrace,r}+15B_{\lbrace u_{j}\rbrace,r}\leq 0. \tag{69}
 **小结。** 总之，对于每个满足 $`r\leq\tfrac{4}{5}`$ 的比值，都存在一个有效的 FP8 比值 $`r^{\prime}\leq\tfrac{11}{4}`$ ，或者更一般地，存在有效 FP8 比值 $`\lbrace u_{j}\rbrace`$ （ $`u_{j}\leq\tfrac{11}{4}`$ ）的一个凸组合，使得
 
 ```math
-\bar{\mathcal{L}}(r^{\prime};\mathbf{y})\leq\bar{\mathcal{L}}(r;\mathbf{y}), \tag{70}
+\bar{\mathcal{L}}(r^{\prime};\mathbf{y})\leq\bar{\mathcal{L}}(r;\mathbf{y}), \qquad(70)
 ```
 
 或
 
 ```math
-\min_{j}\bar{\mathcal{L}}(u_{j};\mathbf{y})\leq\sum_{j}\lambda_{j}\bar{\mathcal{L}}(u_{j};\mathbf{y})\leq\bar{\mathcal{L}}(r;\mathbf{y}), \tag{71}
+\min_{j}\bar{\mathcal{L}}(u_{j};\mathbf{y})\leq\sum_{j}\lambda_{j}\bar{\mathcal{L}}(u_{j};\mathbf{y})\leq\bar{\mathcal{L}}(r;\mathbf{y}), \qquad(71)
 ```
 
 对所有允许的归一化坐标 $`\mathbf{y}`$ 成立。因此，没有任何比值 $`r\leq\tfrac{4}{5}`$ 可能是最优的。
@@ -723,7 +723,7 @@ $`\blacksquare`$
 **最优 FP32 块缩放因子。** 式 (2) 中的 WMSE 目标可以等价地写为
 
 ```math
-\mathcal{L}(s;\mathbf{x},\mathbf{w})=\sum_{i=0}^{n-1}w_{i}\left(x_{i}-\left\lfloor x_{i}/s\right\rceil_{\mathrm{FP4}}\cdot s\right)^{2}. \tag{72}
+\mathcal{L}(s;\mathbf{x},\mathbf{w})=\sum_{i=0}^{n-1}w_{i}\left(x_{i}-\left\lfloor x_{i}/s\right\rceil_{\mathrm{FP4}}\cdot s\right)^{2}. \qquad(72)
 ```
 
 每一项 $`w_{i}\left(x_{i}-\left\lfloor x_{i}/s\right\rceil_{\mathrm{FP4}}\cdot s\right)^{2}`$ 都是关于 $`s`$ 的分段二次函数，共 15 段，其断点对应于 $`x_{i}/s`$ 与相邻两个 FP4 可表示值的中点对齐处。因此， $`\mathcal{L}(s;\mathbf{x},\mathbf{w})`$ 是关于 $`s`$ 的分段二次函数，其断点为各项断点之并，至多有 $`14n+1`$ 段。 $`\mathcal{L}(s;\mathbf{x},\mathbf{w})`$ 的精确全局最小值可以通过如下方式高效计算：枚举所有分段，确定各段内的二次系数，并计算每段二次函数的最小值。

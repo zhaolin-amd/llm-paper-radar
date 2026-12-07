@@ -125,7 +125,7 @@ Angles:
       strips the backslash → `\left\{` becomes invalid `\left{`; use
       `\lbrace`/`\rbrace`). **Write `<` as `\lt` in math** (e.g. `s_{\lt t}`) —
       a bare `<t` in QDA's §4.2 KL formula showed a red error box on GitHub and
-      `\lt` fixed it (check_math.py does NOT catch this). **Never nest `$…$` inside `$$…$$`** (e.g.
+      `\lt` fixed it (check_math.py does NOT catch this). **Never use `\tag{n}`** (a display equation numbered with `\tag` rendered wrong on GitHub — HBN 2609.28560 §2 eq. 1; check_math flags it) — number equations by appending `\qquad(n)` inside the ```math fence. **Never nest `$…$` inside `$$…$$`** (e.g.
       `\text{$b$-bit}` → write `b\text{-bit}`) — the inner `$` closes the block
       early and orphans the following `\left`. After writing, **run
       `uv run python scripts/check_math.py <file>`** — it flags these failure
