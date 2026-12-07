@@ -198,6 +198,7 @@ For each field (title, abstract, authors, etc.), take the value from the highest
 
 - Maintain `data/seen.json`: `Set[paper_id]` of all papers ever surfaced in a digest.
 - After within-day dedupe, mark `seen_before = true` for any paper already in the set.
+- **Same-week repeat suppression** (implemented in `pipeline/filter.py`): a paper that already surfaced (scored, not hard_gated) on an earlier day of the same ISO week (Mon–Sun) is hard-gated with reason `already surfaced this week (<date>)` and not re-scored, so e.g. an old paper sitting on the HF trending list shows once per week. It may re-appear (🔁) in a later week. The earlier score/heat-increase rule below is not implemented.
 - **Lenient render rule**: papers with `seen_before = true` are re-shown only if `relevance_score` increased by ≥2 since last appearance, OR `heat_score` (defined in §6) increased by ≥50%. Marked with 🔁 in render.
 - After successful render, add new IDs to `seen.json` and commit.
 

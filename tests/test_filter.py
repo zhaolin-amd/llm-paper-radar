@@ -440,3 +440,36 @@ async def test_milestone_cooldown_allows_after_window(tmp_path, monkeypatch):
     assert out["relevance_breakdown"]["hard_gate"] is False
     assert out["relevance_breakdown"]["topic_bucket"] == "trending"
     assert "milestone-override" in out["relevance_reason"]
+
+
+@pytest.mark.asyncio
+async def test_same_week_repeat_is_suppressed_without_llm_call(tmp_path, monkeypatch):
+    """A paper that surfaced earlier in the same ISO week is hard-gated
+    ("already surfaced this week") and not re-scored; a new ISO week shows it again."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "fake")
+    prompt_path = tmp_path / "p.md"
+    prompt_path.write_text("p")
+    verdict = {
+        "hard_gate": False, "topic_relevance": 4, "practicality": 3,
+        "topic_bucket": "low_bits", "reason": "ok",
+    }
+    mon, wed, next_mon = "2026-12-07", "2026-12-09", "2026-12-14"
+
+    async def run(day, fake):
+        in_path = tmp_path / f"{day}-in.json"
+        in_path.write_text(json.dumps([_mk("2506.13771", "LittleBit", "quantization").model_dump(mode="json")]))
+        out_path = tmp_path / f"{day}.json"
+        await filter_papers(in_path, out_path, prompt_path, fake, concurrency=1)
+        return json.loads(out_path.read_text())[0]
+
+    first = AsyncMock(); first.call_json.return_value = verdict
+    assert (await run(mon, first))["relevance_breakdown"]["hard_gate"] is False
+
+    second = AsyncMock(); second.call_json.return_value = verdict
+    out = await run(wed, second)
+    assert out["relevance_breakdown"]["hard_gate"] is True
+    assert mon in out["relevance_reason"]
+    second.call_json.assert_not_called()
+
+    third = AsyncMock(); third.call_json.return_value = verdict
+    assert (await run(next_mon, third))["relevance_breakdown"]["hard_gate"] is False
