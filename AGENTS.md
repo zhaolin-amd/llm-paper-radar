@@ -40,6 +40,13 @@ When the user says "rerun", "force", or "redo today" — match what cron
 would do. Pass `--force` if needed for idempotency, but keep all the
 heavy steps enabled by default.
 
+## Keep the working dir on `main`
+
+**The shared checkout (`/proj/xcohdstaff7/.../llm-paper-radar`, same dir as `/proj/rdi/...`) must be on `main` whenever you are not mid-task.** cron's `daily.sh`/`weekly.sh`/`rollup.sh` commit and `git push` *whatever branch is checked out*. After a feature-branch PR merges, `git checkout main && git pull --ff-only` and delete the branch.
+
+- **Why:** 2026-12-07 — the dir stayed on `fix-arxiv-late-announce` after its PR merged; digests 12-04..07 and W50 went to that branch and remote `main`'s README stalled at 12-02 for days.
+- **How to apply:** do feature work on a branch (or a `git worktree`), open a PR, merge, then return to `main` before ending the session. Before finishing, check `git branch --show-current` == `main`. If you find cron commits stranded on a branch, cherry-pick them onto a fresh branch off `origin/main` and PR them.
+
 ## Pull before you push
 
 **Always `git pull` (fast-forward, or `--rebase` if you have local commits) before
