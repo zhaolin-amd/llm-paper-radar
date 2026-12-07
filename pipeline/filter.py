@@ -86,6 +86,32 @@ def _recently_surfaced_milestones(
     return frozenset(seen)
 
 
+def _surfaced_earlier_this_week(scored_root: Path, target_date: date) -> dict[str, str]:
+    """Map arxiv id -> ISO date of the first day this ISO week (Mon..target-1)
+    on which the paper surfaced (scored, not hard_gated). Used to keep a paper
+    that already appeared in this week's digests from being re-shown daily
+    (e.g. an old paper sitting on the HF trending list all week)."""
+    out: dict[str, str] = {}
+    monday = target_date - timedelta(days=target_date.weekday())
+    d = monday
+    while d < target_date:
+        p = scored_root / f"{d.isoformat()}.json"
+        d += timedelta(days=1)
+        if not p.exists():
+            continue
+        try:
+            entries = json.loads(p.read_text())
+        except (OSError, json.JSONDecodeError):
+            continue
+        for e in entries:
+            if not isinstance(e, dict) or e.get("relevance_score") is None:
+                continue
+            if (e.get("relevance_breakdown") or {}).get("hard_gate") is not False:
+                continue
+            out.setdefault((e.get("id") or "").split(":")[-1], p.stem)
+    return out
+
+
 def _milestone_override(
     paper: Paper, cooldown_ids: frozenset[str] = frozenset()
 ) -> dict | None:
@@ -255,12 +281,22 @@ async def _score_one(
     sem: asyncio.Semaphore,
     prefilter_cfg: PrefilterConfig,
     cooldown_ids: frozenset[str] = frozenset(),
+    week_surfaced: dict[str, str] | None = None,
 ) -> Paper:
     # Skip stub papers (e.g. hf_daily trending-only entries with no metadata).
     # Without a title or abstract there is nothing for the LLM to assess.
     if not paper.title.strip() or not paper.abstract.strip():
         paper.relevance_score = None
         paper.relevance_reason = "skipped: missing title/abstract"
+        return paper
+
+    # Already surfaced earlier this ISO week → don't show (or pay to re-score) again.
+    first_day = (week_surfaced or {}).get(paper.id.split(":")[-1])
+    if first_day is not None:
+        result = _hard_gate_result(f"already surfaced this week ({first_day})")
+        paper.relevance_score = _composite(result)
+        paper.relevance_reason = result["reason"]
+        paper.relevance_breakdown = {k: result.get(k) for k in _BREAKDOWN_FIELDS}
         return paper
 
     # Cheap keyword prefilter — kill obvious off-topic before burning an LLM call.
@@ -335,8 +371,17 @@ async def filter_papers(
         )
     except ValueError:
         cooldown_ids = frozenset()
+    try:
+        week_surfaced = _surfaced_earlier_this_week(
+            Path(out_path).parent, date.fromisoformat(Path(out_path).stem)
+        )
+    except ValueError:
+        week_surfaced = {}
     scored = await asyncio.gather(
-        *[_score_one(p, prompt, client, sem, prefilter_cfg, cooldown_ids) for p in papers]
+        *[
+            _score_one(p, prompt, client, sem, prefilter_cfg, cooldown_ids, week_surfaced)
+            for p in papers
+        ]
     )
     out_path.parent.mkdir(parents=True, exist_ok=True)
     output = json.dumps([p.model_dump(mode="json") for p in scored], indent=2)
@@ -363,7 +408,9 @@ if __name__ == "__main__":
             base = datetime.fromisoformat(date).replace(tzinfo=UTC)
         else:
             base = today_utc()
-        for delta in range(backfill_days + 1):
+        # Oldest day first: the same-week repeat suppression reads earlier
+        # days' scored output, so those must exist before later days run.
+        for delta in reversed(range(backfill_days + 1)):
             target = base - timedelta(days=delta)
             if not force and backfill_days > 0 and (
                 Path("digests") / f"{target.strftime('%Y-%m-%d')}.md"
