@@ -1,8 +1,9 @@
 # Digest History Index
 
-- [12-04](digests/2026-12-04.md) — 95 scanned, 3 passed, top: Bitnet.cpp: Efficient Edge Inference for Ternary L
-- [12-03](digests/2026-12-03.md) — 366 scanned, 4 passed, top: KEEP: Dynamic Expert Sparsification for Mixture-of
-- [12-02](digests/2026-12-02.md) — 381 scanned, 4 passed, top: Diff4Diff: Differential Activation Quantization fo
+- [12-06](digests/2026-12-06.md) — 0 scanned, 0 passed, top: (no papers passed)
+- [12-04](digests/2026-12-04.md) — 327 scanned, 5 passed, top: Run Exact, Rest Compressed: Slot-Efficient Recurre
+- [12-03](digests/2026-12-03.md) — 425 scanned, 4 passed, top: KEEP: Dynamic Expert Sparsification for Mixture-of
+- [12-02](digests/2026-12-02.md) — 382 scanned, 4 passed, top: Diff4Diff: Differential Activation Quantization fo
 - [12-01](digests/2026-12-01.md) — 426 scanned, 8 passed, top: SealKV: Accurate Low-Bit KV Compression for Faster
 - [11-30](digests/2026-11-30.md) — 474 scanned, 8 passed, top: Native Compressed Attention: Trainable Attention w
 - [11-29](digests/2026-11-29.md) — 206 scanned, 4 passed, top: NestMSQ: Nested Multi-State Quantization for Fast 
