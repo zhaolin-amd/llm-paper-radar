@@ -1,0 +1,315 @@
+#+title:      伴读：DIND — KLD 量的是"分歧的体量"，不是"分歧的方向"；近基线的 silent zone 里它排不出量化模型的好坏
+#+date:       [2026-12-07 Mon 22:27]
+#+filetags:   :reading:
+#+identifier: 20261207T222733
+#+source:     https://arxiv.org/abs/2606.19558 (v1, 2026-06-17)；全文取自 arXiv HTML（标签已剥离，公式为 LaTeX 残留），本地副本 /tmp/dind/p.txt；ByteShape / 多伦多大学 Miloš Nikolić, Ali Hadi Zadeh, Enrique Torres Sanchez, Andreas Moshovos（Vector Institute）；论文没有给代码或数据链接，我没有核对是否另有发布
+
+注：非交互伴读，无读者回应环节，碰撞提问只给问题和一条我自己的压力测试。
+符号（沿用论文）：KLD = KL(p_BF16 || p_quant)，对下一 token 分布逐位置求，再取均值；PPL 是困惑度；composite 是各 benchmark 归一化分数的无权平均（"归一化"的具体做法论文没写）；
+ρ 一律是 Spearman 秩相关，对象是"量化模型"（一个量化模型是一个样本点，n = cohort 里的 quant 个数）；
+silent zone = KLD 低于阈值 τ 的近基线 quant（Qwen τ=0.064，n=17；Devstral τ=0.027，n=16）；lossy zone = 其余；
+leapfrog (ℓ) = 量化模型答对而 BF16 答错的 prompt 数；drop (d) = BF16 答对而量化模型答错；vol = ℓ + d；f = ℓ / vol。
+标 "我的复算" / "我的推导" 的内容不在论文里，是我读的时候自己补的，需要读者自己核对。复算用的数据是论文附录 F 的 Table 11/12（逐 quant 的 bpw、KLD、composite、zone），脚本在 /tmp，不在仓库里；我复现出的论文数字：Qwen 全 cohort ρ=-0.72、lossy ρ=-0.81、silent ρ=-0.02（论文 +0.00）；Devstral 全 cohort -0.86、lossy -0.95、silent -0.21（论文 -0.24），两处 silent 的小差异我没有查原因（可能是表里 composite 取了 3 位小数后的并列）。
+
+* 全局地图
+
+** 一句话摘要
+
+在 28 个 Qwen3.6-35B-A3B 和 41 个 Devstral-Small-2-24B 的 GGUF quant 上，KLD 对 composite 分数的相关在全 cohort 很强（-0.72 / -0.86），但把样本限制在近基线的 silent zone 后掉到不显著（+0.00 / -0.24，n=17 / 16），换 14 种度量变体结论不变；
+逐 prompt 的 KLD 对代码失败只有微弱的预测力（失败/通过的几何均值比 1.08 到 1.22），做跨模型路由只有 42.3% 到 49.4%；
+作者的解释是 score = ref + vol*(2f-1)/N：KLD 跟踪"分歧的数量"vol，不跟踪"分歧是改进还是退化"f。结论是 KLD/PPL 只用来筛掉坏模型，不用来给近基线模型排序。
+
+** 结构地图
+
+#+begin_example
+§1 引言 ---- 现象: 全 cohort 相关强, 近基线相关消失 (silent zone); 三层失效 (排序 / 单 prompt 判对错 / 路由)
+   |
+§2 相关工作 -- 最近的前作 Dutta 等 (2024) 的 flips; 本文五点扩展 (任务面更宽, flip 拆成 leapfrog/drop, silent zone, 逐 prompt, 路由)
+   |
+§3 方法 ---- 两个 cohort (表 1): Qwen 28 quant (MoE), Devstral 41 quant (dense, 代码专用); EvalScope + llama.cpp; composite
+   |
+§4 silent zone
+   |   4.1 collapse: 全 cohort / silent / lossy 三栏 (表 2, 图 1); τ 的定义 (描述性、cohort 专用、"使 p>0.10 的 KLD 截断")
+   |   4.2 metric-invariant: 14 个变体 (表 3)
+   |   4.3 逐 prompt: LCB 上 5 个 Qwen quant 的 pass/fail KLD 分布 (图 2); 两两路由 (表 4)
+   |
+§5 体量与方向 -- 恒等式 (1); KLD 对 vol 的 ρ vs 对 f 的 ρ (表 5, 图 3); 控制 vol 后的偏相关; "为什么任务会改变方向信号"
+   |
+§6-7 局限与结论 -- τ 不通用; n≈16-22 的 zone 很小; "指标只做过滤, 不做排序"
+   |
+附录 A Qwen MMLU 格式问题 / B top-k KLD / C 以质量定义 silent zone / D 内部验证集 / E bootstrap 置信区间 / F 全部 quant 清单
+#+end_example
+
+** 段落分类（Agent 判断，读者可覆盖）
+
+- [骨] 摘要；§1 第三到五段；§4 开头对 τ 的定义；§4.1 的 collapse 论述；§5 的恒等式 (1) 与"KLD 量的是 displacement"那段。
+- [肌] 表 1 到表 5；§4.2 的 14 变体；§4.3 的逐 prompt 与路由；附录 C（质量定义的 silent zone）、附录 E（bootstrap 区间）、附录 F（完整清单）。
+- [筋] §2 的 PTQ 方法罗列；§3.1 的 benchmark 清单；附录 A、B、D；§6 的实用建议。
+
+* 逐段伴读记录
+
+** 第 1 段：问题设定与"silent zone"的定义（骨，§1、§4 开头）
+
+*** 翻译
+
+直译层：practitioners 用 KLD、PPL 这类 fidelity metric（保真度指标，相对高精度参考模型的距离）当作 benchmark 质量的低成本代理。
+"在全 cohort 上，KLD 与 composite 的 Spearman ρ 在 Qwen 上为 -0.72，在 Devstral 上为 -0.86（p<0.001）……但当把分析限制在近基线候选上，相关性塌陷：Qwen +0.00，Devstral -0.24（p=0.36）。我们把这个近基线区域叫 silent zone。"
+τ 的定义（§4）：对每个 cohort，"我们报告一个描述性的 silent-zone 阈值 τ，它标出 quant 的近基线簇：一个 KLD 截断值，低于它时 KLD 与 composite 质量的 zone 内 Spearman 相关在统计上不显著（p>0.10）"。
+"这个阈值是描述性的、cohort 专用的、metric 专用的。"
+
+意译层：先画出全局相关，再说"这相关是靠 2-3 bit 的坏模型撑起来的"，然后切出一块"好模型"，在这块里相关为零。
+关键是第二步怎么切：τ 不是事先规定的，而是"使 zone 内相关不显著"的那个截断。这一句需要单独检验，见注疏。
+
+*** 结构标注
+
+核心论点（现象陈述）。全文所有后续分析都以这个 zone 划分为前提。
+
+*** 注疏
+
+（对手，逆光，我的复算）τ 由结果定义，这是一个循环：先找一个使 p>0.10 的截断，再报告"该 zone 内 p>0.10"。论文把它描述为"descriptive"，坦白了这一点，但摘要和引言仍把 "collapse" 当成发现来讲。
+我对论文里的 quant 序列（按 KLD 升序）做了前缀扫描，即取 KLD 最低的前 m 个 quant 算 ρ：
+
+#+begin_example
+Qwen    (论文截在 m=17): m=8 -0.05 | 10 +0.19 | 12 +0.04 | 14 -0.12 | 16 -0.05 | 18 -0.01 | 20 -0.27 | 22 -0.44 | 24 -0.56
+Devstral(论文截在 m=16): m=8 -0.11 | 10 -0.51 | 12 -0.44 | 14 -0.44 | 16 -0.21 | 18 -0.43 | 20 -0.41 | 22 -0.37 | 24 -0.32 | 28 -0.57 | 32 -0.71
+#+end_example
+
+Qwen：m 在 8 到 20 之间 ρ 都接近 0，然后逐步变负（m=22 时 -0.44，n=22 的 p 约在 0.04 附近，我没有精确算），所以 Qwen 的塌陷相对稳，阈值落在相关开始出现的地方，不是一个精准的断点，但至少不是挑出来的极小值。
+Devstral：m=10 到 14、m=18 到 20 的 ρ 都在 -0.4 到 -0.5，论文选的 m=16 恰好是这条曲线上 |ρ| 最小的点（-0.21）。n=16 时要 p<0.10 约需 |ρ| 超过 0.43，所以 m=18 的 -0.43 已在边缘。这条曲线不支持"Devstral 的 silent zone 里 ρ 是零"，更像"在 -0.4 上下，被 n 小卡在显著边缘"。
+论文的 Devstral 截断 τ=0.027 落在 Q4_1 (KLD 0.0266, 归 silent) 与 Q4_K_S (0.0274, 归 lossy) 之间的缝里，一个 0.0008 的缝决定了第 17 个 quant 在哪边。我不确定论文是否真的做过这种扫描来选 τ；正文只说了判据（p>0.10），没说搜索方式。
+
+*** 碰撞记录
+
+问题：如果 τ 是"使相关不显著的截断"，那么"silent zone 里相关不显著"这句话里，有多少信息量？
+压力测试：几乎只剩 n 的信息。任何一段足够短的前缀，在 n 小到 10 到 17 时都会不显著。真正有信息量的问法是"在这个 zone 里，效应有多大，置信区间多宽"，而不是"p 是否过 0.10"。论文把区间放在附录 E（见第 7 段）。
+
+** 第 2 段：为什么"相关塌陷"不等于"指标没用"——范围受限与噪声底（骨，对 §4.1 论证的核查）
+
+*** 翻译
+
+这一段在论文里没有对应原文：这是我读到 §4.1 时对核心论证的检验，放在这里是因为它决定后面各段该怎么读。
+论文的论证形状：全 cohort ρ 强，silent zone 内 ρ≈0，lossy zone 内 ρ 很强，所以"全 cohort 的相关是 lossy zone 撑起来的"。
+
+*** 结构标注
+
+对核心论点的压力测试（Agent 补充，不是论文内容）。
+
+*** 注疏
+
+（对手，逆光，我的复算）论文没有做的一个对照：silent zone 里 composite 的变化幅度，和 benchmark 自身的噪声，哪个更大？
+我用附录 F 的 28 + 41 个点算了三个量：
+
+#+begin_example
+                                   Qwen            Devstral
+silent zone composite 范围         0.707-0.731     0.690-0.711
+silent zone KLD 范围               0.0082-0.0582   0.0008-0.0266
+全 cohort 线性斜率 (composite/KLD)  -0.238          -0.191
+=> 该斜率在 silent KLD 范围内
+   预期的 composite 总变化          0.012           0.005
+silent zone 内对直线的残差 SD       0.006           0.005
+#+end_example
+
+也就是说：如果质量对 KLD 真是论文全 cohort 里那种线性关系，silent zone 内的预期总变化（0.012 / 0.005）和残差噪声（0.006 / 0.005）是同一量级。
+我又做了一个玩具模拟：真值取全 cohort 的线性斜率，噪声取 silent zone 的残差 SD，对每个 silent zone 的 KLD 点生成 composite，算 Spearman：
+Qwen 模拟出的 ρ 均值约 -0.50，|ρ|<0.41（p>0.10）的概率约 28%；Devstral 的均值约 -0.28，|ρ|<0.41 的概率约 69%。
+所以：Devstral 的"塌陷"可以只是噪声加范围受限的结果，不需要"KLD 不量方向"这类结构性解释；Qwen 的观测值（约 0）比模拟均值（-0.50）更不像线性关系，这一侧的塌陷比 Devstral 更值得信，但也不是不可能由噪声产生（28%）。
+限定条件：(a) 这是线性假设，真实的 quality-vs-KLD 曲线可能在零点附近是平的（凸的），那样"塌陷"就是真实现象；(b) 噪声 SD 是从 silent zone 自己的残差估的，混着真实的非线性，所以是噪声的上界；(c) 玩具模拟，不是正式的功效分析。我不确定哪一种更接近事实，论文没有给能区分它们的实验。
+
+另一条旁证：Devstral 的 Q6_K（unsloth 0.711；bartowski 0.697）bpw 都是 6.56、KLD 都是 0.0027，composite 却差 0.014，占整个 silent zone 范围 (0.021) 的三分之二。
+不确定这两个文件是否逐字节相同（imatrix 之类可能不同），但如果相近，那么这个差就是纯评测噪声，比 silent zone 内任何 KLD 带来的预期差都大。
+论文没有重复运行同一 quant、也没有给 composite 的置信区间；单次评测的噪声底是整个 collapse 论证里缺的那一项。
+
+（同构，侧光）这是经典的 range restriction：对一个含噪声的线性关系，把 x 的取值范围截窄，相关系数 r 会机械地下降（斜率不变，x 方差变小，噪声方差不变）。"在好模型里，指标与质量脱钩"和"在好模型里，质量差异小于测量噪声"在 ρ 这一个数上看不出区别。
+
+*** 碰撞记录
+
+问题：什么实验能把"KLD 在近基线区真的没有信息"和"近基线区的质量差异本来就是测量噪声"区分开？
+压力测试：(1) 同一个 quant、不同随机种子/重复运行，测 composite 的 test-retest 噪声 SD，再与 silent zone 内的跨 quant SD 比；(2) 报告斜率及其置信区间，而不是 ρ；(3) 换一个有更多题目的 benchmark，把噪声压下去。论文三者都没有做。如果 test-retest SD 约 0.006，则 silent zone 内质量排序本身就不是一个可测的量，"KLD 排不出来"和"任何指标都排不出来"等价。
+
+** 第 3 段：14 个度量变体的"不变性"（肌，§4.2 与表 3、附录 C 表 8）
+
+*** 翻译
+
+意译层：作者担心"塌陷只是因为 KLD 这个具体写法"，于是换了 14 个变体：KLD 的均值 / 中位数 / p90 / p99、Δlog-PPL、PPL 比值、PPL 差值、top-1 一致率、wiki 在 c512 与 c8k 两种上下文、验证集上的 response-only KLD（top-k=20/60）。
+全部变体都保留全 cohort 信号（|ρ| 0.68 到 0.87），同时 silent zone 内 |ρ|≤0.25（p>0.10）。附录 C 的表 8 在"质量定义的 silent zone"里重复了一遍，Qwen |ρ|≤0.13，Devstral |ρ|≤0.25。
+
+*** 结构标注
+
+对 "collapse 与具体 metric 无关" 的证据。
+
+*** 注疏
+
+（对手，逆光）这 14 行不是 14 次独立验证：
+- "mean Δlog-PPL""PPL ratio""PPL diff"三行在两个 cohort 的所有列里数字完全相同（Qwen silent +0.09，Devstral -0.25），Spearman 对单调变换不变，所以这三行从秩上就是同一个量；
+- KLD 的 mean / median / p90 在 Devstral 都是 -0.24，在 Qwen 是 +0.00/+0.03/+0.01，同样几乎是同一排序；
+- top-1 一致率与 KLD 是同一件事的另一面（符号相反）；wiki c512 和 c8k 在同一批 quant 上排序几乎不变。
+实际上有 4 到 5 个有区别的度量。更关键的是，所有变体都在同一批 17 / 16 个 quant 和同一个有噪声的 composite 上比，变体之间共享了 y 侧的噪声。换 x 的写法，检验的是"x 的写法是否有影响"，不能检验"y 是不是噪声"，所以它回答不了第 2 段的问题。
+（我是从表 3 的数字对看出来的，没有重新计算这些变体，因为论文没有逐 quant 给出它们的值。）
+
+另外，"全 cohort 保留信号"这一栏在所有变体上也同样稳，这说明全 cohort 的强相关主要由"2-3 bit 的 quant 位于 KLD 轴的最右侧"决定，与指标写法无关，这是论文的另一半结论，我同意。
+
+*** 碰撞记录
+
+问题：如果有一个变体能在 silent zone 里拿到 |ρ|>0.6，会改变你对这篇论文的结论吗？
+压力测试：会，但"14 个变体都没有"的信息量远小于"14"这个数字暗示的，原因同上。
+
+以上 1 段在支持骨架段 1（现象）。
+
+** 第 4 段：逐 prompt KLD 与路由（肌，§4.3 与表 4、图 2）
+
+*** 翻译
+
+直译层：对 Qwen 的 5 个 silent-zone quant，在 LiveCodeBench 上算每个 prompt 的 KLD，把每个模型自己的 prompt 分成通过和失败两组。"存在一个很小的失败预测信号，失败组与通过组的 per-prompt KLD 几何均值比在 1.08 到 1.22 之间（平均上升 13%）。"
+路由：以 ByteShape IQ4_XS-3.93bpw（KLD 0.069）为 B，与 5 个"clean baseline"各配一对；在"恰好一个通过"的 prompt 上，路由给 KLD 更低的那个，看是否选中通过者。
+结果：lower-KLD-wins 的准确率 42.3% 到 49.4%（表 4：每对 163 到 190 个分歧 prompt），ρ(KLD, correctness) 在 4 对上为正（方向错）、1 对约 0；在 BF16 答错的 71 个 prompt 上准确率 40.8%。
+
+意译层：逐 prompt 的信号很弱，用它做二选一路由不比抛硬币好，甚至略差。
+
+*** 结构标注
+
+对 "KLD 在 silent zone 里没有任何 prompt 级信息" 的证据；也是摘要里第二、第三个断言的唯一来源。
+
+*** 注疏
+
+（对手，逆光）我读到这里的疑点按严重程度排：
+1. 效应量用的是"几何均值比"，不是分类意义上的 AUROC。1.08 到 1.22 的比值看起来很小，但没有给分布重叠度，也没有置信区间；"far below what is needed for routing"是一个没有数字支撑的判断。
+2. 路由准确率：42.3% 是 69/163 的量级，二项检验 p 约 0.04 到 0.05；其余几对的区间都盖住 50%。"never reaching coin-toss chance"是点估计的说法，不是显著性的说法。5 对共享同一个 B，不独立；表 4 的 p 值（0.020, 0.020, 0.040）没有校正。我同意"没有路由信号"，但"反向信号"（ρ>0 且 p=0.02）证据不足。
+3. 我不确定 per-prompt KLD 是在哪一条 response 上算的。附录 B.3 的默认协议是"on-policy BF16 的续写"，而 pass/fail 属于量化模型自己的输出；如果 KLD 是在 BF16 的 response 上算而被判的是量化模型的另一条 response，则这个 KLD 衡量的不是被评分的那条输出。论文没有说清。
+4. 失败的代码 prompt 往往更长或更难；per-token 的均值 KLD 与长度、题目难度相关。没有做长度控制。
+5. 路由实验的 B（IQ4_XS-3.93bpw，KLD 0.0689）是作者所在公司 ByteShape 的 quant，按论文自己的 τ=0.064 它属于 lossy zone（附录 F Table 11），但它的 composite 0.721 在 silent zone 的典型范围里。这个例子本身就在说：按 KLD 判 lossy 的 quant，质量并不 lossy。论文把它放进"silent-zone"的路由实验，对 B 的区分没有说明。
+6. 实用性：KLD 路由需要在推理时拿到 BF16 参考的分布，这不是一个真实部署里的路由器；它是一个压力测试，不是一个被否定的方案。
+
+*** 碰撞记录
+
+问题：逐 prompt 的"信号弱"，有多少是因为 benchmark 的 pass/fail 本身是 0/1 的、对 token 级别的 KLD 不敏感？
+压力测试：这是"指标粒度错配"的问题：KLD 是软分布距离，pass/fail 是硬阈值事件；单个 prompt 上 KLD 的大小与"是否越过了通过线"的关系，取决于这个 prompt 离通过线的距离，这个距离没人测。所以 1.08 到 1.22 的比值，更像"每个 prompt 有各自不同的脆弱度"的结果，不一定说明 KLD 差。这里我不确定，论文没有给逐 prompt 的 BF16 margin 之类的量。
+
+** 第 5 段：体量与方向的分解（骨，§5 与表 5、图 3）
+
+*** 翻译
+
+直译层：对一个有 N 个 prompt 的 benchmark，参考模型通过 N_p 个，quant 通过 N_q 个。定义 leapfrog ℓ（quant 对而 ref 错）、drop d（ref 对而 quant 错）、体量 vol=ℓ+d、方向 f=ℓ/vol。按构造：
+
+score_q = score_ref + vol * (2f - 1) / N    式 (1)
+
+"体量控制幅度，方向控制符号。" "KLD 度量位移（displacement），不度量方向（direction）。"
+数据：silent zone 里 ρ(KLD, vol) 在 Qwen 上 composite +0.94，各 benchmark +0.38 到 +0.91；在 Devstral 上 composite +0.55（p=0.03）。ρ(KLD, f) 在 silent zone 内弱且依赖任务；在 lossy zone 强烈为负。控制 vol 后的偏相关：Qwen -0.35（p=0.17），Devstral -0.20（p=0.46），均不显著。
+"为什么任务会改变方向信号"：数学推理依赖局部确定的 token，小偏差会累积；代码有许多等价实现，偏离不一定失败。
+
+意译层：quant 和参考模型"答案不同的题数"能被 KLD 预测；"不同的这些题是变好还是变坏"预测不了。
+
+*** 结构标注
+
+核心论点（解释层）：对第 1 段现象的因果解释。
+
+*** 注疏
+
+（对手，逆光）三点：
+1. 式 (1) 是恒等式，不是模型。score_q - score_ref = (ℓ - d)/N，ℓ-d 写成 vol*(2f-1) 只是换元。"KLD 不预测 f"等价于"KLD 不预测 ℓ-d"等价于"KLD 不预测 score 差"，换了一个说法重述了 collapse，并没有给出独立证据。能构成解释的是第二条：ρ(KLD, vol) 为正。
+2. vol 与 KLD 的相关强，在机制上几乎是预期的：KLD 越大，生成路径分叉越多，两个模型答案不一致的题越多。不一致的题数里还包含非确定性的成分（采样温度、并行归约顺序造成的差异），论文没有给 BF16 对 BF16 的自一致 vol 作为底线，也没写评测的温度与重复次数，我在全文没找到。
+3. 噪声视角的另一种读法（我的推导）：如果 silent zone 里 f 在 0.5 附近随机，则 score 差的标准差约为 sqrt(vol)/N，随 vol 增大而增大。也就是说，KLD 增大会带来 composite 的"离散度"增大，而均值几乎不动，那么 Spearman（只看单调趋势）接近 0 是预期的，而不是"方向被漏掉了"。这给出一个可检验的预测：silent zone 内 composite 与参考的偏差绝对值应随 KLD 增大。我用 Table 11/12 粗看了一下（以 silent zone 内 composite 的中位数代替参考分数，因为表里没有 BF16 行）：Qwen 低 KLD 一半的 SD 是 0.0045，高 KLD 一半是 0.0071，ρ(KLD, |comp - 中位数|)=+0.21；Devstral 反过来（ρ=-0.28）。所以一个 cohort 弱支持，另一个不支持，我不确定，也没有证据说它成立。
+偏相关一个值得注意的地方：Qwen 的原始 ρ(KLD, composite)=+0.00，控制 vol 之后变成 -0.35。符号和大小都往论文全 cohort 的方向变了，说明 vol 在 silent zone 内对 composite 起了"遮蔽"作用。论文把 -0.35（p=0.17）读成"残余的 KLD 信号不显著"，但在 n=17 上它的区间是 [-0.75, +0.32]（附录 E，表 10），包含 -0.7 的全 cohort 量级，而不是"没有"。
+
+（同构，侧光）"体量与方向"的拆分类似回归里的"方差与偏差"：KLD 是二阶矩（距离），而质量变化是一阶量（带符号）。这句类比对 KLD 的定义是对的（KL 本身就非负、没有符号），所以"KLD 不含符号"几乎是定义；真正的实质性问题是，是否存在一个与 KLD 同样便宜、但带符号的指标，论文没有给。
+
+*** 碰撞记录
+
+问题：论文在 §5 说 KLD "primarily measures the volume of disagreement"，而 Devstral silent zone 的 vol ρ 的 bootstrap 区间是 [+0.01, +0.88]（表 10），按这个区间，"primarily"能撑到多大？
+压力测试：Qwen 能撑（区间 [+0.75, +1.00]），Devstral 的区间下端贴着 0。把"KLD 主要量体量"当作两个 cohort 的共同结论，Devstral 这一侧证据偏弱。
+
+** 第 6 段：多重比较与统计功效（肌，表 2、表 5、表 10 的整体读法）
+
+*** 翻译
+
+这一段没有对应的原文段落，是我对表 2 / 表 5 / 附录 E 的整体读法。
+
+*** 注疏
+
+（对手，逆光）
+1. 多重比较：表 2 有约 8 个 benchmark x 3 个 zone x 2 个 cohort 的相关，表 5 又有约 8 x 4 x 2；星号都是未校正的 p<0.05，dagger 是 p<0.10，论文没说是否校正。对"silent zone 是否塌陷"这一结论，不校正偏向多出现显著结果，反而对论文的论点不利；所以问题不在这里。真正的自由度在 τ 的选取（第 1 段）。
+2. 功效：n=17 的 Spearman，按 Fisher z 近似，真实 |ρ|=0.5 时检出的概率约 0.54，|ρ|=0.4 时约 0.36（我的粗算）。也就是说，即使 silent zone 里真有 -0.4 到 -0.5 的中等相关，这样的样本也一半以上的概率看不见。论文承认这一点（§6 与附录 E："不是确切为零的证据"），但摘要与结论里的措辞是 "collapses""no reliable ranking signal"。表 10 的 bootstrap 区间：Qwen silent [-0.53, +0.54]，Devstral silent [-0.63, +0.33]，质量定义的 zone 是 [-0.55, +0.47] 与 [-0.63, +0.29]；这些区间同时包含 0 和 -0.5。
+3. "没有显著"与"逐 benchmark 符号一致"：Devstral silent zone 的表 2 里，8 个 benchmark 中 7 个为负（-0.05 到 -0.22），只有 MATH-500 为 +0.30；composite -0.24。它们不是独立的（同一批 quant），不能做符号检验，但一致偏负的模式与"一个小的真实负相关被 n=16 压住"相容，与"相关为零"相比也不更差。Qwen 则是 5 个为正、3 个为负。
+4. 文字与表不一致：§4.1 说 silent zone 里"唯一在 p<0.05 的例外是 Qwen GSM8K-v thinking"，而表 2 里 Qwen MMLU 的 silent ρ=-0.54* 同样带星，且符号正确（越偏离越差）。Qwen MMLU 又是被作者排除出 Qwen composite 的那一项（附录 A，因 Qwen3.6 在 5-shot prompt 下自己先推理、不按答案格式输出，BF16 参考也一样）。排除理由（格式伪影）成立，但副作用是：排除后 composite 里就没有那个唯一在 silent zone 显著、符号正确的 benchmark。论文没有给"含 MMLU 的 Qwen composite"的 silent ρ。
+5. 样本独立性：cohort 里的 quant 来自 5 个（Qwen）与 3 个（Devstral）发布者，同一发布者的 quant 共享 imatrix 校准数据与流程，不是独立样本，有效 n 小于 28 / 41，全 cohort 的 p 值也相应偏乐观（不影响全 cohort 的结论方向）。
+6. 质量定义的 silent zone（附录 C）：以"composite ≥ BF16 的 99%"来选样，这是对因变量 y 截断，而不是对 x。用结果变量选样再算与它的相关，是范围受限最典型的做法，会机械地压低 ρ。附录 C 说它是"不依赖 KLD 的"稳健性检查，对"阈值是否依赖 KLD"这个问题成立，对"这个选法是否会压低相关"这个问题不成立。表 7 里 δ 放宽到 2.0%（Devstral）和 2.5%（Qwen），相关重新变显著，这与范围受限的预期一致，论文也这样读，但它同样与"KLD 在 1% 以内真没信息"一致，区分不开。
+
+*** 碰撞记录
+
+问题：论文把 silent zone 的相关写成"collapse"，我把它读成"n=16-17、噪声底相近、范围受限下的不显著"，哪种读法更贴近证据？
+压力测试：我倾向后者，但并不确定。Qwen 一侧更像真实的"平台"（第 2 段模拟里的 28%），Devstral 一侧不可区分。我没有第三个 cohort 的数据来裁决。
+
+** 第 7 段：对作者的利益相关与实验设置（筋，§3 与附录 D、F）
+
+- 作者单位是 ByteShape（同时也是 cohort 里的 quant 发布者之一）。附录 F 里 ByteShape 的 quant 在 Qwen cohort 里占 10 个（silent 里的 IQ4_XS-4.15bpw、Q4_K_S-4.22bpw，其余在 lossy），其中 IQ4_XS-4.15bpw 的 composite 0.731 是全 cohort 最高，KLD 却是 0.0504，处于 silent zone 的高 KLD 一端。我不知道 ByteShape 的 quant 是怎么选出来的（论文没说）；如果它们的选取参考过同一批下游 benchmark，则存在"在测试集上选模型"的可能。这是我读到的疑点，不是结论。论文没有利益披露段（我在全文没找到）。
+- 评测：EvalScope + llama.cpp（Qwen 用 b8855，Devstral 用 b7744），non-thinking 模式（GSM8K-v 在 Qwen 上两种模式都跑）。我没找到温度、max tokens、重复次数或随机种子的说明。
+- composite 是"归一化分数的无权平均"，归一化的方式没写；各 benchmark 样本量没给（HumanEval 一般是 164 题，单项抽样标准误就有 3 到 4 个百分点量级，这是我对该 benchmark 的常识，论文里没有）。
+- 内部验证集（附录 D）：Qwen 1662 条、Devstral 1364 条，来自"内部 instruction mixture"，不公开，所以变体 "val-response" 两行无法复现。
+- 只有两个模型家族，其中一个是代码专用；§6 自己承认。路由实验只有 Qwen + LiveCodeBench。
+
+以上 1 段在支持骨架段 1 与 5 的外推范围问题。
+
+* 全文复盘
+
+** 理解轨迹
+
+- 通过：全 cohort 强相关由 lossy zone 贡献这件事（lossy zone 内 ρ=-0.81 / -0.95，我复现了）；"fidelity 指标做坏模型过滤器"这一实用结论；volume 与 KLD 在 Qwen 上的强相关；式 (1) 的代数。
+- 停留：silent zone 的"塌陷"有多少来自 KLD 本身，有多少来自 n 小、范围窄、噪声底（第 2、6 段）；τ 的选法（第 1 段）；per-prompt KLD 的 response 归属（第 4 段）。
+- 抵抗：把式 (1) 当成"解释"（它是恒等式，第 5 段）；"14 个变体"的稳健性（有效约 4 到 5 个，且共享 y 噪声，第 3 段）；附录 C 把"以质量选样"当作"不依赖 KLD 的稳健性"（它截断的是 y，第 6 段）。
+
+** 读后一句话
+
+（非交互，由我代拟，读者可覆盖）"你证明了 silent zone 里 KLD 与 composite 没有可检测的单调关系，但还没证明这个区间里的 composite 差异是可测的：先测一次 test-retest 噪声，再谈指标。"
+
+** 终局问题
+
+如果 silent zone 里同一个 quant 重复评测的 SD 就与跨 quant 的 SD 一样大，那么"哪个 quant 更好"在这个区间还是一个有答案的问题吗？
+这时 KLD 排不出来就不是指标的缺陷，而是对象本身没有排序；如果 test-retest 噪声远小于跨 quant 差异，则论文的结论才真正有力。论文把这两种世界留在了同一个 ρ≈0 的数里。
+
+** 术语表
+
+| 英文 | 中文 | 本文含义 | 出现位置 |
+|---|---|---|---|
+| fidelity metric | 保真度指标 | 量化模型相对 BF16 参考模型的分布距离，如 KLD、PPL 比值、top-1 一致率 | 摘要、§1 |
+| KLD | KL 散度 | KL(p_BF16 \|\| p_quant)，逐下一 token 位置求再平均 | §3.2、附录 B |
+| silent zone | 静默区 | KLD <= τ 的近基线 quant 集合；τ 由"zone 内 ρ 不显著"决定 | §4 |
+| lossy zone | 有损区 | KLD > τ 的 quant 集合，指标在此区间与质量强相关 | §4 |
+| leapfrog | 反超 | quant 答对而参考错的 prompt | §5 |
+| drop | 掉点 | 参考答对而 quant 答错的 prompt | §5 |
+| volume | 体量 | vol = ℓ + d，答案与参考不一致的 prompt 总数 | §5 |
+| direction | 方向 | f = ℓ / vol，不一致中属于改进的比例 | §5 |
+| flips | 翻转 | Dutta 等 (2024) 的概念：正确性在基线与量化模型之间改变的答案百分比 | §2.2 |
+| composite | 综合分 | 各 benchmark 归一化分数的无权平均 | §3.1 |
+| range restriction | 范围受限 | 因变量或自变量的取值范围被截窄，导致相关系数机械下降 | 我的注疏（第 2、6 段） |
+| test-retest noise | 重测噪声 | 同一个模型重复评测得到的分数波动 | 我的注疏，论文未报告 |
+
+** 下一步线索
+
+- 前作：Dutta 等 (2024)，"Accuracy is not all you need"（NeurIPS 2024），flips 与 KLD 的最早版本；本文的 leapfrog/drop 是它的拆分。interpretations/ 下没有解读，我没有读原文，不下判断。
+- 相关的度量侧工作：Deiseroth 等 (2024) 的 divergent token metrics；Jaiswal 等 (2024)（压缩模型下 PPL 保持而下游能力下降）。均为论文引用，我没有读。
+- 论文外我没有找到对 silent zone 的重复实验或噪声底测量的后续工作，不编造。
+- 能自己动手验证的两件事：(1) 对一个 quant 用不同种子重复评测，测 composite 的 test-retest SD，再与 silent zone 内跨 quant SD 比；(2) 在 Table 11/12 之外拿一个自己的 cohort，报斜率及其区间，而不是 ρ。
+
+* 我读到的疑点
+
+1. τ 由"使 zone 内 p>0.10"定义（§4），是结果驱动的截断；Devstral 的 τ=0.027 落在两个 quant 之间 0.0008 的缝里，前缀扫描里 m=16 的 |ρ|（0.21）是该曲线上最小的点之一，相邻 m 值多在 -0.4 到 -0.5。论文没说明搜索过程。
+2. silent zone 内 composite 的预期变化（按全 cohort 斜率：Qwen 0.012，Devstral 0.005）与噪声底（残差 SD 0.006 / 0.005）同量级；玩具模拟下 Devstral 约 69% 概率观察到 p>0.10。论文没有 test-retest 噪声估计，也没有报斜率（我的复算，线性假设，见第 2 段限定条件）。
+3. "14 个变体"实际约 4 到 5 个独立度量：PPL ratio / Δlog-PPL / PPL diff 在 Spearman 下是同一个秩；mean/median/p90 KLD 近似同一秩；所有变体共享同一批 quant 与同一 composite 的噪声。
+4. 附录 C 以 composite >= 99% BF16 选样，这是对因变量截断，会机械压低相关；它回答"阈值是否依赖 KLD"，回答不了"是否范围受限"。
+5. 表 10 的 bootstrap 区间（silent：Qwen [-0.53, +0.54]，Devstral [-0.63, +0.33]）同时包含 0 与 -0.5，n=17 时检出 |ρ|=0.5 的功效约 0.54；摘要与结论的 "collapses""no reliable signal" 比区间能支持的强。
+6. §4.1 说 silent zone 里唯一显著的是 Qwen GSM8K-v thinking，而表 2 里 Qwen MMLU silent ρ=-0.54* 同样显著且符号正确；MMLU 被排除出 Qwen composite（附录 A，理由是格式伪影），但论文没给含 MMLU 的结果。Devstral silent 的 8 个 benchmark 里 7 个为负。
+7. 式 (1) 是恒等式，"KLD 量体量不量方向"等价于重述"KLD 与 score 差无相关"；独立的证据只有 ρ(KLD, vol)>0，而 Devstral 的 vol ρ 区间 [+0.01, +0.88]。Qwen 的偏相关 -0.35 比原始 ρ（0.00）更负，说明 vol 遮蔽了关系，论文把它读成"没有残余信号"。
+8. 路由实验（表 4）：每对 163 到 190 个分歧 prompt，42.3% 约 p=0.04，其余盖住 50%；5 对共享同一个 B，p 值未校正；B 是作者公司的 quant，按论文自己的 τ 属 lossy zone，却混在"silent-zone"实验里。per-prompt KLD 是在 BF16 的续写上还是在被评分的那条 response 上算的，没说清（附录 B.3 默认 on-policy BF16 续写）。
+9. 逐 prompt 的效应量用几何均值比（1.08 到 1.22）而不是 AUROC，没有区间；只在 Qwen + LiveCodeBench 的 5 个 quant 上做，Devstral 没做。
+10. 利益相关：四位作者隶属 ByteShape，cohort 里有 ByteShape 的 quant（Qwen 10 个），其中 composite 最高的一个落在 silent zone 的高 KLD 端；论文没有说明 ByteShape quant 的选取方式，也没有利益披露。
+11. 评测设置缺项：温度、重复次数、随机种子、各 benchmark 题数、composite 的归一化方式、"BF16 对 BF16" 的自一致底线都没找到；单次运行。
+12. 同 bpw 同 KLD 的 Devstral Q6_K 两个版本（unsloth 0.711，bartowski 0.697）composite 差 0.014，占 silent zone 全部范围 (0.021) 的三分之二；不确定两个文件是否逐字节相同。
+13. 内部验证集（附录 D）不公开，"val-response" 两行无法复现；文中也没有给代码或数据链接。
+14. 图 1 到 3 在 HTML 文本里读不到数值，我只引用了文字与表中的数。
+
+* 对我们有用的部分
+
+- 方向上我同意并建议保留的结论：KLD/PPL 做"过滤坏 quant"的门槛是够用的（lossy zone 内 ρ -0.81 / -0.95，我复现了），不要拿它给近基线的几个 quant 排序；挑选最后几个候选时必须上真实 benchmark。
+- 需要谨慎引用的部分：不能把"silent zone 里 KLD 无信息"当成已证事实去反驳别人的 KLD 评估；在没有 test-retest 噪声估计前，更稳妥的说法是"在 n≈16、噪声底同量级的 cohort 里没有检出信号"。
+- 如果我们要做自己的量化模型选择流程（例如 Quark 导出的几个候选）：先对同一个 quant 重复评测 3 到 5 次，量出 composite 的噪声 SD；候选之间的差异小于它时，不要用任何指标去排序；再用 KLD 过滤明显退化的。这条是我基于第 2 段的推论，不是论文的建议。
+- 可以借用的小部件：flip 拆成 leapfrog/drop 并报 vol 与 f（式 (1)），它对"为什么两个同分的 quant 其实输出很不同"有用，成本也低；注意它要逐 prompt 的 pass/fail。
+- 不能直接借用：附录 C 的 99% 质量定义不能当选择规则（论文也这样说，C.5）；τ 值（0.064 / 0.027）不能迁移到别的模型。
