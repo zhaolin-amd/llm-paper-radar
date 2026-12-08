@@ -1,0 +1,175 @@
+#+title:      CHALICE: Hardware-Legal Code and Scale Optimization for FP4 Quantization
+#+date:       [2026-12-04 Fri 08:00]
+#+filetags:   :paper:river:en:
+#+identifier: 20261204T080000-en
+#+source:     https://arxiv.org/abs/2612.04850
+#+authors:    Hongyaoxing Gu, Keke Li, Zhuoyuan Wu, Hengrui Ma, Ruilin Hu, Jun Zhang, Xinle Du, Jie Zhang, Wei Zhang, Yue Li, Mingcheng Wan
+#+venue:      arXiv preprint (cs.LG), 2026-12-03 v1
+
+* The Problem River
+
+When a quantization format dictates that "each small block of numbers shares one scale that can only take a few fixed values", how do you pick the scale and every 4-bit number together so that the layer output is actually the most accurate?
+
+The difficulty is in three places: when the scale moves, which cell each number falls into changes; when the cells change, the optimal scale changes with them (scale and code bite into each other); and NVFP4 adds a global multiplier on top, so changing one block's scale makes the comparison baseline of the other blocks stale. On top of that, the weights are strongly coupled through the Hessian, so searching block by block independently is not the same as the global optimum.
+
+*Honest labeling*: the core predecessors on this line (GPTQ, the OCP MX format) come from my own background knowledge; for the 2026 papers (Four Over Six, ScaleSearch, SOAR) I read the arXiv abstract pages, not the full text. The works CHALICE critiques and its numbers come from its own introduction (the first 100k characters of the HTML); the last 40k characters (including part of the appendix) I did not read. I found no follow-up paper to CHALICE (it was published only a day ago). So there are only 4 layers here, not 5.
+
+* Source Map
+
+#+begin_example
+[2022-10] Frantar et al. - GPTQ (2210.17323)            [confirmed: CHALICE cites it and uses it as a baseline]
+  |
+  | Problem: 4-bit weight RTN error is large; rounds one by one without looking at the other weights
+  | Solution: use the Hessian of the layer input, round column by column and push the error onto the not-yet-quantized columns
+  |      (but the scale is continuous/free, not constrained by the hardware format)
+  v
+[2023-10] OCP Microscaling (MXFP4 etc. formats)         [background knowledge, not a direct target of CHALICE's critique]
+  |
+  | Change: hardware dictates the scale must be E8M0 (MX) or E4M3+FP32 multiplier (NV)
+  | New problem: the scale can only take discrete legal values, so tuning it continuously and then rounding is wrong
+  v
+[2025-12] Cook et al. - Four Over Six (2512.02010)      [confirmed: cited by CHALICE]
+  |
+  | Problem: setting the scale by the block maximum gives large rounding error for numbers near the maximum
+  | Solution: for some blocks, set the scale with a smaller FP4 maximum (6 -> 4)
+  v
+[2026-05] Gupta et al. - ScaleSearch (2605.12464)       [confirmed: cited by CHALICE]
+  |
+  | Problem: setting the scale by the maximum is not necessarily the minimum-error choice
+  | Solution: fine search block by block among the legal scales (criterion only concerns this one block)
+  v
+[2026-05] Bao et al. - SOAR (2605.12245)                [confirmed: cited by CHALICE and used as a baseline]
+  |
+  | Problem: global + block scales tuned separately; the quantization scale and the dequantization scale are tied together
+  | Solution: closed-form joint optimization of global/block scales + decoupled scale search
+  | Limitation (as CHALICE puts it): objective is weight-space MSE, input-side Hessian treated as identity
+  v
+[2026-12] Gu et al. - CHALICE (2612.04850)  <== target
+#+end_example
+
+Branch relations (not drawn into the main line): CHALICE also critiques a group of "within-block Hessian approximations" (TensorRT Model Optimizer local-Hessian, Qwantize, H-Scale 2608.28113) and FOCUS (2608.01847), which learns scales end to end. I did not read the originals of these, so I only cite CHALICE's description.
+
+* Evolutionary Narrative
+
+** 2022 | GPTQ: Watch the Layer Output While Rounding, Push the Error Onto the Later Weights
+
+*** What Problem It Saw
+
+Rounding weights directly to 4-bit (RTN) is crude: each weight rounds on its own, but the layer output is a weighted sum of a pile of weights, so when one weight is rounded off a bit too much, another weight can be rounded off a bit less to cancel it.
+
+*** Its Solution
+
+Take a small batch of calibration data and compute the second-order statistics (Hessian) of the layer input. Quantize column by column, and after each column is quantized, distribute its error over the not-yet-quantized columns according to the Hessian. Like bookkeeping: this entry charged too much, so the next one charges less.
+
+*** Why It Works (and What New Holes It Left)
+
+It optimizes "layer output error", not "weight error". The hole: it assumes the scale can take any value freely. Once hardware formats arrived, this assumption broke. (CHALICE also points out that GPTQ does not constrain the scale to E8M0/E4M3.)
+
+** 2023 | MX/NV Formats: Hardware Locks the Scale to a Few Discrete Values
+
+*** What Problem It Saw
+
+This is not a paper that "critiques GPTQ"; it is a format specification. It changed the game: a small block of numbers (usually 32 for MX) shares one scale, and the scale itself can only be E8M0 (a power of 2); NVFP4 is a block scale in E4M3 plus a whole-tensor FP32 multiplier. (This is background knowledge here, original not checked.)
+
+*** Why It Buried a New Hole
+
+If you tune the scale to 1.37, the hardware cannot store it and can only take a nearby legal value; this rounding shifts the cell boundaries, so the codes you had chosen are no longer optimal. Conversely, once the codes change, the optimal scale changes too. Scale and code became gears biting into each other.
+
+** 2025 | Four Over Six: Don't Always Set the Scale by the Maximum
+
+*** What Problem It Saw
+
+The FP4 cells of NVFP4 are non-uniform: the cells near large numbers are sparse, so rounding error is large. Setting the scale by the block maximum happens to put the maximum on the sparsest level.
+
+*** Its Solution
+
+For some blocks, change "the maximum maps to FP4's 6" to "maps to 4", so the data falls in the denser region. A very small change that leaves the format untouched.
+
+*** Why It Works (and What New Holes It Left)
+
+It only picks between the two candidates, 4 and 6. Few candidates, and the criterion is the within-block error, unrelated to how blocks add up in the layer output.
+
+** 2026 | ScaleSearch: Actually Search Among the Legal Scales
+
+*** What Problem It Saw
+
+Setting the scale by the maximum is just a habit, not optimal.
+
+*** Its Solution
+
+Use the mantissa bits of the microscaling format to search the scale at fine granularity, directly minimizing quantization error. The abstract claims NVFP4 quantization error drops by 27%.
+
+*** Why It Works (and What New Holes It Left)
+
+The search is finer, but each block searches on its own and the objective is the within-block error. CHALICE's critique: the criterion was designed for a single region, and the discrete choice was not judged by the whole-layer output.
+
+** 2026 | SOAR: Compute the Global Multiplier and Block Scales Together
+
+*** What Problem It Saw
+
+NVFP4 has two levels of scales; tuning them separately drags each other down, and the scale used at quantization time is tied to the scale stored for dequantization.
+
+*** Its Solution
+
+A closed-form solution jointly tunes the global and block scales, then decouples "the high-precision scale used for quantization" from "the restricted scale the hardware stores", and does a discrete search on the latter.
+
+*** Why It Works (and What New Holes It Left)
+
+(Per CHALICE's description) SOAR's objective is still weight-space MSE, with the input Hessian treated as identity, so it lacks the "watch the layer output" information that GPTQ has. Scale optimization and GPTQ's data-aware rounding are still two things each doing their own job.
+
+** 2026-12 | CHALICE: Code, Scale, Global Multiplier, Measured With the Same Ruler Together
+
+*** What Problem It Saw
+
+The earlier methods each approximate a different thing, but the root problem is the same: there is no unified criterion, exact with respect to the whole-layer output, to judge a "legal configuration". The numbers it gives (from the paper's introduction): within-block scoring sees only 0.68% of the off-diagonal Hessian energy, with 99.32% in cross-region terms; the block-decoupled exhaustive optimum is worse in 494 of 576 comparable cells; GPTQ's error feedback rewrites 26.1% of the codes.
+
+*** Its Solution
+
+Optimize the configuration (codes, stored scales, global multiplier) under one frozen quadratic objective ‖ŴX − Y_ref‖². Existing algorithms are only responsible for "proposing candidates"; CHALICE is responsible for "deciding acceptance". Three pieces:
+
+1. The global multiplier is solved in closed form for each candidate, comparing at most the two adjacent deployable FP32 values, so the global baseline never goes stale.
+2. An incremental exact verifier: evaluating a change costs only on the order of the square of the range the change touches, while preserving cross-region coupling, with no need to recompute the whole layer.
+3. A coupling sweep: sweep over single-region, pairwise, whole-row, and single-code moves; a sparse coupling graph plus a computable bound on the dropped-edge error gives an ε-local optimum within the declared scope.
+
+*** Why It Works (and What New Holes It Left)
+
+Intuition: separate "who proposes candidates" from "who makes the call", and make the call with the exact criterion. The limitations the paper itself admits:
+
+- The gain is narrow: over 10 model-format blocks, PPL is within 0.09 of the strongest baseline on 8 blocks; the average score leads on 4 blocks; both MoE blocks trail the best baseline; evaluation noise is about ±0.9 points.
+- Ablation (Qwen3.5-9B NVFP4): layer loss 3.82→3.13, WikiText-2 PPL 9.28→8.81; but the intermediate +GMP step actually raises PPL to 9.387.
+- The cost is 3.2–5.3 times GPTQ (77.3 vs 22.7 GPU hours at 125B).
+
+* Frontier Extensions
+
+As of 2026-12-04, I found no follow-up paper citing CHALICE (it was published only on December 3). The contemporaneous work on the same problem is H-Scale (2608.28113) and FOCUS (2608.01847, which learns scales with STE/distillation, taking the QAT route), both mentioned in CHALICE's introduction, but neither is a response to CHALICE, and I did not read their originals. As of now, this is the latest progress on this line that I can confirm.
+
+* One Diagram
+
+#+begin_example
+时间 ->   2022        2023         2025-12        2026-05            2026-05       2026-12
+          GPTQ        MX/NV 格式   Four Over Six  ScaleSearch        SOAR          CHALICE
+          |           |            |              |                  |             |
+刻度      自由连续    锁成 E8M0/   在 4/6 两个    合法刻度内        闭式联合      同上, 且全局乘数
+          (无约束)    E4M3+FP32    最大值间挑     逐块细搜          全局+块刻度   对每个候选闭式重算
+          |           |            |              |                  |             |
+码        逐列取整,   -            -              -                  -             与刻度同扫:
+          误差反馈                                                                  单码/对/行移动
+          |                                                                        |
+准则      层输出      -            块内误差       块内误差           权重空间 MSE  整层输出二次型,
+          (Hessian)                                                  (无输入 H)    增量精确验证
+          |
+卡在哪    刻度不合法 --> 刻度合法了, --> 只有两个  --> 每块各搜,   --> 没有数据   --> 成本 3-5x GPTQ,
+                         码与刻度互咬    候选          跨块耦合没看   感知          提升窄
+#+end_example
+
+* Insights
+
+On the surface it is "the scale search getting finer and finer". Underneath, what truly changed is that the object of quantization optimization went from "how to round one number" to "how to choose a whole deployable configuration". Before GPTQ, the scale was background; once the format was hardwired, the scale became a discrete decision variable just like the code, and the two bite into each other. Each step on this line puts something previously treated as fixed into the optimization loop: first the scale, then the global multiplier, then cross-block coupling. CHALICE's separation of "generating candidates" from "judging candidates" is a very clean cut on this line, because existing things like GPTQ/SOAR can all keep serving as candidate generators.
+
+Next steps (speculation): first, cut the cost -- the 3–5x GPTQ overhead is an adoption obstacle, and in the paper's own budget experiment PPL is almost insensitive to the number of sweeps (from 1 to 8 sweeps layer loss 15.39%→7.03%, PPL differs by only about 0.05), suggesting fewer sweeps will do; second, a lower layer loss does not mean downstream scores improve steadily, and on MoE this line has not yet stood firm.
+
+* Takeaways
+
+- When you see a "continuous optimization first, then rounding" flow, first ask: does rounding move the optimum of other variables? If yes, don't do it in two steps.
+- "Candidate generation" and "candidate judging" can be separated; swapping in an exact judge is often cheaper than inventing a new generator.
+- When reading result tables, look at the noise band: CHALICE itself says ±0.9 points, so many "leads" are within noise. To make it usable: if you want to try it in Quark, first attach a verification-only step after the NVFP4/MXFP4 GPTQ flow, measure the layer loss, and then decide whether it is worth the 3–5x cost.

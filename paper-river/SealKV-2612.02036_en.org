@@ -1,0 +1,269 @@
+#+title:      SealKV: Accurate Low-Bit KV Compression for Faster LLM Inference
+#+date:       [2026-12-07 Mon 12:00]
+#+filetags:   :paper:river:en:
+#+identifier: 20261207T120000-en
+#+source:     https://arxiv.org/abs/2612.02036
+#+authors:    Lijie Yang, Tri Dao, Ravi Netravali (Princeton University), Rajarshi Saha, Muhammed Fatih Balın (Amazon Annapurna Labs)
+#+venue:      arXiv 2026-12-01 (cs.LG)
+
+* The Problem River
+
+How do you compress the KV cache to 2-4 bits while getting "no accuracy loss, less memory, and actually faster inference" all at once?
+
+Concretely: in long-reasoning and agent scenarios, the KV cache grows with generation length, and every decoding step has to read all of it. Memory bandwidth decides decoding speed, and memory capacity decides how many requests can be served at once. Compressing it has three metrics: quality, memory, and serving speed. SealKV's judgment is that existing methods get at most two of them:
+
+- Eviction simply drops tokens, and later queries may still need them
+- Scalar quantization (KIVI, KVQuant) rounds each number independently, and at 2 bits it is far from the information-theoretic limit
+- Rotation / vector quantization (QuaRot, TurboQuant, OSCAR, CommVQ and the like) gives better quality, but either needs calibration, or saves memory without delivering end-to-end speedup
+
+On the other side, the weight quantization line has long known how to approach the limit: *trellis-coded quantization (TCQ)*. QTIP uses it to compress weights to 2 bits and still get a usable model. But its encoding needs a Viterbi search and can only be run once, offline; the KV cache grows as it is generated and must be encoded at every step, so trellis codes have never made it into the KV cache.
+
+This river is really two tributaries merging: *KV cache quantization* (how to go low-bit on an online, growing cache) and *weight vector quantization* (how to approach the rate-distortion limit). SealKV stands at the confluence and asks: "Is the encoding cost of trellis codes really a problem of trellis codes themselves, or just a design choice made for the weight scenario?"
+
+* Source Map
+
+#+begin_example
+ Main line A: vector / trellis quantization (how to approach the rate-distortion limit)
+
+[1990] Marcellin & Fischer -- TCQ (IEEE Trans. Commun., no arXiv)
+  |  Trellis-coded quantization: quantize a vector jointly, Viterbi search
+  v
+[2022] Frantar et al. -- GPTQ  (2210.17323)
+  |  Problem seen: plain rounding is too crude; solution: Hessian compensation, INT3/4 PTQ works on big models
+  |  Hole left: scalar grid points, collapses at 2 bits
+  v
+[2023] Chee et al. -- QuIP  (2307.13304)
+  |  Problem seen: weight outliers make 2 bits hopeless; solution: random orthogonal rotation for "incoherence"
+  |  Hole left: still scalar rounding
+  v
+[2024] Tseng et al. -- QuIP#  (2402.04396)
+  |  Problem seen: scalar grids can't hold the rotated near-Gaussian distribution
+  |  Solution: Hadamard incoherence + E8 lattice codebook (8-dim vector quantization)
+  |  Hole left: codebook dimension is capped by exponential codebook size
+  v
+[2024] Tseng et al. -- QTIP  (2406.11235)
+  |  Problem seen: vector dimension can't go up
+  |  Solution: bitshift trellis (TCQ), ultra-high-dim quantization, compute-based codebook
+  |  Hole left: Viterbi encoding is expensive, only suits offline weight quantization
+  v
+[2026.11] Balın -- CPTC  (2611.22019)
+  |  Problem seen: trellis decoding needs big tables or demanding hashes
+  |  Solution: two multiplies + a 64-byte table suffice to decode; already in AWS Trainium 4
+  |  Hole left: the author's own target is write-once tensors (weights), KV cache left as future work
+  v
+[2026.12] Yang et al. -- SealKV  <-- this paper
+
+ Main line B: low-bit KV cache quantization (how to compress a growing cache online)
+
+[2024] Liu et al. -- KIVI (2402.02750) / Hooper et al. -- KVQuant (2401.18079)
+  |  keys per-channel, values per-token (KIVI); non-uniform code + outliers (KVQuant)
+  |  Hole left: scalar quantization, 2 bits far from the limit
+  v
+[2024] Ashkboos et al. -- QuaRot (2404.00456)
+  |  rotation flattens outliers, weights/activations/KV all at 4 bits
+  v
+[2025-2026] TurboQuant (2504.19874) / CommVQ (2506.18879) /
+            SAW-INT4 (2604.19157) / OSCAR (2605.17757)
+  |  each gets a piece: rotation+vector quant / RoPE-commutative codebook /
+  |  fused kernel / offline covariance-aware rotation; but need calibration, or weak serving gains
+  v
+[2026.12] SealKV (the two lines merge)
+
+ System support: PagedAttention / vLLM (2309.06180), FlashAttention-3 (2407.08608)
+#+end_example
+
+Note on tracing depth: main line A has 5 layers (GPTQ -> QuIP -> QuIP# -> QTIP -> CPTC, plus the 1990 TCQ as root). All are chains explicitly named in SealKV's related work (GPTQ is a foundational node I added: SealKV does not directly cite GPTQ as part of this line, so it is field background rather than a critique relationship the paper states). Main line B is flatter: it is a "group of parallel competitors" rather than a strict chain of critiques. I only confirmed in SealKV's introduction its criticism of KIVI, KVQuant, TurboQuant, SAW-INT4, and OSCAR, and did not verify how these papers cite one another.
+
+* Evolutionary Narrative
+
+** 1990 | TCQ: Replace "round one at a time" with "choose a path for the whole string together"
+
+*** What Problem It Saw
+
+Scalar quantization finds the nearest grid point for each number independently. On a Gaussian source, one-dimensional scalar quantization has a theoretical lower bound, a fixed gap from the rate-distortion limit achievable by joint quantization of the whole (SealKV Table 1: INT4 is only equivalent to an ideal 3.15-bit code).
+
+*** Its Solution
+
+TCQ treats a string of numbers as a path: each bit state takes one edge on the trellis, the Viterbi algorithm picks the whole bitstream with minimum total error, and each value is decoded from an overlapping bit window. Choosing jointly lets it approach the limit.
+
+*** What Hole It Left
+
+Picking a path requires search; a longer search window L is more accurate, but the cost grows exponentially. This 1990 idea waited more than thirty years to be picked up in LLMs (the paper has no arXiv version; this relies on SealKV's citation).
+
+** 2022-2023 | GPTQ to QuIP: First Get Weight Quantization to 3-4 Bits, Then Hit the 2-Bit Wall
+
+*** What Problem It Saw
+
+GPTQ's problem was that large models don't fit on a card: plain rounding loses too much accuracy. It uses approximate second-order information to compensate rounding error layer by layer, so a 175B model remains usable at 3-4 bits.
+
+But 2 bits still collapses. QuIP saw that the crux is *outliers*: a few directions in the weights and the Hessian are huge and drag the quantization grid off. QuIP's remedy is to multiply by a random orthogonal matrix so the weights become "incoherent", spreading energy evenly, then do adaptive rounding, with theoretical guarantees; it was the first to make 2-bit LLM quantization feasible.
+
+*** What Hole It Left
+
+After rotation the distribution becomes near-Gaussian and tidy, but the rounding is still scalar: one number, one grid point. Once the distribution is regular, the waste of scalar grids is more obvious: since the shape is known, why not directly use a vector codebook designed for this shape?
+
+** 2024 | QuIP#: After Rotation, Catch the Near-Gaussian Distribution with a Vector Codebook
+
+*** What Problem It Saw
+
+QuIP's rotation makes the input near-Gaussian, but scalar rounding doesn't exploit this shape.
+
+*** Its Solution
+
+Replace the random orthogonal matrix with a Hadamard transform (fast, memory-saving), and pair it with an E8 lattice codebook that quantizes 8 numbers at a time (vector quantization). 2-bit weight quality improves markedly.
+
+*** What Hole It Left
+
+The size of a vector codebook grows exponentially with dimension. Raising the dimension from 8 to dozens or even hundreds, the codebook can't be stored. With the dimension stuck, there is still a gap to the limit.
+
+** 2024 | QTIP: Codebook Too Big? Don't Store It, "Compute" It with a Trellis Code
+
+*** What Problem It Saw
+
+Vector quantization wanting high dimension is stuck on exponential codebook blow-up.
+
+*** Its Solution
+
+Replace the codebook with a bitshift trellis code (the modern version of TCQ): store no codebook, and use a compute-based code to decode Gaussian samples directly from the bitstream, with parallel, hardware-friendly decoding. The effective dimension can then be very high, close to the Gaussian rate-distortion limit. QuIP#'s incoherence preprocessing is retained. QTIP is among the strongest weight quantization methods.
+
+*** What Hole It Left
+
+QTIP's encoding (Viterbi) is expensive, which doesn't matter for weights: quantize once, use countless times. But the KV cache must encode the new token at every decoding step. SealKV says explicitly: encoding in methods like QTIP is too expensive for online scenarios, so trellis codes have always been kept out of the KV cache.
+
+** 2026.11 | CPTC: Make Trellis Decoding Cheap Enough for Hardware
+
+*** What Problem It Saw
+
+Trellis codes like QTIP either need a large lookup table or rely on a constrained hash to decode.
+
+*** Its Solution
+
+CPTC (Computed Permutation Trellis Coding): two multiplies plus a 64-byte table suffice to decode. On a Gaussian source, 4-bit CPTC is equivalent to an ideal 3.93 bits (INT4 only 3.15 bits). Its author Balın is at Amazon, and it was built into the datapath of AWS Trainium 4.
+
+*** What Hole It Left
+
+CPTC targets "write once, read many" tensors, and the KV cache was left as future work. That is SealKV's starting point: the same author, the same Amazon team, plus Princeton's Tri Dao on the kernel.
+
+** The Other River | 2024-2026 KV Cache Quantization: From Scalar to Rotation to Vector, Each Missing a Piece
+
+*** KIVI / KVQuant: First Acknowledge the Statistical Structure of KV
+
+KIVI found that keys have fixed-channel outliers (quantize per-channel) while values do not (quantize per-token), reaching 2 bits without tuning while gaining both memory and throughput. KVQuant took another path: per-channel, quantizing keys before RoPE, non-uniform datatypes, dense-and-sparse outlier handling, with 3-bit perplexity loss under 0.1.
+
+The problem they left: each number is still an independent scalar grid point, still far from the limit at 2 bits. SealKV also points out specifically that KIVI's grouped asymmetric quantization folds the "channel offset" into the zero point, rather than removing it as an explicit vector.
+
+*** QuaRot to TurboQuant / CommVQ / OSCAR: Rotation and Vector Codebooks Enter
+
+QuaRot brought "rotation flattens outliers" to 4 bits across weights, activations, and KV together. The later ones push it to lower bits: TurboQuant uses random rotation plus optimal scalar quantization, with a 1-bit residual to keep inner products unbiased; CommVQ uses an additive codebook commutative with RoPE; OSCAR uses an offline covariance-aware rotation aimed at INT2.
+
+SealKV's criticism of this family is: either per-checkpoint calibration is needed (OSCAR's offline covariance), or bytes are saved without gaining speed. An example of the latter is the vLLM team's evaluation showing TurboQuant's upstream kernel decodes slower than BF16 (that evaluation is a vLLM blog post, not an arXiv paper).
+
+*** SAW-INT4: The System-Friendly Counter-Example
+
+SAW-INT4 shows that naive token-wise INT4 plus block-diagonal Hadamard rotation, with a fused kernel, is nearly lossless with no extra overhead. It is the representative of "system-friendly", but stops at 4-bit scalar grid points, with peak throughput at most 1.38x in SealKV's comparison (a number SealKV itself reports).
+
+** 2026.12 | SealKV: Two Key Moves That Let Trellis Codes Follow a Growing Cache
+
+*** What Problem It Saw
+
+Putting the two rivers above together: we want trellis-code quality, online, and fast. The authors pull apart two "design choices made for weights" and point out that they are not the essence of trellis codes:
+
+1. *Search window*. The weight scenario uses a long window (CPTC's L=16) because it searches only once. But quality is insensitive to window length while search cost grows exponentially: shrinking the window from L=16 to L=10 loses only about 0.14 effective bits, cuts search work by 64x, and lets the codebook fit on-chip. The cache pays the encoding bill at every step, so a short window is a good deal.
+2. *Encoding timing*. There is no need to encode each token as it arrives. Wait until all tokens in a block have arrived, then "seal" the whole block and encode it, so encoding can be batched across layers and doesn't get stuck on the latest token.
+
+*** Its Solution
+
+The KV cache is split into three segments: a BF16 attention sink at the start, a recent BF16 window, and sealed low-bit codes in the middle. When a block is sealed, the following are done in order:
+
+- Randomized Hadamard transform (RHT) mixes channels, to handle "a few channels carry a lot of energy"
+- *Block mean subtraction (BMS)*: the paper observes that adjacent tokens share a per-channel offset, which rotation can only redistribute, not remove; since the block arrives whole, the mean is measured once and subtracted, leaving precision for the tokens' own variation
+- Per-token scaling, then encoding with a shortened-window CPTC
+
+Then the kernel: a fused "dequantize + attention" kernel reads the codes directly and reconstructs values in registers, without writing the dequantized cache back to HBM; the block mean costs only one closed-form correction term in attention. It is integrated into vLLM.
+
+*** Why It Works (and What New Holes It Left)
+
+The key is "changing the position from which you look at the problem": others think "trellis codes are too expensive, swap in a cheaper quantizer", while SealKV thinks "the cache doesn't have to be encoded the moment it arrives". Once encoding is allowed to be deferred until the block fills, encoding can be batched and amortized across layers; the mean can only be computed once the block is full, which is what makes BMS work. The two things make each other possible.
+
+Reported results (the paper's own numbers): on Qwen3, 3 bits and above is essentially lossless; at 2 bits, KV shrinks 6.6x, Qwen3-14B drops only 0.37 points, the best among the evaluated methods; end-to-end in vLLM with 64K context, peak decoding throughput is 2.81x BF16 (4-bit) and 3.44x (2-bit). BMS taken alone and added to three existing quantizers improves GPT-OSS-120B retrieval by up to 32 points.
+
+New holes left (from the paper's Limitations and my own judgment after reading):
+
+1. *Software table lookup is the bottleneck*. K2V2 reads 45% fewer bytes than K4V4, yet the speedup differs by under 12%, limited by shared-memory lookups. The paper says Trainium 4 decodes CPTC natively, where this overhead disappears; in other words the best result awaits dedicated hardware, and GPUs aren't saturated yet.
+2. *Block sealing introduces lag*. The recent window and sink stay in BF16, and window size and block size are new hyperparameters; at batch size 1, K4V4 is only 0.68x (vs BF16 FA3), so the gain depends on large batches.
+3. *Comparison basis*. The paper states that different baselines use different upstream engines and backends, so the throughput comparison is not in strictly the same environment. This is something I think is worth noting after reading, not a flaw the paper claims.
+
+* Frontier Extensions
+
+SealKV went online on 2026-12-01, and as of this writing (2026-12-07) *no follow-up paper citing it was found*. All that can be listed here are contemporaneous and adjacent works, not successors that "critique / improve SealKV"; the nature of each relationship is marked:
+
+- *MiSTiQ (2611.21216, 2026-11)*: MicroScaling Trellis Quantization, also applying trellis codes to the KV cache, replacing Viterbi with beam search and using MX-Hash, targeting sub-2-bit and reconstructing directly into MX-compatible formats. It is a *concurrent parallel* route to SealKV's: MiSTiQ swaps the encoder, SealKV shortens the window and adds sealing. I did not verify item by item who cites whom, and judge them to be independent works.
+- *OSCAR follow-ups: OptR (2608.02691) and NOVA-KV (2608.04074)*: both continue pushing on INT2 / vector-quantized KV with offline calibration. They predate SealKV and belong to the "needs calibration" family SealKV criticizes; here they are competitor background rather than successors.
+- *The CPTC hardware line*: CPTC is already in Trainium 4, and SealKV's limitations explicitly say the decoding overhead disappears there. Whether the next step can amortize the table lookup on GPU, or be measured on Trainium, has no public results yet.
+
+This section is thin: *the follow-up line has only parallel work and no direct heirs*, so the "after" part can only be speculation.
+
+Where it most likely goes next (speculation, not existing results):
+
+- Measurements under hardware-native decoding (Trainium 4 or a similar trellis-code datapath)
+- Ideas like block mean subtraction, which "explicitly remove a shared offset", being absorbed by other quantizers (SealKV itself has already shown gains from adding it to three existing quantizers)
+- Combining trellis codes with MiSTiQ-style MX formats
+
+* One Diagram
+
+#+begin_example
+              "Online KV cache quantization approaching the rate-distortion limit": evolution
+
+ quality (near ^
+ the limit)    |                                        [SealKV 2026.12]
+   trellis,    |                                           *  block sealing + short-window CPTC
+   online      |                                         /   + block mean subtraction + fused kernel
+   + fused     |                               [CPTC 2026.11]
+   kernel      |                                     *   two multiplies + 64B table
+   trellis,    |                                   /
+   hw-friendly |                          [QTIP 2024]
+   decoding    |                              *   bitshift trellis, offline weights
+   trellis,    |                            /
+   high-dim    |                   [QuIP# 2024]
+               |                       *   Hadamard + 8-dim codebook
+   vector      |                     /
+   codebook E8 |             [QuIP 2023]
+               |                 *   random orthogonal rotation, 2 bits feasible
+   rotation +  |               /
+   scalar      |      [GPTQ 2022]
+               |           *
+   Hessian     |
+   compensation+----------------------------------------------------> time
+
+   Parallel KV line (quality-speed, missing a piece):
+   KIVI/KVQuant 2024 (scalar, 2 bits far from the limit)
+     -> QuaRot 2024 -> TurboQuant / CommVQ / OSCAR 2025-26 (need calibration or no speedup)
+     -> SAW-INT4 2026 (fast, but only 4-bit scalar)
+     -> SealKV: all three metrics at once
+
+  ---------------- shared DNA: "weights are offline once, KV is online every step; don't port the former's design as-is to the latter" ----------------
+
+  Weight quantization era (2022-2024) | Trellis goes practical (2024-2026) | Moved into KV cache (2026)
+  scalar to vector: approach limit    | decoding gets cheap: QTIP -> CPTC  | encoding gets cheap: short window + sealing
+  encoding cost irrelevant (once)     | hardware decoding feasible         | encoding cost takes center stage (paid every step)
+#+end_example
+
+* Insights
+
+*What really happened is that "where the cost is placed" was re-examined.*
+
+Trellis codes for weight quantization assume by default that encoding can be very expensive, because weights are quantized only once. This assumption was written into the design: long windows, large search, offline Viterbi. The KV cache scenario flips it over: encoding is paid every step, and decoding is also paid every step. SealKV's contribution is not inventing a new quantizer (it directly uses CPTC), but seeing clearly which designs are "the essence of trellis codes" and which are just "accidents of the weight scenario". Window length belongs to the latter: quality is insensitive to it, while cost is exponentially sensitive.
+
+The second change: *online does not mean immediate*. "The cache grows as it is used" seems to demand encoding each token as it arrives, but attention in fact only needs the most recent window to be exact; older tokens can be encoded a bit later. A little delay buys batched encoding and a statistic (the block mean) that can only be computed once "the block is full". This is a classic case of "relax a seemingly required timing constraint, get two benefits back".
+
+The third change: *rotation is not a panacea*. A mainstream assumption since QuaRot is "rotation flattens everything". SealKV points out that rotation can only redistribute the channel offset shared by adjacent tokens, not remove it, and it must be subtracted explicitly. This is an evidence-backed correction to the rotation paradigm (the paper reports gains from adding BMS to three existing quantizers).
+
+A deeper pattern: whenever a quantizer is polished to near the limit in one scenario (weights), the real difficulty shifts to *whether its implicit assumptions still hold in the new scenario*. The implicit assumption here is "encoding is one-off".
+
+* Takeaways
+
+1. *When borrowing SOTA from elsewhere, first list its implicit assumptions, then ask of each "does this still hold here?"* Trellis codes are strong on weights because encoding is paid once; swap in a cache that encodes every step and the same method becomes unusable. Breaking "why it can't be used elsewhere" down into concrete assumptions often finds a way out that only requires changing one parameter (window L).
+2. *"Online" can be just "approximately online".* If downstream only needs the most recent short stretch to be exact, the rest can be processed with delay. The cost of the delay (one BF16 window) is usually far smaller than the gains from batching and computable statistics.
+3. *Compression ratio is not speedup.* TurboQuant has fewer bytes but its kernel is slower than BF16, and SealKV itself finds the bottleneck moves from HBM traffic to shared-memory lookups. Evaluate KV compression by end-to-end throughput, not by bit count.
+4. *Subtract shared statistics explicitly, rather than hoping a transform absorbs them.* KIVI folds the offset into the zero point, rotation spreads the offset out, and SealKV subtracts it as an explicit vector and adds it back in closed form inside attention. For any structure where "adjacent samples share an offset", this is a general technique.
+5. *(For our own radar) Two things to watch in this line's follow-ups:* whether the table-lookup overhead on GPU can be amortized, and whether trellis codes get absorbed by AMD-side low-bit formats (such as the MX family); MiSTiQ's MX-Hash route is one signal.
