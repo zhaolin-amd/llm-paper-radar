@@ -1,0 +1,411 @@
+#+title:      伴读：CHALICE — 把 FP4 的"码、存下来的 scale、全局乘子"放到同一个层输出二次目标下联合接受/拒绝
+#+date:       [2026-12-07 Mon 22:51]
+#+filetags:   :reading:
+#+identifier: 20261207T225103
+#+source:     https://arxiv.org/abs/2612.04850 (v1, 2026-12-03)；全文取自 arXiv HTML（标签已剥离，公式为 LaTeX 残留，/tmp/CHAL/p.txt）；阿里 Qwen 事业部 Hongyaoxing Gu*, Keke Li*, Zhuoyuan Wu* 等；论文文本里我没有找到代码链接
+
+注：非交互伴读，无读者回应环节，碰撞提问只给问题和一条我自己的压力测试。已有的整篇中文翻译在同目录 translation_zh.md，这里不重复，只对骨架段做直译/意译。
+符号（沿用论文）：W_hat 是反量化后的权重；X_c 是部署时的层输入，Y_ref 是参考输出；F = ||W_hat X_c - Y_ref||_F^2 是唯一的目标（式 1）；
+H_raw = X_c X_c^T，R_raw = Y_ref X_c^T，c_ref = ||Y_ref||_F^2 是三个充分统计量（式 2）；Q 是 E2M1 码矩阵；s 是 MXFP4 的 E8M0 scale；
+delta 是 NVFP4 的 E4M3 块 scale，alpha 是 FP32 全局乘子；z 是一个完整可部署配置（Q, s）或（Q, delta）；Phi(z) 是该配置在"最优可部署 alpha"下的目标值；
+N(z)（式 9）是声明的邻域；eps 是接受容差；GMP = 全局乘子解析 profile（§3.1）；EIV = 精确增量验证器（§3.2）；CNS = 耦合原生格式扫描（§3.3）。
+标 "我的重算" / "我的推导" 的内容不在论文里，是我读的时候自己补的，需要读者自己核对；脚本是 /tmp/chal_calc/c.py（不在仓库里）。
+先纠正任务给的雷达摘要里的一处：它写"最大模型 Qwen3.5-9B"，论文正文实际有 Llama-3.1-8B/70B、Qwen3.5-9B、Qwen3.5-35B-A3B（MoE）、Qwen3.8 Flash-Next-125B（MoE），共 5 个模型 x 2 种格式 = 10 个 block；9B 是 AIME 增益最大的那个 block，不是最大的模型。
+
+* 全局地图
+
+** 一句话摘要
+
+MXFP4/NVFP4 里一个存下来的 scale 就是舍入边界，换 scale 会换码，换码又会换最优 scale，所以"先连续优化 scale 再取整"不成立；
+CHALICE 的做法是：别的 PTQ（GPTQ / GPTAQ 等）只负责提出候选，接受与否由同一个冻结的层输出二次目标 Phi 裁决；
+NVFP4 的 FP32 全局乘子对每个候选闭式求出（比较括住最优值的两个可部署值）；候选打分用增量验证器，代价是移动支撑集大小的平方；
+码和 scale 轮流在声明的邻域内扫，终止时给出"在该邻域上 eps-局部最优"。10 个 block 里 PPL 与最强基线差 0.09 以内的有 8 个，平均准确率领先 4 个，AIME25 领先 3 个。
+
+** 结构地图
+
+#+begin_example
+摘要 / §1 --- 三个难点: (a) NV 的 local/global 层级: 旧 alpha 下比较候选不可靠
+   |                    (b) 全 Hessian 耦合: 不同 scale 共享区域之间有非对角项
+   |                    (c) 联合可行集太大, 无法逐层枚举
+   |
+§2.1 形式化 -- 式 1-4: 目标 F; 固定 Q 后 F 对 scale 是二次型 s^T P(Q) s - 2 b(Q)^T s + c_ref
+§2.2 动机   -- 观察 1: 最优 alpha 是候选的函数 (冻结 alpha 可能翻转排序)
+   |           观察 2: 区域内 Hessian 只占非对角能量 <= 2.81% (表 3), 逐区域判据的解在层损失上差 1.71-11.92 倍
+   |
+§3.1 GMP  -- 引理 1 / 推论 1: alpha* = [N]_+ / D, 可部署解只比相邻两个 FP32 值
+§3.2 EIV  -- 式 7: dF = 2<d, v_i> + d H d^T, 代价 O(|S|^2); 式 8: 单个码坐标的精确条件最优
+§3.3 CNS  -- 式 9: 邻域 = 单区域 + 配对 + 整行 Jacobi + 码坐标; 稀疏耦合图 + 定理 1 的筛选界
+   |
+§4 实验   -- 表 1/2 主结果 (10 block); 表 3 耦合审计; 表 4 累积消融 (Qwen3.5-9B NV); 表 5 耦合窗口 b, 表 6 扫描轮数 (Qwen3-8B NV);
+   |         表 7 量化成本 (H20)
+附录 B.6  -- 定理 2 (有限终止), 定理 3 (eps-局部最优), 引理 3 (连续松弛下界); 边界声明: 不保证全局最优 / 代码提案完备 / held-out 损失单调
+#+end_example
+
+** 段落分类（Agent 判断，读者可覆盖）
+
+- [骨] 摘要；§1 "What one stored scale decides" 与三个难点；§2.2 观察 1、观察 2；§3.1 式 5-6 与推论 1；§3.2 式 7-8；§3.3 式 9 与"intra-row Jacobi"；附录 B.6 定理 3 与"边界声明"；§4.2 "Main Results" 段（作者对自己结果的读法）。
+- [肌] §2.1 形式化；§4.1 设置；表 1-7；附录 B.1-B.5 推导；附录 C 复杂度；附录 E 伪代码。
+- [筋] §5 相关工作（把前人分成"微块内枚举 / 块内 Hessian / 权重 MSE 交替 / 端到端学习"四类）；附录 A 符号；附录 D 实现接口。
+
+* 逐段伴读记录
+
+** 第 1 段：问题——为什么"先连续再取整"在 FP4 上不成立（骨，摘要 + §1）
+
+*** 翻译
+
+直译层：That scale cannot be optimized continuously and rounded afterwards, because a new scale moves the boundary that decides the codes and new codes move the best scale.
+这个 scale 不能先连续优化、再事后取整，因为新的 scale 会移动决定码的边界，而新的码又会移动最优 scale。
+
+直译层：In each 16-weight region the BF16 optimum sits between two adjacent E4M3 values, and the candidates are not interchangeable: the stored scale is the rounding boundary, so the same 16 weights take different E2M1 codes.
+在每个 16 权重的区域里，BF16 下的最优 scale 落在两个相邻的 E4M3 值之间，两个候选不可互换：存下来的 scale 就是舍入边界，所以同样 16 个权重会取到不同的 E2M1 码。
+
+意译层：整数量化里，scale 用 FP16 存，所以可以在连续空间里解、再投影；FP4 微缩放里 scale 只能取 E8M0（2 的幂）或 E4M3，离散点很稀，投影一下就换了一组码。
+码和 scale 互相决定，是个交替耦合的离散问题。这一点和 SOAR 的出发点一致，区别在于 CHALICE 把目标从逐块权重 MSE 换成了层输出误差。
+
+*** 结构标注
+
+核心论点（问题陈述）。后面三个模块各对应一个难点：GMP 对 (a)，EIV 对 (b)，CNS 对 (c)。
+
+*** 注疏
+
+（逆光，对手）这个问题陈述对"每个区域独立最优"的反驳靠的是"区域间有耦合"。但前人里至少有三类并不是逐区域的：
+GPTQ 本身就用全 Hessian 做误差传播；GPTAQ 用非对称校准；论文 §5 自己也承认。所以 CHALICE 真正的新东西不是"考虑耦合"，而是"用耦合目标去裁决离散 scale 与码的选择"。
+这一点它在 §1 末尾写成"Existing PTQ algorithms generate candidates; one criterion accepts them"，我觉得是全文最准确的一句定位，也意味着 CHALICE 的增益上限被候选生成器卡住。
+
+*** 碰撞记录
+
+问题：如果候选来自 GPTQ，而 CHALICE 只在 GPTQ 的输出上做受 Phi 约束的局部改进，那么"CHALICE 相对 GPTQ 的增益"才是净贡献，"相对 RTN 的增益"里有多少是 GPTQ 自己的？
+压力测试（我的重算，表 1）：Qwen3.5-9B MXFP4 上 CHALICE 比 RTN 高 3.02 Avg，是全表最大的增益之一；其中 MMLU 一项 +10.03（65.06 到 75.09），GPTQ 单独就是 +10.26（到 75.32）；
+Qwen3.8-125B MXFP4 上 CHALICE 比 RTN 高 2.49，AIME 一项 +14.58，GPTQ 是 +13.69。也就是说"相对 RTN 的最大增益"主要是 GPTQ 型候选自带的，不是验证器带来的。对 GPTQ 的差在这两个 block 上是 +0.56 和 -0.06。
+
+** 第 2 段：观察 1——最优全局乘子是候选的函数（骨，§2.2 与 §3.1）
+
+*** 翻译
+
+直译层：Observation 1: the conditionally optimal alpha is a function of the candidate, not an input to the solve. ... A frozen alpha_frz therefore costs D (alpha_frz - alpha*)^2 ... and two candidates far apart in alpha* can swap places. The single-layer objective Phi is essentially unchanged by the frozen multiplier (0.094% either way), while re-deriving it moves the cumulative loss in Table 4 from 3.43 to 3.47. The damage is to the ordering of candidates, not to one layer's Phi.
+观察 1：条件最优的 alpha 是候选的函数，不是求解的输入。……冻结的 alpha_frz 因而要付出 D (alpha_frz - alpha*)^2 的代价，两个 alpha* 相差很远的候选可能互换名次。单层目标 Phi 几乎不受冻结乘子影响（两边都是 0.094%），而重新推导乘子使表 4 的累计损失从 3.43 变到 3.47。受损的是候选的排序，不是某一层的 Phi。
+
+意译层：固定码和块 scale 后，层误差对 alpha 是开口向上的一元二次函数 c_ref - 2 N alpha + D alpha^2，最优点 alpha* = [N]_+ / D；
+因为 FP32 的相邻值几乎连续，可部署解就是括住 alpha* 的两个 FP32 值里取小者（推论 1）。这是 1 维凸函数的结论，推导无误（我看了附录 B.2，D=0 与 N<=0 的边界情形也交代了）。
+
+点睛层（只此一处）："the damage is to the ordering of candidates, not to one layer's Phi" 是作者在替自己的结果解释：这个模块在目标值上几乎没有效果。后面表 4 要对着读。
+
+*** 结构标注
+
+对难点 (a) 的回答，也是贡献 (1)。
+
+*** 注疏
+
+（对手，逆光，我的重算 + 我读到的）按作者自己给的数：
+1. 单层 Phi 的变化是 0.094%；
+2. 表 4 里 GMP 这一行：校准损失 3.43 到 3.47，反而变大 1.2%；Wiki2 PPL 从 9.159 变成 9.387，变差 0.23；Avg 从 43.63 到 44.00，+0.37。
+3. 作者对表 4 的读法是"headroom 小，效果体现在 accuracy mean"。但 +0.37 比他们在 §4.2 末尾声明的 "±0.9-point band" 还小（这个 band 的来源我在 §4.4 的文字里没找到，见疑点 6）。
+所以贡献 (1) 在论文自己的证据里：理论上正确且便宜；经验上是目标值不变、PPL 变差、Avg 在噪声内。我不说它没用，只是它不是 CHALICE 结果的来源。
+另外 Lemma 1 / Corollary 1 本身是 1 维凸二次函数的最小值，在 FP32 网格上"比较括住的两个值"几乎是数值细节（FP32 相对间隔约 6e-8，不是 E4M3 那种稀疏网格）；论文自己的 Obs. 1 的代价也只是 D(alpha_frz - alpha*)^2。
+
+*** 碰撞记录
+
+问题：如果 alpha 只是一个全局标量，而且冻结与否对 Phi 只有 0.094% 的影响，那么 NV 格式"层级"这个难点 (a) 是真问题，还是为了让三个模块对称而列出的问题？
+压力测试：论文给的反例是 Figure 2（"Values illustrative"，示意值，不是实测）。要证明排序翻转真实发生，需要一个数：在实际扫描里，有多大比例的"接受/拒绝"决定因为冻结 alpha 而与重新求 alpha 后相反？论文没有给。
+
+** 第 3 段：观察 2——逐区域判据看不见耦合（骨，§2.2 与表 3）
+
+*** 翻译
+
+直译层：Table 3 puts the per-region solution back into the layer loss: 1.71-2.60x worse on attention and 4.69-11.92x worse on the routed path. ... block decoupling sees only the main-diagonal blocks of the diagonally normalized Hessian C, which hold 0.68% of the off-diagonal energy; cross-region entries hold the other 99.32%. ... 494 of 576 comparable cells are worse.
+表 3 把"逐区域的解"放回层损失：注意力上差 1.71 到 2.60 倍，路由专家路径上差 4.69 到 11.92 倍。……块解耦只看得到归一化 Hessian C 的主对角块，那里只有 0.68% 的非对角能量；跨区域项占 99.32%。……576 个可比单元里 494 个更差。
+
+意译层：把 Hessian 按 16 个一组切块，块内非对角能量只有不到 1%，其余都在块外；所以只看块内的判据，丢掉的是几乎全部的耦合。
+
+*** 结构标注
+
+核心论点（动机）。后面 §3.2-3.3 的设计（保留全耦合）都靠这一段。
+
+*** 注疏
+
+（对手，逆光，我的推导）99.32% 这个数是"数项数"就能得到的，不是耦合很强的证据。
+n 维输入下，16 个一组的块内非对角项占全部非对角项的 15/(n-1)：n=2048 时 0.73%，n=4096 时 0.37%，n=512 时 2.9%。
+表 3 的 Within-region 是 0.35 / 0.90 / 0.69 / 2.81 %，与这个"零假设（能量均匀分布）"几乎重合（表 3 的 down_proj 的 2.81% 对应 n 约 512 时的 2.9%；但我不确定 Qwen3.5-35B-A3B 专家的中间维度是不是 512，这是我对 Qwen3-30B-A3B 的记忆，未核实）。
+也就是说，"块内能量占比极小"主要是几何事实：16 相对 n 很小；它说明不了 Hessian 的结构集中不集中。真正有信息量的是下一个数——"代理惩罚" 1.71-11.92 倍。
+
+关于这个惩罚：它比较的是"块解耦的穷举最优 artifact"对"生产的单轮求解"在真 Hessian 下的 F。比较对象里没有 GPTQ（GPTQ 带全 Hessian 误差补偿）。
+表 4 给了一个能对照的数：GPTQ 的校准损失 3.78，CHALICE 3.13，只低 17%（我的重算，1 - 3.13/3.78），RTN 到 CHALICE 低 18%（1 - 3.13/3.82）。所以相对"已经耦合的基线"，层损失差距是 17% 量级，不是 11.92 倍。
+
+*** 碰撞记录
+
+问题：表 3 在 Qwen3.5-35B-A3B（MoE）上做，而惩罚最大（11.92 倍）的是路由专家的 gate/up；同一个 MoE 在表 1 里却是 CHALICE 输给最强基线最多的地方（35B MXFP4 的 Avg 差 -0.65，全表最大负差）。
+压力测试：理论说"耦合越强，CHALICE 越应该赢"，而实测是"代理惩罚最大的地方，端到端最没赢"。作者的解释是路由专家的 held-out ICC 只有 0.65-0.70，per-expert Gram 矩阵欠定（gate 单元在 2048 token 下 99% 低于满秩）——即校准集上的耦合方向在 held-out 上不一致，所以在校准集上优化出来的耦合并不泛化。这个解释自洽，但等于承认：在最需要的地方，校准集上的 Phi 不是一个可靠的目标。
+
+** 第 4 段：增量验证器与码坐标的精确条件最优（骨，§3.2）
+
+*** 翻译
+
+直译层：If a legal candidate changes this row by d, then dF = 2<d, v_i> + d H_raw d^T. (7) If d is supported only on an input index set S, both terms use only (v_i)_S and (H_raw)_SS, so every off-diagonal entry among the changed positions survives and the scoring cost is O(|S|^2).
+若某个合法候选把这一行改动 d，则 dF = 2<d, v_i> + d H d^T。若 d 只在输入下标集合 S 上非零，两项只用到 (v_i)_S 与 (H_raw)_SS，于是被改动位置之间的每个非对角项都保留，打分代价是 O(|S|^2)。
+
+直译层（式 8）：q*_ij = Pi_C( q_ij - v_ij / (sigma_j (H_raw)_jj) )。
+意译层：这是"其余固定时，单个码坐标的精确最优"——先在连续空间里按 Hessian 对角把它挪到该去的位置（对角项是 v_ij / (sigma_j H_jj)），再就近取整到 E2M1。作者自己指出它与 GPTQ 的区别是：GPTQ 沿 Cholesky 顺序一次性前传残差，式 8 是对冻结目标反复做坐标下降。
+
+*** 结构标注
+
+核心论点（方法）。对难点 (b)。
+
+*** 注疏
+
+（源流，背光）式 7 是二次型的展开，式 8 是配方；两者都是坐标下降/Gauss-Seidel 在量化里的标准动作（CDQuant、GPTQ-Babai 等也在 interpretations/ 里）。论文新的地方是把它和"可部署 scale / 全局乘子"一起记账，并且把验证和提案分开。
+"精确"二字的含义要读准：在精确算术下和直接重算一致；浮点漂移用周期性重算来修（Phi(z_best) 直接重算），所以实现上不是纯增量。
+
+（对手）每个输出行要维护 v_i = w_hat_i H_raw（n 维），H_raw 是 n x n（4096 时约 64 MiB FP32，MoE 每个专家一份，冷专家 T_e < n 时秩亏）；这就是表 7 里 3.2-5.3 倍于 GPTQ 的原因之一。
+
+*** 碰撞记录
+
+问题：式 8 的"精确条件最优"是对 Phi 的，而 Phi 是校准集上的层输出误差。当 T 只有 1024/2048/4096 token、n=4096 时，H_raw 的秩最多 T，远小于 n；在这种欠定的 H 上，"精确"地最小化 Phi 与"最小化真实分布上的层输出误差"之间差多少？
+压力测试：论文自己给了证据的两端：表 5/6 里 held-out 层损失随扫描轮数单调降（15.39% 到 7.03%），而 PPL 只在 0.05 范围内晃且不单调；以及 ICC 0.65-0.70。我不确定这是"held-out 损失不是好代理"还是"PPL 对 FP4 的这一点点损失不敏感"。
+
+** 第 5 段：耦合原生格式扫描，与"eps-局部最优"的含金量（骨，§3.3 与附录 B.5-B.6）
+
+*** 翻译
+
+直译层（定理 3）：If, before termination, the algorithm completely rescans the neighborhood N(z) of Eq. (9) and loops until no candidate is accepted (the certificate phase of Algorithm E), then the returned z satisfies Phi(z) <= Phi(z') + eps for all z' in N(z).
+若算法在终止前完整重扫式 9 的邻域 N(z)，并循环到没有候选被接受为止（算法 E 的证书阶段），则返回的 z 对 N(z) 里所有 z' 满足 Phi(z) <= Phi(z') + eps。
+
+直译层（边界声明）：The guarantees do not extend to global optimality, completeness of the code proposals, monotone held-out loss, or batch-independent convergence.
+这些保证不延伸到全局最优、码提案的完备性、held-out 损失的单调性，或与批次无关的收敛。
+
+意译层：最优性只相对一个固定、有限的邻域成立；邻域外有没有更好的配置，定理不说话。
+
+*** 结构标注
+
+核心论点（保证）。也是摘要里 "eps-locally optimal" 的出处。
+
+*** 注疏
+
+（对手，逆光）我把 eps-局部最优这一句拆成五条限定，每一条都是论文自己写的：
+1. 只有"证书阶段"开启才成立（算法 E 第 27 行"if a certificate is requested"）。生产设置是 max_sweeps = 3（表 6），而表 6 里 8 轮时 held-out 损失还在降（10.50% 到 7.03%），所以生产配置并没有到邻域内零接受的状态。也就是说，主表里的 artifact 不是 eps-局部最优的；定理描述的是一个可选的、更贵的终态，而我没有看到论文报告证书阶段的开销或实测它是否跑到了。（不确定：正文没给证书阶段单独运行的结果，我可能漏看了。）
+2. 邻域是声明的：单区域移动半径 r=1（沿 E4M3/E8M0 表走一步）、配对、整行 Jacobi、码坐标；不含任意多区域联合移动。
+3. N_pair 用的是稀疏图 P~，所以附录 B.6 的 Remark 写明 "Theorem 3 declares optimality on the sparse graph"，稠密图上的覆盖要靠定理 1 的界。
+4. 定理 1 的界 |dF_P - dF~| <= rho_A ||d_A||^2 只覆盖"固定码的 scale 移动"和 MXFP4/固定 alpha 的 NV；重解 alpha 的候选以及整行 Jacobi 候选都在界之外，靠精确重算裁决。
+5. 定理 2/3 的证明各两行：有限集 + 严格下降 => 终止；零接受 => 邻域内无 eps 以上改进。它们成立，但是定义的直接后果，我不把它们当作结果的来源。
+
+还有一个在"最优"之前的问题：Phi 是校准集目标。局部最优对的是校准集上的 Phi，不是部署分布；ICC 0.65-0.70 的路由专家行上，校准集最优的泛化性论文自己也有疑问。
+
+（对手 2）"一个准则接受"是对的，但接受准则里的 H 来自 WikiText-2 的 T in {1024, 2048, 4096} token；而评测的 PPL 也是 WikiText-2（区间不重叠）。同分布校准+同分布评测对 PPL 有利，对 MMLU/AIME/GPQA 没有这个便利。
+
+*** 碰撞记录
+
+问题：论文说"局部最优"，但没有给"和全局最优差多少"的任何数（B.6 明说需要一个 tiny oracle 或 branch-and-bound 才能说）。引理 3 给了连续松弛的下界，但摘要和正文没有把下界与实测的 Phi 对比。能不能在一个很小的层上（比如 n=64, 几十个区域）把全枚举跑出来，对比 CHALICE 的终点？
+压力测试：我没有找到这个实验。我自己的猜测（未验证）：在小问题上局部最优与全局最优差距会很小，但这与下游精度没关系，因为 Table 6 已经显示再降 held-out 损失 33%（10.50% 到 7.03%）PPL 不动。
+
+** 第 6 段：主结果与作者的读法（肌 + 骨，§4.2 与表 1、2）
+
+*** 翻译
+
+直译层（作者的读法，节选）：No single baseline dominates. CHALICE is best on Avg in four of the ten blocks ... PPL is no guide (its within-block spread averages 0.17 on Qwen and 0.55 on Llama, and the orderings cross), so the accuracy columns carry the comparison ... What repeats is the ranking, not any single 0.1 inside the protocol's +-0.9-point band (Section 4.4).
+没有哪个基线全面占优。CHALICE 在 10 个 block 里 4 个取得最高 Avg ……PPL 不可作指引（块内离散度在 Qwen 上平均 0.17，Llama 上 0.55，且次序交叉），所以比较靠准确率列……重复出现的是排名，不是协议 +-0.9 分带宽内的任何单个 0.1。
+
+意译层：作者自己说得很克制：没有全胜、PPL 不能分高下、小于 0.9 的差距不要当真。我后面的重算基本是在把他们这几句话落到具体数字上。
+
+*** 结构标注
+
+核心论点（结果解读）。对摘要中"PPL stays within 0.09 / leads average in four / AIME in three / up to 2.6"的限定。
+
+*** 注疏
+
+我自己从表 1/表 2 重算（脚本 /tmp/chal_calc/c.py）。各行的 Avg 我都重算过，与表中报告值一致（全部 36 个有 Avg 的行，误差 < 0.01）。
+
+*(a) PPL：CHALICE 与最强基线的差（我的重算）*
+
+| block | 最强基线（PPL） | CHALICE - 最强基线 |
+|---|---|---|
+| Q3.5-9B NV | GPTQ 8.30 | +0.09 |
+| Q3.5-9B MX | GPTQ 9.11 | -0.05 |
+| Q3.5-35B NV | RTN 6.78 | +0.08 |
+| Q3.5-35B MX | GPTQ 7.36 | +0.01 |
+| Q3.8-125B NV | GPTQ 4.84 | -0.01 |
+| Q3.8-125B MX | GPTQ 5.20 | +0.02 |
+| Llama-8B NV | SOAR 7.71 | +0.05 |
+| Llama-8B MX | RTN 8.79 | +0.01 |
+| Llama-70B NV | SOAR 4.358 | +0.129 |
+| Llama-70B MX | SOAR 5.128 | +0.248 |
+
+8/10 在 0.09 以内这一点属实。两个落在外面的都是 Llama-70B，而且在 MX 上 CHALICE 的 PPL 比 GPTQ 还高一点（5.376 对 5.36）。CHALICE 的 PPL 严格最低的只有 2 个 block（Q9B-MX、Q125-NV）。
+对 GPTQ 的 PPL 平均差 +0.001（4/10 更低），对 SOAR -0.008（4/10 更低）：这就是持平。只对 RTN 才有稳定的 PPL 改善（平均 -0.23，7/10 更低），而且这个平均被 Llama-70B MXFP4 的 RTN 异常高值（7.03，同模型的 SOAR 5.13）拉大。
+另外 Llama-70B 的 PPL 是三位小数（4.431、5.128），别的 block 是两位，格式不统一，可能是不同时间跑的，不确定。
+
+*(b) Avg：CHALICE 与最强基线、与各基线的差（我的重算）*
+
+| block | CHALICE - 最强基线 Avg | 最强基线 | CHALICE - GPTQ | CHALICE - SOAR | CHALICE - RTN |
+|---|---|---|---|---|---|
+| Q9B NV | +0.56 | GPTQ | +0.56 | +1.77 | +0.97 |
+| Q9B MX | +0.56 | GPTQ | +0.56 | +1.95 | +3.02 |
+| Q35B NV | -0.36 | RTN | +0.09 | -0.35 | -0.36 |
+| Q35B MX | -0.65 | SOAR | -0.50 | -0.65 | +0.03 |
+| Q125B NV | -0.36 | GPTQ | -0.36 | -0.13 | +0.42 |
+| Q125B MX | -0.06 | GPTQ | -0.06 | +2.24 | +2.49 |
+| L8B NV | -0.32 | SOAR | +0.65 | -0.32 | +0.01 |
+| L8B MX | +0.05 | GPTQ | +0.05 | +0.12 | +0.42 |
+| L70B NV | +0.18 | GPTQ | +0.18 | +0.31 | +0.36 |
+| L70B MX | -0.13 | SOAR | +0.39 | -0.13 | +0.41 |
+
+- 对 GPTQ：平均 +0.16，10 个里 7 个为正（符号检验 P(>=7/10) = 0.17，我的计算）；对 SOAR：平均 +0.48，5 个为正；对 RTN：平均 +0.78，9 个为正（但 RTN 在表里不是强基线，见疑点 4）。
+- "领先 4 个 block"的边际：+0.56、+0.56、+0.05、+0.18。后两个是 0.05 和 0.18 分。
+- 全部 4 个 MoE block（35B、125B 各两种格式）CHALICE 都没有拿到最高 Avg。论文的说法是 "Every Avg win is on a dense model"，是对的；但 6 个 dense block 里也只赢 4 个，且 4 个里有 2 个是 +0.05/+0.18。
+- Avg 的构成：Qwen 7 列（含 AIME 与 GPQA），Llama-8B 5 列，Llama-70B 4 列（不含 MMLU）。不同 block 的 Avg 不是同一个量，不能跨 block 比较，作者也没有跨 block 比较。
+
+*(c) 9B 上的领先主要靠两列噪声最大的（我的重算）*
+
+Q3.5-9B NV 的 CHALICE 对 GPTQ +0.56：各列 ARC-C +1.11, ARC-E -1.30, HS +0.10, PIQA -0.05, MMLU -3.24, AIME +3.95, GPQA +3.39。AIME + GPQA 合计 +7.34 / 7 = +1.05，其余五列合计 -2.80 / 7 = -0.40。
+去掉 AIME 的 6 列平均：CHALICE 与 GPTQ 持平（差 0.00）；去掉 AIME 和 GPQA 只剩 5 列：CHALICE 比 GPTQ 低 0.68。
+Q3.5-9B MX 的 +0.56 则主要来自 ARC-C +1.79、ARC-E +1.13；去掉 AIME 仍是 +0.39，去掉 AIME+GPQA 是 +0.53。所以 9B MX 的领先比 9B NV 稳一些，但仍在 1 个标准误以内（见下）。
+
+*(d) AIME25 的噪声量级（我的重算 + 估计）*
+
+AIME25 是 30 题，一道题 = 3.33 分。"up to +2.6" 是 Q3.5-9B NV 上 61.35 对最强基线 RTN 58.80，差 2.55 分，不到一道题（0.77 道）。
+avg@64 压低了题内的采样噪声，不压题间噪声；每个 artifact 对 30 道题的"会不会做"各自有不同的偏移。我粗估：worst-case 采样标准误（p 取 0.5）每个 block 约 1.1 分，两个 artifact 差的标准误最多 1.6 分左右；但同一批题的配对差会更小，我不确定小多少。所以 +2.55 约 1.6 个 sigma 上界，不到 2 个 sigma。
+其余两个 AIME 领先：Q125B NV +1.25（对 GPTQ），Q125B MX +0.89（对 GPTQ），均 < 0.4 道题。
+更直接的噪声旁证（表 1 本身）：Q125B MX 上 GPTQ 91.97 与 CHALICE 92.86 都比 BF16 的 88.23 高（+3.74、+4.63），GPQA 也高（90.45、89.34 对 87.47）；Q9B 上 GPTQ/CHALICE MX 的 MMLU 是 75.32/75.09，BF16 是 69.97，高出 5 分以上。量化模型系统性高于 BF16 4-5 分，要么是 BF16 参考没测好（BF16 在表里只列一次，从 NV 块列出，MX 块与它共用），要么就是这些列的 run-to-run 偏差本身就有这个量级。无论哪种，AIME/GPQA/MMLU 上 1-3 分的 block 级差距都没有解读空间。
+此外 9B 的 MXFP4 AIME 只有 26-28（BF16 73.8），所有方法在这一列上都崩了 45 分，CHALICE 对 RTN +1.51 约半道题。
+
+*(e) ARC-C、MMLU 的"领先 6 个/3 个"（我的重算）*
+
+ARC-C 领先 6 个 block，幅度 +0.08、+0.25、+0.25、+0.51、+0.68、+0.86 分；ARC-C 只有 1172 题，二项标准误约 1.45 分。MMLU 领先 3 个，幅度 +0.25、+0.53、+0.09，MMLU 14042 题，标准误约 0.4 分。均在抽样噪声以内。
+我的粗估：7 列 Avg（无配对）的标准误约 0.5 分（ARC-C 1.45、ARC-E 0.85、HS 0.41、PIQA 0.9、MMLU 0.4、AIME 约 1.1、GPQA-Diamond 198 题约 2.8，独立假设下平方和再开方除以 7）。配对比较会小一些。这是粗估，不是论文的数，且这些 benchmark 是确定性评测，重复跑同一个 artifact 得到相同分数；噪声是"换一个同样好的 artifact 会得到什么"的噪声，不是重跑的噪声。论文给的 +-0.9 分带，我不知道来源。
+
+*(f) 下游准确率离 BF16 的差*
+
+在 NVFP4 上，所有方法中最好的 baseline 距 BF16 为 0.50-2.51 分（作者给的），CHALICE 本身在 5 个 NV block 里是 -1.95、-2.49、-2.59、-2.02、-0.32（我的重算）。CHALICE 与最好基线的差（+-0.6）相对这个量级是 2%-25%。
+
+*** 碰撞记录
+
+问题：论文承认 PPL 差 <0.1、Avg 的单个 0.1 在 +-0.9 带宽内，还要靠"排名重复"来说话。那么排名在什么意义上重复？
+压力测试（我的重算）：CHALICE 对 GPTQ 的名次：7 胜 3 负，对 SOAR 5 胜 5 负；"最强基线"每个 block 不同（GPTQ 6 次、SOAR 3 次、RTN 1 次；其中 RTN 在 35B NV 上是最强，意味着整个 35B NV 上所有数据感知方法都没有赢过什么都不做）。排名在 CHALICE 与 GPTQ 之间有微弱的一致，在 CHALICE 与 SOAR 之间没有。
+
+** 第 7 段：消融（骨，§4.4 与表 4、5、6）
+
+*** 翻译
+
+直译层：The rungs are complementary rather than additive. ScaleSolve runs no search at all ... and already delivers 0.39 of the 0.69 layer-loss reduction (3.82 to 3.13) and 0.40 of the 1.50 Avg. EIV turns that fidelity into end-to-end accuracy ... GMP isolates the multiplier step and is shipped in combination, not alone.
+这几级是互补的而不是可加的。ScaleSolve 完全不做搜索……已经带来 0.69 的层损失降幅里的 0.39（3.82 到 3.13）与 1.50 的 Avg 里的 0.40。EIV 把这份保真度变成端到端准确率……GMP 单独隔离了乘子这一步，是组合发布的，不单独发布。
+
+*** 结构标注
+
+对三个模块各自贡献的证据。
+
+*** 注疏
+
+*表 4（Qwen3.5-9B NVFP4，累计消融）我的重算*
+
+| 行 | Wiki2 | Avg | 校准损失 | 相对上一行 |
+|---|---|---|---|---|
+| RTN | 9.283 | 43.23 | 3.82 | |
+| + ScaleSolve | 9.159 | 43.63 | 3.43 | PPL -0.124, Avg +0.40, Loss -0.39 |
+| + GMP | 9.387 | 44.00 | 3.47 | PPL +0.228, Avg +0.37, Loss +0.04 |
+| + EIV (含 CNS) | 8.805 | 44.73 | 3.13 | PPL -0.582, Avg +0.73, Loss -0.34 |
+| GPTQ | 9.114 | 43.13 | 3.78 | |
+
+1. 与表 1 对不上。同一个模型同一个格式：表 1 里 RTN 的 Wiki2 PPL 是 8.40，CHALICE 是 8.39；表 4 里 RTN 是 9.283，CHALICE 是 8.805。表 1 的 CHALICE 比 GPTQ 高 0.09（8.39 对 8.30），表 4 里 CHALICE 比 GPTQ 低 0.31（8.805 对 9.114）。表 4 里 GPTQ 的 Avg（43.13）低于 RTN（43.23），表 1 里 GPTQ（70.40）高于 RTN（69.99）。Avg 的量级也不同（43 对 70）。论文没有解释表 4 用的是另一套协议（不同 T 档、不同列集合、不同 eval 长度？不确定）。摘要里的"PPL 从 9.28 到 8.81"用的是表 4 的口径，而主表里同一模型的 RTN 到 CHALICE 是 8.40 到 8.39。
+2. 表 4 是累计加行，不是留一法。GMP 之所以"只能组合发布"，是因为它在这个表里单独加上去让 PPL 与损失都变差；去掉 GMP 的 EIV（即 ScaleSolve + EIV）没有测。EIV 与 CNS 捆在一起，验证器与扫描谁起作用分不开。
+3. ScaleSolve 不在三个模块的列表里（§1 列的是 GMP、EIV、CNS），它是"RTN + 每区域闭式 scale 解"，也就是 SOAR 的 CJSO 式的最小二乘 scale。它一行就拿走了 57% 的层损失降幅（0.39/0.69，我的重算 0.39/0.69 = 56.5%）和 27%（0.40/1.50）的 Avg 增益。
+4. 每一级的 Avg 差 +0.40、+0.37、+0.73 都小于作者自己说的 +-0.9 带宽。只有累计 +1.50 超过。
+5. 层损失下降相对 RTN 是 18%，相对 GPTQ 17%（我的重算）。
+
+*表 5、表 6（Qwen3-8B NVFP4）*
+
+Qwen3-8B 不在主表的 5 个模型里；表 5/6 用的是它，我不知道为什么换模型（不确定）。
+- 表 5（耦合窗口 b）：held-out 层损失随 b 不单调（12.35、9.97、12.24、10.50、14.14），Avg 的最大值在 b=256（43.43），Wiki2 最优在 b=128（10.0948），三者不在同一点；生产选了 b=128，对应的 Avg 比最优低 0.26，损失比最优高 0.53。PPL 的全部范围是 10.0948-10.1441，宽度 0.05。
+- 文中说"不做扫描、验证器与 gauge 保持"：PPL 10.0710、Avg 42.73、损失 13.70%；做了扫描：10.0948、43.17、10.50%。也就是扫描让 held-out 层损失降 23%（我的重算 1 - 10.50/13.70），Avg +0.44，PPL 反而 +0.024（变差）。
+- 表 6（扫描轮数 1/2/3/5/8）：损失 15.39% 到 7.03%（单调降），PPL 10.12、10.12、10.09、10.13、10.08（非单调，范围 0.05），秒/层 84 到 756（线性增长）。8 轮比 3 轮损失再降 33%，耗时 3.2 倍，PPL 差 0.01。
+
+结论的结构很清楚：CHALICE 能把 held-out 层输出误差降下去，而且降得很干净；下游 PPL 对这一降幅基本不响应，Avg 的响应在噪声内。我不觉得这否定方法，但它意味着"更精确地最小化这个目标"不是下游收益的瓶颈。
+
+*** 碰撞记录
+
+问题：论文的结论段写 "the ablation pays 0.04 PPL for layer loss 15.46 to 12.35"。12.35 在表 5 的 b=16 行里；15.46 我在任何表里都没有找到。这个 0.04 PPL / 损失 15.46 到 12.35 是哪两个配置的对比？
+压力测试：我没有找到。我的猜测（未验证）：对应表 5 里 b=16 / 不同 b 之间，或 "no sweep / sweep" 在不同设置下的数字，是 v1 里没有改干净的残留。不确定。
+
+** 第 8 段：成本（肌，§4.5 与表 7）
+
+表 7（H20 96GB，单进程，NVFP4 全流程）：
+
+| 模型 | GPTQ s/层 | CHALICE s/层 | 倍数 | GPTQ GPU·h | CHALICE GPU·h | 倍数 |
+|---|---|---|---|---|---|---|
+| Q3.5-9B | 43.8 | 233 | 5.3 | 0.39 | 2.07 | 5.3 |
+| Q3.5-35B | 715 | 2278 | 3.2 | 7.9 | 25.3 | 3.2 |
+| Q3.8-125B | 1701 | 5798 | 3.4 | 22.7 | 77.3 | 3.4 |
+
+倍数是我的重算，与论文 "3.2-5.3x" 一致。绝对量：125B 一轮 77 GPU·h（单卡 H20），对比 GPTQ 的 23 GPU·h；峰值显存比 GPTQ 多至多 1.35 GiB（9B），MoE 上更低。
+几点：
+1. 这是量化一次的离线成本，推理不受影响，作者说得对；但"一次"指一个 block（一个格式、一组 T、一次运行）。如果要像论文那样在 T 的三个档、两种格式、对称/非对称之间做选择，成本乘上去。
+2. 没有给"校准 token 数 T"和"max_sweeps"的缩放：表 6 说 sweeps 线性贡献时间；表 7 用的是 3 轮。
+3. CHALICE 的候选由 GPTQ 型刷新提供（算法 E 第 17 行），所以 CHALICE 的耗时里应当含一遍 GPTQ，不确定表 7 的 CHALICE 是否包含（若包含，净增开销是 233 - 43.8 = 189 s/层，约 4.3 倍于 GPTQ）。
+4. 在 Hopper 上跑，没有 FP4 张量核，是模拟量化；"hardware-legal" 指格式合法，不是在 Blackwell 上测过部署。作者自己写了 "wall clock measures solver cost rather than deployed operator throughput"。
+
+** 第 9 段：对比对象与覆盖面（筋，§4.1、§5）
+
+基线只有三个：GPTQ、SOAR、"legal RTN artifact"（一个 profiled 的冻结乘子）。§1/§5 提到却没有对比的：ScaleSweep（Lin & Wan）、Four over Six（Cook 等）、MR-GPTQ（Egiazarian 等，ICLR 2026）、NVIDIA ModelOpt local-Hessian、Qwantize、H-Scale（Yu 等）、FOCUS（Yan 等，端到端学 scale）、"Search your block floating point scales"（Gupta 等，MLSys 2026）。
+作者的理由是这些方法"逐区域/只用块内 Hessian"，所以会输在判据上；这是一个可检验的论断，但没检验。其中 ScaleSweep、H-Scale、local-Hessian 都是 NVFP4 scale 搜索，直接对口。
+另一句需要读准："A baseline ported to FP4 microscaling keeps its own search procedure and objective; only the verifier is replaced by Eq. (1)"。"只把验证器换成式 1"的含义我读不确定：是说基线最终也按式 1 评分/接受，还是说基线的 artifact 用式 1 来测？前者会让基线更强，后者没影响。
+校准/评测同分布（WikiText-2 校准 + WikiText-2 PPL），且 Table 1 没有标哪个 T 档、对称还是非对称（摘要写"symmetric and asymmetric calibration alike"，但我没有找到按对称/非对称分开的结果表）。
+SOAR 是权重侧、无校准数据的方法，GPTQ 与 CHALICE 是数据感知的；拿 SOAR 做 CHALICE 的"对手"，在类别上不对称（我在 SOAR 的解读里对 SOAR 的"解耦"自由度也有保留，见 SOAR-2605.12245/reading.org；CHALICE 的式 8 里码由存下来的 scale 就近取整并带 Hessian 补偿，没有"量化侧 scale"这个自由度）。
+
+* 全文复盘
+
+** 理解轨迹
+
+- 通过：问题陈述（scale = 舍入边界，码与 scale 互相决定）；式 1-3 的二次型；式 5-6 的闭式乘子；式 7-8 的增量打分与配方；定理 1-3 的陈述与（两行）证明；表 1-7 的 Avg 与倍数（我逐行重算过）。
+- 停留：表 4 与表 1 的口径差（同模型同格式 PPL 差 0.9，GPTQ 与 CHALICE 的名次翻转）；"15.46 到 12.35"在哪；"+-0.9 分带宽"的来源；Qwen3-8B 为什么只在表 5/6 出现；证书阶段是否真的在主结果里运行。
+- 抵抗：摘要的"leads average in four / AIME in three / up to 2.6"——重算后 9B NV 的 Avg 领先 0.56 全部来自 AIME 与 GPQA，AIME 的 2.55 分不到一道题；"eps-局部最优"在生产配置（3 轮、无证书阶段）下不成立；理论预测的最大受益处（MoE 路由专家，惩罚 11.92 倍）恰是端到端最没赢的地方。
+
+** 读后一句话
+
+（非交互，由我代拟，读者可覆盖）这篇论文最扎实的结论写在它自己的结论段里："The end-to-end margin is narrower: PPL is decided within 0.1"——CHALICE 把校准/held-out 层损失降下去的证据是清楚的，但这份降幅没有被下游指标在统计上确认；若要主张"准则比搜索重要"，需要和 ScaleSweep / H-Scale / MR-GPTQ 同口径比，并给出配对的置信区间。
+
+** 终局问题
+
+表 6 显示 held-out 层损失可以再降 33% 而 PPL 不动；表 3 显示在路由专家上耦合最强、校准集却最不可靠。
+如果下游准确率对"层输出的二次误差"这个量已经不敏感，那么让整个 FP4 配置在这个目标下更接近最优，是否已经到了边际收益拐点？——也就是说，真正的瓶颈是目标（二次代理）还是优化器？论文把目标当作固定的 frozen adapter，把问题留在了优化器一侧。
+
+** 术语表
+
+| 英文 | 中文 | 本文含义 | 出现位置 |
+|---|---|---|---|
+| deployable configuration | 可部署配置 | 码、存下来的 scale、全局乘子合起来的一个完整 artifact | §2.1 |
+| scale-sharing region | scale 共享区域 | MXFP4 的 1x32、NVFP4 的 1x16（或 2D tile）里共用一个 stored scale 的权重 | §2.1, §5 |
+| frozen objective adapter | 冻结目标适配器 | 提供 X_c、Y_ref 的接口，求解器之后只用 (H_raw, R_raw, c_ref) | §2.1 |
+| symmetric / asymmetric calibration | 对称 / 非对称校准 | 对称用 FP 输入，非对称用来自已量化前驱的 X_quant | §4.1 |
+| global multiplier profile (GMP) | 全局乘子 profile | 每个候选各自的闭式最优可部署 alpha | §3.1 |
+| exact incremental verifier (EIV) | 精确增量验证器 | 用维护的 v_i 以 O(|S|^2) 精确打分 | §3.2 |
+| coupled native-format sweep (CNS) | 耦合原生格式扫描 | 码与 scale 在声明邻域内轮流扫 | §3.3 |
+| eps-local optimality | eps-局部最优 | 邻域 N(z) 内无超过 eps 的改进 | 定理 3 |
+| intra-row Jacobi | 行内 Jacobi | 每个区域按行前统计量同时提案，整行合并后再裁决 | §3.3 |
+| held-out ICC | held-out 组内相关 | 两半校准集上耦合方向的一致度 | 表 3 |
+| legal RTN artifact | 合法 RTN artifact | 带一个 profiled 冻结乘子的朴素就近取整 | §4.1 |
+
+** 下一步线索
+
+- 同口径对手：interpretations/ScaleSweep-2606.07618、interpretations/SOAR-2605.12245（它们是 CHALICE §1 的"微块内枚举"和"权重 MSE 交替"两类）；MR-GPTQ（Egiazarian 等，2509.23202）、H-Scale（2608.28113）、FOCUS（2608.01847）在 interpretations/ 下没有解读，我没读它们的细节，不下判断。
+- 同类"码与 scale 交替 + 数据感知"：interpretations/GPTQ-Babai-2507.18553、CDQuant-2406.17542（坐标下降式的码更新），可对照式 8。
+- 论文自己指向的缺口：证书阶段的实测、小规模全枚举的 oracle（B.6 末尾）、held-out 层损失与下游指标的关系（表 6）。这些我在论文外没有找到后续工作，不编造。
+
+* 我读到的疑点
+
+1. 表 4 与表 1 口径不一致：同一模型同一格式（Q3.5-9B NV），Wiki2 PPL RTN 9.283/8.40、CHALICE 8.805/8.39、GPTQ 9.114/8.30；Avg 量级 43 对 70；表 4 里 CHALICE 优于 GPTQ，表 1 里不优。摘要的"9.28 到 8.81"用了表 4。
+2. 结论段"layer loss 15.46 to 12.35, 0.04 PPL"，15.46 我在表里找不到；12.35 只出现在表 5 的 b=16。
+3. GMP（贡献 1）在论文自己的数据里：目标值变化 0.094%，累计校准损失 3.43 到 3.47 变大，PPL 9.159 到 9.387 变差，Avg +0.37 小于作者声明的 +-0.9 带宽。
+4. 基线集太窄：只有 GPTQ / SOAR / RTN；ScaleSweep、4over6、MR-GPTQ、H-Scale、NVIDIA local-Hessian 都在相关工作里出现却没有对比，"准则比搜索重要"没有对手。RTN 在 35B NV 上是 Avg 最强，说明表里的数据感知基线本身就不稳。
+5. 9B 上的 Avg 领先来自 AIME（30 题，1 题 = 3.33 分，+2.55 分 = 0.77 题）与 GPQA-Diamond（198 题）；去掉 AIME，9B NV 与 GPTQ 持平，去掉 AIME 与 GPQA 低 0.68（我的重算）。AIME/GPQA 的解码设置（温度、思考预算）正文没给。
+6. "+-0.9 分带宽 (§4.4)"：§4.4 的文字里没有它的定义或推导，也没有多次运行、种子或置信区间。
+7. 量化模型高于 BF16：Q9B MXFP4 的 MMLU 75.09-75.32 对 BF16 69.97；Q125B MXFP4 的 AIME 91.97/92.86 对 BF16 88.23，GPQA 90.45/89.34 对 87.47。BF16 行在表里只列一次，MX 块复用 NV 块的 BF16 参考；如果两者不是同一次评测，需要说明。校准型方法（GPTQ、CHALICE）与无校准方法（RTN、SOAR）在 Q9B MX 的 MMLU 上相差 10 分，分成明显的两簇，我不确定原因（可能是校准数据对 5-shot log-likelihood 评测的副作用，未验证）。
+8. 理论预测与结果相反：表 3 里路由专家上代理惩罚最大（4.69-11.92 倍）、held-out ICC 最低（0.65-0.70），而 4 个 MoE block 都没有取得最高 Avg，35B MX 的差距最大（-0.65）。作者的解释（校准集在欠定 Gram 上不泛化）成立，但意味着目标本身在这一类层上不可靠。
+9. "99.32% 非对角能量在跨区域"接近"数项数"的零假设（16 相对 n 很小：15/(n-1) = 0.37%-2.9%），表 3 的 0.35-2.81% 与此几乎重合；作为耦合强度的证据较弱，真正的证据是代理惩罚倍数，而该倍数的对照对象不含 GPTQ。
+10. eps-局部最优只在可选的证书阶段成立；生产配置 3 轮、held-out 损失在 8 轮时仍在降（表 6），说明主结果的 artifact 没有走到邻域内零接受；eps 的取值、证书阶段的开销与实测结果，我在正文里没有找到。
+11. Qwen3-8B 只出现在表 5/6（耦合窗口、扫描预算），不在 5 个主模型里；Llama-70B 的 PPL 是三位小数而其它是两位；Llama-70B MXFP4 的 RTN PPL 7.03 比同模型其它方法（5.1-5.4）高 1.7 以上，作为基线数字偏异常（不确定）。
+12. 校准协议只说 T in {1024, 2048, 4096} 三档、对称/非对称两种，表 1/2 没有标明各行用的是哪一档、哪一种；WikiText-2 校准与评测同源。
+13. 所有精度数据是模拟量化，在 H20 上测成本；没有 Blackwell 实机、没有端到端速度。论文代码我没有找到链接，Qwen3.8 Flash-Next-125B 外部是否可得，不确定。
+
+* 对我们有用的部分
+
+- 值得借的：(1) 用 (H_raw, R_raw, c_ref) 三个充分统计量代替 X_c、Y_ref，求解器内不再接触 token；(2) 把"提案生成器"和"接受准则"拆开，任何 GPTQ/GPTAQ/SOAR 风格的候选都可以送进同一个验证器，Quark 里加一个"candidate acceptor"比换算法便宜；(3) 增量打分 dF = 2<d, v_i> + d H d^T 与式 8 的坐标条件最优，实现很短；(4) 表 7 的成本参照：GPTQ 的 3-5 倍，125B 级 77 GPU·h。
+- 不建议直接借的：GMP（目标值变化 0.094%，PPL 变差，实现一个全局重算的代价与收益不成比例）；eps-局部最优证书（生产配置不运行）。
+- 验证方式建议：如果在内部模型上试，先比"GPTQ 候选 + 验证器接受"对"纯 GPTQ"的配对差（同一批题、同一批 artifact），报置信区间，并把 MoE 层单独拎出来看；别用 AIME25 / GPQA-Diamond 的 Avg 做决策。表 6 说明 held-out 层损失降了 33% 而 PPL 不动，指标要选与下游更相关的。
+- 值得注意的是，如果内部要做 NVFP4/MXFP4 的 scale 搜索，ScaleSweep / H-Scale / local-Hessian 这几个更便宜的对口方法没有在这篇里被比过，在 CHALICE 的 3-5 倍成本之前应当先和它们比。

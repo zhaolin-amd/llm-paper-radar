@@ -1,0 +1,413 @@
+#+title:      伴读：SealKV — 把 trellis 量化搬进会长大的 KV cache：整块"封存"后再编码，顺手减掉块内共享的通道均值，并让 attention 直接读码
+#+date:       [2026-12-07 Mon 22:52]
+#+filetags:   :reading:
+#+identifier: 20261207T225232
+#+source:     https://arxiv.org/abs/2612.02036 (v1, 2026-12-01)；全文取自 arXiv HTML（标签已剥离，公式为 LaTeX 残留，/tmp/SEAL/p.txt）；Princeton 的 Lijie Yang, Tri Dao, Ravi Netravali + Amazon Annapurna Labs 的 Rajarshi Saha, Muhammed Fatih Balın（Lijie Yang 的工作做于 Amazon 实习期间）；代码写的是 "released upon publication"，我没有核对是否已发布
+
+注：非交互伴读，无读者回应环节，碰撞提问只给问题和一条我自己的压力测试。
+符号（沿用论文）：K, V 是某个 KV head 的 key / value；D 是 head dim（Qwen3 是 128，GPT-OSS 是 64）；B 是 mean 共享块长（served 为 16）；
+P 是 BF16 sink 长度（served 为 128），W 是 BF16 recent window（served 为 256）；Δ 是 seal distance；L 是 trellis 窗口位宽；b 是每值 payload 位数；
+RHT = randomized Hadamard transform，R = H_D diag(s)；BMS = block-mean subtraction；CPTC = Computed Permutation Trellis Coding（Balın 2026，arXiv 2611.22019，本文共同作者之一的前作）；
+K4V2 表示 key 4 bit、value 2 bit，名义平均 3 bit；"bits/value" 含 scale 与 mean 元数据，但不含 BF16 的 sink/window（除非特别说明）。
+标 "我的重算" / "我的估算" 的内容不在论文里，是我读的时候用论文表格里的数自己算的，需要读者自己核对；标 "不确定" 的是我没法从文本里判断的地方。
+论文里的图 (Fig 1-14) 在 HTML 文本里读不到数值，只引用文字与表格。
+
+* 全局地图
+
+** 一句话摘要
+
+KV cache 一边长一边被整个重读，所以想压缩它需要同时做到质量高、占内存少、跑得快。SealKV 的做法：把近似最优的 trellis 量化器 CPTC 缩短窗口（L=16 -> 10）降低编码代价，并且不是"来一个 token 编一个"，
+而是等一个 16-token 块凑齐后再"封存"编码；凑齐之后可以算出块内每通道均值并减掉（BMS），其余残差做逐 token 缩放后 trellis 编码；
+attention kernel 直接读码、在寄存器里查表重建，不把反量化后的 cache 写回 HBM。无需校准；Qwen3-4B/8B/14B 上 3-4 bit 与 BF16 差在 0.7 分内，2 bit（2.41 bit/value，名义 6.6x）损失 0.37 到 3.81 分；
+vLLM 里 64K 上下文峰值解码吞吐是 BF16 的 2.81x (K4V4) 到 3.44x (K2V2)；给 SAW-INT4 / TurboQuant / NVFP4 加上 BMS 在 GPT-OSS 上最多 +32.2 分。
+
+** 结构地图
+
+#+begin_example
+§1 引言 ------ 断言: 压缩要同时做到 质量/内存/速度, 现有方法"至多两个"; SealKV "first to achieve all three"
+   |           两个洞见: (a) 短窗口 trellis 便宜且损失小; (b) 整块封存后才能做块均值
+   |
+§2 背景 ------ 2.1 CPTC: 式1 循环 L 位窗口; Viterbi O(T 2^L); 表1 有效比特 (L=16: 3.93, L=10: 3.79; INT4: 3.15)
+   |           2.2 通道偏移: X = 1 mu + E; 旋转不改变 ||mu||; SageAttention 用整序列均值 (在线不可得)
+   |
+§3 SealKV ---- 3.1 帧 = [BF16 sink P] [封存中段] [BF16 window W]; 每 B 步封一块, seal distance Delta; 算法 1
+   |           3.2 RHT -> 减块均值 -> 逐 token 标准差缩放 -> Viterbi; 式5 比特数
+   |           3.3 attention 读码: 式6 (logit 里加 q.mu 项), 式7 (value 均值是每块一次 rank-1 更新); 表查找 kernel
+   |
+§4 评测 ------ 4.1 Qwen3 x6 任务 (图6/表7)  4.2 RULER 64K (表3,4)  4.3 WikiText-2 KL (图7)  4.4 SWE-bench/tau2 (表2)
+   |           4.5 GPT-OSS + BMS 加到三个基线 (表5)  4.6 换 QTIP-1MAD 码本 (表6)  4.7 kernel + vLLM 吞吐 (图8, 表14-16)
+   |
+附录 --------- A 完整表 + 带保护基线 (A.2) + TurboQuant 默认配置 (A.3)  C 服务协议 + 含 prefill 吞吐  D 生成长度
+              E 消融 (E.2 逐项, E.4 BMS vs 整序列均值)  H 实现细节 + 整 cache 内存 (H.3)
+#+end_example
+
+** 段落分类（Agent 判断，读者可覆盖）
+
+- [骨] 摘要；§1 第三到五段（"三者兼得"断言与两个洞见）；§2.1 的 L=16 对 L=10 取舍；§2.2 的 X = 1 mu + E 与 "旋转保持 ||mu||"；§3.1 的帧结构；§3.2 的 BMS 与式 (5)；§3.3 的式 (6)(7)；§4.7 吞吐。
+- [肌] 表 1；§4.1-4.6 的全部表；附录 A、B、C、D、E、H。
+- [筋] §5 相关工作；§6 局限（短，但内容很实）；§7 结论；声明。
+
+* 逐段伴读记录
+
+** 第 1 段："三者兼得"的断言（骨，摘要 + §1）
+
+*** 翻译
+
+直译层：Compression pays off only if it combines high quality, low memory use, and fast serving, yet existing quantization methods sacrifice at least one: they require offline calibration, lose accuracy at low bit widths, or save memory without a measured speedup. We introduce SealKV, the first KV-cache compression method that achieves all three.
+压缩只有同时做到高质量、低内存、快服务才值得；现有量化方法至少牺牲其中一个：要离线校准、低比特掉点、或省了内存却没有实测加速。SealKV 是第一个三者兼得的 KV cache 压缩方法。
+
+意译层：注意这里三条性质不是一个量，而是三个各有各的证据：质量靠 Qwen3 / GPT-OSS 的精度表，内存靠 bits/value，速度靠 H100 上的 Qwen3-8B vLLM 吞吐。"first" 的范围是"论文评测过的那几个方法"。
+
+点睛层（"calibration-free" 的意思）：这里是指"没有离线校准数据 / 没有按 checkpoint 拟合的参数"——旋转（固定 seed 的 RHT）与码本（用高斯目标穷举出来的常数）都与模型无关，均值与 scale 在线估计（附录 F、H）。这与 OSCAR 那类"每个 checkpoint 离线算旋转"是不同的。
+
+*** 结构标注
+
+核心论点（问题陈述）。后面三节分别对应三条性质：§2-3.2 是质量与内存的手段，§3.3 与 §4.7 是速度。
+
+*** 注疏
+
+（对手，逆光）"first to achieve all three" 要成立，需要在同一个配置上同时满足三条。我按论文自己的数字对了一下，三条并不总是落在同一个配置上：
+
+| 配置 | 质量 (Qwen3 六任务均值 vs BF16) | 内存 (sealed 区) | 64K 峰值吞吐 vs BF16 |
+|---|---|---|---|
+| K4V4 | 4B +0.09 / 8B -0.60 / 14B +0.68 | 4.41 bit, 3.63x | 2.81x |
+| K4V2 | -0.02 / -0.19 / +0.44 | 3.41 bit, 4.69x | 3.08x |
+| K2V2 | -3.81 / -2.35 / -0.37 | 2.41 bit, 6.65x | 3.44x |
+
+（3.63x / 4.69x / 6.65x 是我的重算：16 / 4.41、16 / 3.41、16 / 2.41；论文写 3.6x、4.7x、6.6x。）
+也就是说：最高的 3.44x 与最大的 6.6x 属于 K2V2，而 K2V2 在 4B 上掉 3.81 分、8B 上掉 2.35 分；"effectively lossless"（摘要原话）只覆盖 3-4 bit 的配置，速度 2.81x 到 3.08x。
+还有两处要自己留意：(1) K3V3 与表 7 里的部分结果跑的是"reference quantizer"，不是融合 kernel（附录 H：只有 K4V4 / K4V2 / K2V2 有 fused kernel），所以 K3V3 的质量数字没有对应的服务速度；(2) 论文只在 RULER 64K（表 3）里明确说 "SealKV runs in the served backend"，表 7 的推理 / 编码任务来自哪条实现，文中没写清，不确定。
+
+另外，"至多两个" 这条对比里被评测的基线，三条性质的覆盖并不全：KIVI 没有任何吞吐测量；NVFP4 没有吞吐测量；FP8 KV（生产里最常见的 baseline）只出现在 GPT-OSS 的质量表（表 5），没有吞吐对比。所以 "ahead of all evaluated baselines" 的"evaluated"只有 SAW-INT4、OSCAR、TurboQuant 三个有速度数字。
+
+*** 碰撞记录
+
+问题：如果把"三者兼得"改写成"在 K4V4 / K4V2 上同时满足，在 K2V2 上以 0.4 到 3.8 分的质量代价换到最高的内存与速度"，论文的贡献是变小了，还是变准确了？
+压力测试：改写后的版本仍然是个强结果（4 bit 下 3x 级速度而且质量与 BF16 在噪声内），只是它不再是"2 bit 也无损"。摘要里 "losing as little as 0.37 points on Qwen3-14B" 是三个尺寸里最好的一个；结论里给的是 0.37 到 3.81 的范围。
+
+** 第 2 段：CPTC 与"短窗口便宜得多"（骨，§2.1）
+
+*** 翻译
+
+直译层：Computed Permutation Trellis Coding (CPTC) codes a vector z in R^T as a circular bitstream c in {0,1}^{bT} whose L-bit window advances b bits per value ... [式 1] ... the reduced trellis has 2^{L-b} states and 2^b branches per state, giving O(T 2^L) search work.
+CPTC 把长度 T 的向量编成一个循环比特流 c（共 bT 位），每个值由一个 L 位的窗口通过一张重建表 C_L 解码，窗口每个值前进 b 位；编码用 Viterbi，状态数 2^{L-b}，每状态 2^b 条分支，总搜索量 O(T 2^L)。
+
+意译层：把 b 位/值的码看成一条比特带，相邻两个值读到的窗口互相重叠 L-b 位。重叠就是"联合量化"：一个值的码字选择会限制邻居，Viterbi 找整条带的最优。窗口越长越接近率失真极限，但搜索量 2^L 指数增长。
+
+点睛层："effective bits" 是论文自己的度量：b_eff = -(1/2) log2(D)，D 是单位方差高斯源上的 MSE。D_min(b) = 2^{-2b}，所以 b_eff 等于 b 就是到达率失真下界。这是理论上的"码有多好"，与下游任务精度之间还隔着 RHT 是否真能把 KV 变高斯。
+
+*** 结构标注
+
+核心论点之一（洞见 (a)）：窗口长短对质量不敏感、对成本指数敏感。
+
+*** 注疏
+
+（源流，背光）trellis coded quantization 来自 Marcellin & Fischer 1990；QTIP（Tseng et al. 2024）把它用到权重量化，但权重是离线一次性编码，所以窗口选 16 没问题。SealKV 的贡献是认清"在线编码要付 2^L 的账"并把 L 降到 10。
+
+重算（我的重算）：2^(16-10) = 64x ✓；码本 2^16 个 BF16 = 128 KiB，2^10 个 BF16 = 2 KiB ✓。表 1 的 3.93 - 3.79 = 0.14 ✓。
+
+（对手，逆光）表 1 只给了 4 bit 的有效比特（"four-bit quantizers on a Gaussian source"），并且 L=10 那一行是 10^6 个高斯样本、T=128（附录 G）。
+但最亮眼的 2 bit 配置（K2V2）也用 L=10，其 b=2 时的有效比特没有在文中给出；状态数在 b=2 时是 256、b=4 时是 64，窗口"重叠度"不同，4 bit 上损失 0.14 不能直接外推到 2 bit（不确定，论文没给）。
+另外 L=10 的全部证据是 4 bit 的一行：窗口 16 -> 10 之间没有给出完整曲线（比如 L=12, 14），所以"在 L=10 拐点"这件事没有被扫描过。
+
+*** 碰撞记录
+
+问题：L=10 在 b=2 时每个值的 Viterbi 代价还是 2^10 = 1024 次转移（附录 G 的说法），但码字却只有 2 bit；这时窗口 10 位里含 5 个符号，窗口重叠率 80%。2 bit 的有效比特在 L=10 上是多少？
+压力测试：论文里有一个间接证据：表 20（KL，已含 RHT + BMS(BF16) + sink）里 2 bit 的 CPTC 是 19.2e-3、INT 是 573.9e-3，30 倍的差距；4 bit 的 CPTC 是 1.53e-3、INT 是 2.31e-3，只有 1.5 倍。所以 trellis 在 2 bit 的价值远大于 4 bit，这与它的理论定位一致，但那是对 INT 的比较，不是对 L=16 的比较。
+
+** 第 3 段：共享通道偏移与 BMS（骨，§2.2 + §3.2 + 附录 E.4）
+
+*** 翻译
+
+直译层：... we observe, neighboring tokens share a per-channel offset that rotation redistributes but cannot remove. ... Because tokens are sealed in complete blocks, SealKV measures the offset once and subtracts it (block-mean subtraction, BMS), reserving precision for token-specific variation.
+我们观察到，相邻 token 共享一个按通道的偏移；旋转只会重新分配它、去不掉。因为 token 是整块封存的，SealKV 可以对整块量一次这个偏移并减掉（BMS），把精度留给 token 特有的变化。
+
+式 (2)(3) 的意思：X (B x D) = 1 mu + E，mu 是每通道均值，||X||_F^2 = ||E||_F^2 + B ||mu||_2^2。R^T R = I 时 ||mu R|| = ||mu||，所以 RHT 搬动偏移的能量但不会消灭它。
+
+意译层：逐 token 的 scale（按每行标准差归一）只能处理"每个 token 大小不同"，处理不了"每个通道上有一条所有 token 共有的常数"。这条常数在每个 token 里都占着码字的动态范围。把它拿出来单独存一份（每块一份）以后，残差更接近零均值高斯，而 CPTC 的码本就是为 N(0, sigma^2) 做的。
+
+*** 结构标注
+
+核心论点（洞见 (b)，也是"封存"这个动作的理由）。注意因果顺序：因为封存才能有块均值，而不是因为需要块均值才封存。
+
+*** 注疏
+
+（同构，侧光）这与 KIVI 的"按通道量化 key"是同一类事实的不同处理：KIVI 把通道偏移折进标量网格的零点（论文 §5 的说法），SealKV 把它显式取出。SageAttention 减的是整序列的 key 均值，在生成阶段拿不到。
+
+重算（我的重算，对照论文 E.4）：16-token 块均值在 Qwen3-8B 上去掉 71% 的 key 能量、26% 的 value 能量，整序列均值只去 48% 与 9.5%。作为参照：如果 16 个 token 的 D=128 向量彼此独立、零均值，一个 16 token 的样本均值只会"吃掉" 1/16 = 6.25% 的能量，所以 71% 与 26% 不是偶然的。这条证据比图 2 更有分量：图 2（逐通道 RMS 对标准差）展示的是整条轨迹上的偏移，只能说明"存在偏移"，不能说明"偏移是块局部的"；块局部性靠 E.4 的 71% 对 48%。
+我对成因的猜测（不确定，论文没有验证）：key 是 RoPE 之后再旋转的，低频通道在相邻位置上几乎不变，这类缓变分量天然是"邻居共享"的。
+
+（对手，逆光）表 21 的比较有一处比特不对等，值得自己看一眼：
+
+| 均值扣除方式 | 在线可得 | 4 bit 档比特 | KL (x1e-3) | 2 bit 档比特 | KL (x1e-3) |
+|---|---|---|---|---|---|
+| 无 | 是 | 4.125 | 3.630 | 2.125 | 1724.8 |
+| 整序列 K 均值 (SageAttention 式, oracle) | 否 | 4.127 | 1.978 | 2.127 | 33.64 |
+| 整序列 K、V 均值 (oracle) | 否 | 4.129 | 1.946 | 2.129 | 33.46 |
+| 因果滑动 K、V 均值，按块存 | 是 | 5.125 | 1.880 | 3.125 | 32.79 |
+| BMS，逐块 K、V 均值 (SealKV) | 是 | 5.125 | 1.532 | 3.125 | 19.17 |
+
+论文说 "BMS has 23% lower KL than the SageAttention-style mean at 4 bits and 43% lower at 2 bits"：我的重算 1 - 1.532/1.978 = 22.5%，1 - 19.17/33.64 = 43.0%，数字对得上；
+但 BMS 那行用的是 BF16 均值，每值多花 1.0 bit（5.125 对 4.127），oracle 行几乎不花。所以这两个数是"多花 1 bit 的 BMS" 对"几乎不花的 oracle"。比特对等的行只有"因果滑动均值"，对它 BMS 的优势是 18.5%（4 bit）与 41.5%（2 bit）（我的重算）。论文也承认"因果均值花同样的比特并落在 oracle 旁边"，所以"块局部性是原因"这条结论是站得住的，只是 23% 与 43% 这两个头条数字夹带了 1 bit。
+同理，"BMS 使 KL 在 2 bit 降 90x" 是 1724.8 / 19.17 = 90.0（我的重算），分母那一档比分子多 1.0 bit；而 E.2 的 "46.6x / 20.3x" 同样是"整套配方（BF16 均值）对 INT 基线"。
+服务里的 INT4 均值只花 0.28 bit（附录 H：4.5 bit 的记录 / 16 = 0.28），附录 E.3 说换成 NVFP4 / INT4 均值 KL "几乎不变"，所以真实代价小得多；但上面这些大倍数是在 BF16 均值那一档量出来的。
+
+*** 碰撞记录
+
+问题：2 bit 档里"无 BMS"的 KL 是 1724.8e-3，这个基线几乎是崩的。"BMS 降 90x"有多少是"救回一个崩溃的基线"，有多少是"相对一个合理 2 bit 基线的提升"？
+压力测试：表 20 提供了合理一点的对照：RHT + INT + BMS(BF16) 在 2 bit 的 KL 是 573.9e-3（比 None 旋转的 216.3e-3 还差，原因论文没解释，不确定），而 RHT + CPTC + BMS 是 19.2e-3。所以在"含 BMS 的前提下" CPTC 对 INT 的 30 倍才是 trellis 的贡献，BMS 的贡献要对着"CPTC 无 BMS"的 1724.8e-3 读，那一行是我认为论文里最该补一条 b=3 无 BMS 对照的地方（3.125 bit 能买到 b=3，不用 BMS）。
+
+** 第 4 段：帧结构、sink 与 window（肌，§3.1 + 附录 A.2 / H / H.3）
+
+*** 翻译
+
+直译层：The cache of each KV head is stored as a frame of three regions: a BF16 sink of the first P positions, a BF16 recent window of the last W, and the sealed middle between them ... on Qwen3-8B and AIME-25, the first 16 tokens are 1.5% of the cache but 38% of the attention-output error under two-bit key quantization.
+每个 KV head 的 cache 由三段组成：前 P 个位置的 BF16 sink、最后 W 个位置的 BF16 recent window、以及夹在中间的封存区。前 16 个 token 只占 cache 的 1.5%，却占了 2 bit key 量化下 attention 输出误差的 38%。
+
+意译层：所谓"封存"：每 B 步，找出 N - Delta 起始的那个块（Delta 在 B 与 W 之间），整块编码一次。window 同时是"暂存区"：块没凑齐之前只能留在 BF16 里。served 配置：B=16，P=128，W=256，seal distance Delta=226（附录 H：实现成每步编一个位置，结果与整块封存逐位一致）。
+
+*** 结构标注
+
+方法的工程骨架。这里有两个不属于 trellis 或 BMS 的质量来源：sink 与 window 的 BF16 保护，下一条注疏讲它们对基线比较的影响。
+
+*** 注疏
+
+（对手，逆光）基线保护不对等。附录 A.2 自己承认：SealKV 保留 128 token BF16 sink + 256 token BF16 window，而主表（表 7）里的 SAW-INT4、NVFP4、TurboQuant 对每个 token 都量化。作者随后在 LongBench 与推理任务上重跑了 SAW-INT4 和 TurboQuant K3V3，加上同样的 sink / window（表 9）。我对着表 9 读到：
+
+| Qwen3 | LongBench 4B / 8B / 14B | 推理均值 4B / 8B / 14B | 比特 |
+|---|---|---|---|
+| SAW-INT4 + 保护 | 51.44 / 53.28 / 55.77 | 69.76 / 73.85 / 75.61 | 4.25 |
+| SealKV K4V2 | 51.77 / 53.42 / 56.39 | 70.49 / 74.21 / 75.60 | 3.41 |
+| 差 (K4V2 - SAW) | +0.33 / +0.14 / +0.62 | +0.73 / +0.36 / -0.01 | -0.84 |
+
+（差值是我的重算。）所以在公平保护下，3 bit 的 K4V2 与 4.25 bit 的 SAW-INT4 平手，差值在评测噪声以内（表 9 没给不确定度）；SealKV 的 4 bit 优势是"同等质量下少 0.84 bit"（约 20% 的内存），不是"更高的精度"。这个结论和论文 A.2 自己的话一致（"matches or beats protected SAW-INT4 with 0.84 fewer bits/value"），但与图 6 / 表 7 给人的"SealKV 高于所有压缩基线"的印象有距离。
+还有一处：A.2 的保护只加到 SAW-INT4 与 TurboQuant（与 KL 里的 NVFP4）；NVFP4 没有在任务精度上重跑，OSCAR 按其作者的默认（自带 64 sink + 256 window）。
+
+内存的口径：头条 6.6x 只数封存区（2.41 bit）。附录 H.3 把 BF16 的 sink/window 也算进去：K2V2 在 4K 是 4.35x、16K 是 5.87x、64K 是 6.44x（我的重算：按 sink 128 + window 256 = 384 token 估算，4K、16K、32K、64K 分别 4.35x、5.87x、6.24x、6.44x，与表 23 吻合）。4K 时 TurboQuant K3V3 (4.92x) 与 KIVI-2 (4.70x) 都比 K2V2 小。这一点论文是写明的，不算隐瞒，但摘要里的 6.6x 要在 >=64K 才接近。
+
+*** 碰撞记录
+
+问题：sink 的 38% 误差份额是在 "2 bit key 量化" 一个设置下量出来的（Qwen3-8B、AIME-25）。128 个 token 的 BF16 sink 是不是对所有量化器都等价有益？换句话说，"保护"是 SealKV 的特性，还是任何 KV 量化都该有的默认项？
+压力测试：附录 E.2 里 sink 单独把 4 bit INT 的 KL 降到基线的 48.0%；表 10 里 SAW-INT4 加保护的 KL 是 3.29e-3，而正文图 7 的 SAW-INT4 是 3.3e-3，几乎没变（不确定：图 7 里的 SAW 是否已经带保护，文中没说）；NVFP4 从 1.34e-2 降到 5.77e-3（我读自表 10 与 §4.3）。所以保护对不同基线的效果不一样，"保护"是个值得单独列项的混杂因素。
+
+** 第 5 段：融合 kernel——attention 读码，不读值（骨，§3.3 + 附录 H.1）
+
+*** 翻译
+
+直译层：The reconstruction is linear in the stored data, so it can be substituted into the q'K'^T and PV' contractions and fused with them, and the dequantized cache is never materialized. [式 6、7] ... the key-mean product q' . mu_j^K is computed once per block ... the value mean enters as one rank-1 update per block, weighted by the attention mass of its sealed tokens, which the online softmax accumulates anyway.
+重建式 x_hat = a_t C_L[w(c_t)] + mu_hat 对存储的量是线性的，所以可以直接代入 q'K'^T 与 PV' 的乘积里，反量化后的 cache 不必落地。key 的均值项每块只算一次 q'.mu；value 的均值是每块一次 rank-1 更新，权重就是该块里封存 token 的注意力质量之和，而这个量 online softmax 本来就在累加。
+
+意译层：BMS 在读路径上几乎免费：logits 里多加一项常数（每块一个），输出里多加一个"块注意力质量 x 块均值"。
+
+*** 结构标注
+
+核心论点（速度那一条的方法部分）。这一段的价值在于把"均值"与"逐 token 的码"拆开，使读路径的额外指令是每块一次而不是每 token 一次。
+
+*** 注疏
+
+（对手，逆光）kernel 受限于指令发射而不是 HBM：附录 H.1 在 batch 64、32K 的 K4V4 上实测 2.29 TB/s（HBM 峰值的 68%），NCU 报 72.5% 发射槽利用率，每个 32-token stage 约 1,314 条指令里 768 条（58%）是三指令的查表（shift、mask、shared-memory load）。
+所以 §4.7 说的"K2V2 比 K4V4 少读 45% 的字节（我的重算 1 - 2.41/4.41 = 45%），但速度只相差不超过 12%"并不奇怪：瓶颈在查表而不是带宽。论文 §6 自己也写成了主要局限，并说在 Trainium 4（CPTC 在数据通路里原生解码）上这个开销会消失；换言之，当前 H100 上的速度是 CPTC 在通用 GPU 上"软件查表"版本的速度。
+
+同一个节点，论文给了一个很有用的对照（表 16）：作者自己写的"speed-of-light" INT4 融合 attention 在 64K x batch 32 上是 FA3 的 3.50x，SealKV K4V4 是 2.66x，也就是 trellis 这条路在 kernel 层大约付出 24% 的速度（我的重算 2.66 / 3.50 = 0.76）；CPTC "只反量化" kernel 是 2.78x。这个对照是诚实的，因为它表明在同一套 kernel 工程水平下，标量 INT4 的 kernel 更快；SealKV 买到的是更好的质量 / 比特比（INT4 若无 RHT + 保护，质量不行，见表 7 的 "Naive INT4" 全零行，那一行是个很弱的对照，信息量很低）。
+另外"at most 10% slower than CPTC dequantize-only attention"这句话在 batch 32 成立（64K x 32：2.66 对 2.78，慢 4%），但在 32K x batch 1 是 0.68 对 0.80，慢 15%（表 16，我的重算），所以这个"至多 10%"是对大 batch 形状说的。
+
+*** 碰撞记录
+
+问题：BF16 的 sink + window（384 token）通过 "stream BF16 straight into the same fragments" 在同一个 kernel 里读，在 4K 上下文里占 9% 的 token，在 64K 上占 0.6%。短上下文的加速上限是不是被它压低了？
+压力测试：表 15 的 K4V4：4K x batch 32 是 2.11x，64K x 32 是 2.66x，1M x 32 是 2.58x；趋势与"短上下文里固定的 BF16 / 开销占比更大"一致，但 4K 到 16K 的增长也同时包含了 kernel 并行度（每个 SM 的 stage 数）的变化，我没法把两个因素拆开（不确定）。
+
+** 第 6 段：实验设置（肌，§4 + 附录 A、C）
+
+模型与任务：Qwen3-4B/8B/14B，GPQA-Diamond、HumanEval、AIME-25、AIME-26、MATH-500、32K 多 key NIAH（100 个 prompt），LongBench 六个子任务；GPT-OSS-20B/120B 做迁移；Qwen3-Coder-30B-A3B 做 SWE-bench Verified 与 tau2-bench。基线：NVFP4、SAW-INT4、KIVI、TurboQuant、OSCAR（只有 Qwen3-8B 能跑，因为要校准）、BF16、FP8、"naive INT4"。硬件：一张 H100（精度 / 吞吐 / kernel），含 prefill 的吞吐在一张 H200。
+运行次数（附录 C，Accuracy setup）：BF16 与 SealKV 的 AIME 是 8 个种子，GPQA-D / HumanEval / MATH-500 是 4 个，NIAH 是 1 次 100 样本；KIVI 在 AIME-25 / AIME-26 / GPQA-D 上是 4 次，HumanEval / MATH-500 上是 2 次，NIAH 1 次。其他基线（NVFP4、SAW、TurboQuant、OSCAR）的运行次数文中没写，不确定。
+采样：temperature 0.6，top-p 0.95，top-k 20，生成上限 32,768。
+
+以上 1 段在支持骨架段 1、7 的主张。要点：(1) 表 7 的每格报 "standard deviation across runs"；(2) NIAH 是单次 100 样本，二项标准误本身就是 ±2.4（p=0.94）到 ±4.3（p=0.75）；(3) SealKV 与 KIVI 的运行次数不同，KIVI 的 AIME 分数噪声更大。
+
+** 第 7 段：质量主结果（骨，§4.1 + 表 7）
+
+表 7（我重算过每个六任务均值，都对得上论文；下表只摘 K2V2 与几个基线）：
+
+| 模型 | BF16 | NVFP4 4.50 | SAW-INT4 4.25 | KIVI 3.00 | OSCAR 3.00 | SealKV K2V2 2.41 | K4V2 3.41 | K4V4 4.41 |
+|---|---|---|---|---|---|---|---|---|
+| 4B | 78.20 | 76.50 | 75.71 | 67.43 | - | 74.39 (-3.81) | 78.18 | 78.29 |
+| 8B | 80.01 | 78.75 | 79.13 | 76.39 | 74.93 | 77.66 (-2.35) | 79.83 | 79.42 |
+| 14B | 81.85 | 82.06 | 82.06 | 80.07 | - | 81.48 (-0.37) | 82.29 | 82.53 |
+
+*** 注疏
+
+（对手，逆光）三点：
+
+(1) 2 bit 的任务损失主要来自 NIAH。我的重算：K2V2 在 4B 上 NIAH 是 75 对 BF16 的 94，掉 19 分，除以 6 个任务摊进均值是 3.17，占 -3.81 的 83%；8B 上 NIAH 88 对 99，摊进均值 1.83，占 -2.35 的 78%；14B 上 NIAH 98 对 99，只占 0.17。
+也就是说，2 bit 的损失集中在 32K 多 key 检索这一项，推理 / 编码任务上 K2V2 与 BF16 的差在噪声以内；而 NIAH 在这里是 1 次 100 样本。这与摘要里"state-of-the-art at two"并不矛盾，但"loses 3.81 / 2.35 / 0.37 mean-accuracy points" 这三个数的来源不是均匀的。
+
+(2) 噪声量级。我用表 7 的下标（当作多次运行的标准差，除以 sqrt(运行次数)）加 NIAH 的二项标准误，粗估六任务均值的标准误（我的估算，只是量级）：4B BF16 约 0.75、K2V2 约 0.86；8B 约 0.47 / 0.80；14B 约 0.44 / 0.58。BF16 对 K2V2 的差的标准误是 1.14 / 0.93 / 0.73。
+所以：4B 的 -3.81 约 3.3 sigma，8B 的 -2.35 约 2.5 sigma，14B 的 -0.37 约 0.5 sigma。"在 14B 只损失 0.37" 与"在 14B 上没有可测的损失"是不能区分的；14B 上 K3V3 (+0.58)、K4V2 (+0.44)、K4V4 (+0.68) 全部高于 BF16，也是同一个噪声带的表现。
+
+(3) 3-4 bit 的"高于所有压缩基线"在 8B / 14B 上低于测量分辨率：14B 上 NVFP4 与 SAW-INT4 都是 82.06，SealKV 是 82.29 到 82.53（差 0.2 到 0.5）；8B 上 SAW 79.13 对 K4V4 79.42 / K4V2 79.83。这些差比上面估的标准误（0.4 到 0.8）还小。4B 上的差（SAW 75.71，对 K4V2 78.18）比较清楚，但那主要来自 HumanEval（88.87 对 94.36）。并且第 4 段已经说明，在公平保护下 SAW-INT4 与 K4V2 平手。
+
+（对手，逆光）关于 2 bit 的基线。KIVI 是 3.00 bit，OSCAR 是 3.00 bit（8B），都比 SealKV 的 2.41 多；所以"K2V2 在每个模型上都超过 KIVI"是在 SealKV 少用比特的前提下成立的，这对 SealKV 有利而不是不利。需要小心的是幅度：8B 上 77.66 对 76.39，差 1.27，约 1 个标准误；4B 上 74.39 对 67.43（差 7）与 OSCAR 在 8B 上 -2.73 才是明显的差。OSCAR 只在 8B 上有数，所以"对校准类方法"的证据只有一个模型。
+整个 Table 7 里 KIVI 的 4B 是 67.43，主要由 NIAH 56 贡献（对 BF16 94），HumanEval 91.16 也比 SealKV 低；而 KIVI 的 14B 是 80.07（-1.78）。KIVI 对模型尺寸的敏感性比 SealKV 大，"3.00 对 2.41 bit"的两条曲线在 14B 上几乎重合。
+
+*** 碰撞记录
+
+问题：如果你的目标是 2 bit 下的长上下文检索（NIAH），K2V2 在 4B / 8B 上掉 19 / 11 分，这属于"可接受的 2 bit 损失"吗？
+压力测试：作者的最强回应大概是：BF16 sink + window 之外的 99% token 都是 2 bit，却只掉 11 分，而 KIVI 在同一 NIAH 上掉 38 / 12 分（4B 56，8B 87），OSCAR 在 8B 掉 12 分（87）。这个回应成立；但它是一个"相对基线"的论证，不是"绝对可用"的论证。
+
+** 第 8 段：长上下文、KL 与 agentic（肌，§4.2-4.4 + 表 2、3、4、附录 D）
+
+RULER 64K（Qwen3-8B，YaRN x4，每个任务 100 个 prompt）：表 3 的五任务均值我重算对得上：BF16 86.5（=(77.0+98.8+92.5+87.8+76.3)/5=86.48）、K4V4 85.86、K4V2 85.46、K2V2 85.62。
+100 个 prompt 的二项标准误在 p=0.77 时是 ±4.2（我的估算），所以"within about one point"是真的，但也意味着任何单项 1 到 3 分的差都不可分辨（例如 NIAH multi-key 上 78.0 对 BF16 77.0、SQuAD 上 K4V2 72.4 对 BF16 76.3）。表 4 的基线差距（SAW -2.2、OSCAR -13.3、TurboQuant K3V3 -75.6）里，OSCAR 与 TurboQuant 是可分辨的，SAW 的 -2.2 与 SealKV 的 -0.6 之间的 1.6 分不是。
+TurboQuant 的 10.9：表 4 的基线"configured as in Table 7"，即 TurboQuant 对所有层量化。附录 A.3 表明 vLLM 默认保留首尾各两层 BF16（均 4.61 bit）后，8B 的 32K NIAH-MK 从 29 升到 89，LongBench 从 30.21 升到 51.00。所以 RULER 64K 里"TurboQuant 掉到 10.9"这一格是最不利的配置；论文没有用 vLLM 默认配置重跑 64K RULER（不确定是否值得，我只指出这一点）。
+
+KL（WikiText-2，Qwen3-8B）：65,504 个计分位置、"32 个文本块"（附录 E.4），65,504 / 32 = 2047（我的重算），所以每块约 2K token。此时 384 个 BF16 的 sink + window 占上下文最多约 19%，KL 对长上下文里的量化误差累积看得很少；基线若无保护，会被不对等地惩罚（表 10 里加了保护的基线已经缩小了这个差距）。
+数字一致性：§4.3 写 "approximately 4.41 bits ... 1.6e-3"，表 10 里 SealKV K4V4 是 4.38 bit、1.52e-3，附录 E.3 说服务用的 INT4 均值给出 1.51e-3；应是不同均值格式（profile 用 NVFP4 均值，服务用 INT4 均值）的结果，但文中没有逐项说明（不确定）。另一处：§4.3 说"在 2.41 bit/value 下 KL 为 1.9e-2，低于 OSCAR 的 3.8e-2"，而附录 E.2 把 1.9e-2 写在 3.125 bit（BF16 均值）那一档。这两处比特口径对不上，我无法判断服务格式的 2.41 bit 下是否也是 1.9e-2（E.3 暗示相近）。
+
+Agentic（Qwen3-Coder-30B-A3B，K4V4 4.41 bit 为主）：SWE-bench Verified 500 个实例，K4V4 22.6% 对 BF16 23.2%；二项标准误约 1.9（我的重算 sqrt(0.232 * 0.768 / 500) = 1.89），与表里的 ±1.9 对得上，说明 SWE 那一列的下标就是单次运行的二项标准误。tau2 的 airline 只有 50 个任务（x4 次试验），BF16 的 ±5.0；K2V2 在 airline 上 35.5 对 43.0，掉 7.5，仍在 ±5.0 与 ±3.4 的区间内。论文只对 BF16 做配对检验（"no compressed arm differs significantly from BF16"），在 50 个任务的规模上这条结论的检出力很低；对 NVFP4，"every SealKV setting beats NVFP4 on all three"，例如 airline 上 K2V2 35.5 对 NVFP4 34.5、retail 上 35.1 对 33.1，差在 ±3 以内，只有 SWE 的 22.4 / 23.4 / 22.6 对 18.6 是比较清楚的。
+附录 D 值得读：K4V4 在 SWE-bench 上的平均输出 token 是 BF16 的 1.13 倍（p90 是 1.31 倍），airline 上平均 1.11 倍；SAW 与 NVFP4 更长，所以 SealKV "最接近"，但仍有 11% 到 13% 的输出膨胀。这会在端到端的"每任务成本"里吃掉一部分吞吐收益；论文没有把它换算出来。
+agentic 只测了 4 bit 档（与结论里 "four-bit results hold on ... multi-turn agentic tasks" 一致），2 bit 档只有 SWE / retail 的一条描述（"Lower budgets hold on SWE-bench and retail but degrade airline"）。
+
+** 第 9 段：GPT-OSS 与"BMS 让三个量化器最多 +32 分"（骨，§4.5 + 表 5、12、13）
+
+*** 翻译
+
+直译层：To test whether the channel mean matters beyond CPTC, we add BMS to each baseline at +0.25 bits/value; BMS improves all 30 model-quantizer-metric combinations: on GPT-OSS-120B, AIME-25 gains 16.7-18.3 points and 32K retrieval 20.2-32.2 ...
+为检验通道均值是否在 CPTC 之外也有用，我们给每个基线加上 BMS（每值 +0.25 bit）；30 个 模型 x 量化器 x 指标 的组合全部改善：GPT-OSS-120B 上 AIME-25 提高 16.7 到 18.3 分，32K 检索提高 20.2 到 32.2 分。
+
+*** 结构标注
+
+核心论点的外部检验：BMS 是否独立于 CPTC 起作用。
+
+*** 注疏
+
+（对手，逆光）"up to 32 points" 是不是一个孤立的异常格？按表 13 看不是：120B 32K 检索上三个量化器分别是 +20.2（SAW）、+24.7（TurboQuant）、+32.2（NVFP4）；16K 是 +10.7 / +14.6 / +23.7；AIME 是 +17.5 / +16.7 / +18.3。每个量化器都改善，所以不是单点离群。
+但 32.2 之所以大，是因为 NVFP4 的基线本身崩得最厉害：120B 的 32K 检索 48.2（BF16 是 83.9）。+32.2 之后是 80.4，仍低于 BF16 的 83.9。所以这个数衡量的是"基线有多坏"，不是"BMS 的上限"。
+
+四个需要自己判断的点：
+(1) 保护不对等的问题在这里再次出现。GPT-OSS 的基线（SAW、TQ-4bit、NVFP4）有没有 sink / window，文中没写；A.2 的"带保护基线"只覆盖 Qwen3，且附录 H 只说 GPT-OSS 的 128 token 滑窗层保持 BF16。SealKV 在 Qwen3 上用 128 sink + 256 window。
+如果 GPT-OSS 上的基线没有保护而 SealKV 有，那么表 5 里 "SealKV 对未修改基线" 的差距包含保护的贡献，BMS 的 +BMS 行是更干净的比较。
+(2) +BMS 之后差距缩小：120B 上，SealKV 的 AIME 94.2、32K 检索 83.0，对应 +BMS 的 SAW 90.8 / 81.3、TQ 90.0 / 80.4、NVFP4 88.3 / 80.4，剩下的差是 1.7 到 5.9 分（我的重算，AIME 与 32K 检索）；KL 上 SealKV 0.088 对 +BMS 基线 0.131 到 0.142。所以 GPT-OSS 上"SealKV 对三个基线的优势"的大头来自 BMS（加可能的保护），CPTC 本身的份额较小。
+(3) 比特不对等：+BMS 行每值多 0.25 bit（20B 上 0.27）。论文没有"同样多出 0.25 bit 给基线的 payload 或 scale"的对照，所以 +BMS 到底胜过"多花 0.25 bit 的朴素做法"并未显示（尽管 4.25 到 4.50 bit 能买到的东西很有限，我倾向相信 BMS 的作用）。
+(4) 噪声。我数了一下：表 13 的 24 个非 KL 格里，有 4 个格的增益小于基线自己 ±（表 12）的 2 倍，全部是 GPQA（20B：+2.0 对 ±2.1、+3.8 对 ±2.2、+2.2 对 ±2.2；120B：+3.0 对 ±1.9）。"improves all 30" 是方向全部为正，不等于 30 格都显著（我的粗数；表 12 的 ± 没有说明是标准差还是标准误，不确定）。KL 的 6 格全部明显下降。
+
+一个顺带的异常：表 5 的 FP8 行在 20B 上 AIME 85.0、KLD 0.068，比 4.52 bit 的 SealKV（90.8 / 0.047）还差；8 bit 的 KV 比 4.5 bit 差，要么 FP8 基线的配置偏朴素（没有说是否用了校准 scale），要么该基准的噪声比我以为的大，我无法判断（不确定）。
+
+*** 碰撞记录
+
+问题：BMS 在 GPT-OSS 上对"带学习式 attention sink 的模型"可能格外重要（块均值同时吸收了 sink 位置的大偏移？）。这是 BMS 的通用性，还是这个模型族的特例？
+压力测试：论文在 Qwen3 上也量了 BMS 的作用（表 20、21），所以不是 GPT-OSS 独有；但 Qwen3 上的 BMS 增益是用 KL 量的（4 bit 降 2.4x），在 4 bit 任务精度上 Qwen3 的基线本身就接近 BF16，量不出差别。能够检验"跨模型族"的只有 GPT-OSS 这一个表，我认为证据量有限（2 个模型，一个家族）。
+
+** 第 10 段：吞吐 3.44x 到底在测什么（骨，§4.7 + 表 14、15、16、17、18）
+
+*** 翻译
+
+直译层：... we serve Qwen3-8B at 16/32/64K context with 512 generated tokens per request, normalized to each engine's strongest BF16. ... Peak gains grow with context as KV memory caps BF16's batch, from 2.35-2.65x at 16K to 2.81-3.44x at 64K, against at most 1.38x for SAW-INT4, 2x for OSCAR, and 0.24x for TurboQuant K3V3.
+Qwen3-8B，16/32/64K 上下文，每请求生成 512 个 token，按各引擎最强的 BF16 归一。峰值收益随上下文增长，因为 KV 内存限制了 BF16 的 batch：16K 是 2.35 到 2.65x，64K 是 2.81 到 3.44x，而 SAW-INT4 至多 1.38x，OSCAR 2x，TurboQuant K3V3 0.24x。
+
+意译层：这里的"峰值"是"每个引擎能装下的所有 batch 里吞吐最大的那个"，BF16 的峰值被 KV 池容量卡在很小的 batch（64K 上只有 5 条序列，附录 C 表 14 的标题），压缩后的引擎能把 batch 开大，所以比值既含"每步更快"也含"能同时服务更多请求"。
+
+*** 结构标注
+
+核心论点（速度那条的头条数字）。要读懂必须把"同 batch 的加速"与"容量带来的 batch 放大"分开。
+
+*** 注疏
+
+测量设置（附录 C）：Qwen3-8B、一张 H100 80GB、B 个相同的 prompt（15,336 / 31,248 / 63,144 token，所以生成 616 token 后上下文是约 16K / 32K / 64K）；用"616 token 生成与 104 token 生成之差"隔离恰好 512 个 decode 步；每个点测两次、交替；全 64K 都开 YaRN x4。重复误差低于 2%，两台相同机器上 40 个点的比值在 0.968 到 1.022。SealKV 是 vLLM 0.16 插件，所有编码在计时内（含 RHT、均值、在线封存）。
+这个测量设计是认真的，我没找到明显问题。几点我自己的读法：
+
+(1) 同 batch 的加速要比头条低得多（表 14）。64K 上，B=1 时 SealKV 是 0.91 / 0.90 / 0.93（K4V4 / K4V2 / K2V2），B=4 时是 1.45 / 1.49 / 1.51；32K 上 B=1 是 0.82，B=8 是 1.48 到 1.53，B=12 是 1.60 到 1.69。16K 上 B=24 是 1.62 到 1.70。
+也就是说单请求（B=1）的解码在 64K 以内比 BF16 还慢（表 15 的 attention-only 同样：4K x B1 是 0.22x，64K x B1 是 0.92x，128K x B1 才到 1.32x）；论文题目的 "Faster LLM inference" 对"高并发长上下文吞吐"成立，对"单请求延迟"不成立（直到 ~100K 以上）。
+头条 2.81x 到 3.44x 里，约一半是同 batch 的每步加速（B=4 约 1.5x），另一半是"能开更大的 batch"。
+
+(2) 容量的合理性核对（我的估算，只是量级）：Qwen3-8B 的 KV 是 36 层 x 8 KV head x 128 x (K,V) x 2 字节 = 147,456 字节/token，64K 上每条序列约 9.0 GiB；H100 80GB 乘 0.93 再扣约 18 GB 权重与开销，KV 池约 56 GB，只够 5 条 64K 序列，与表 14 里 BF16 峰值在 5 条序列一致。K2V2 整 cache 在 64K 约 2.49 bit（附录 H.3），每条约 1.4 GiB，可以开到几十条。
+按"KV 读取主导"粗估，峰值吞吐约等于 attention kernel 加速（K2V2 的 2.9x 左右，表 16 的 64K x 32 是 2.83x）再乘上"大 batch 摊薄权重读取"的一个 ~1.2 的因子，约 3.4x，与论文的 3.44x 对得上。这说明 3.44x 在量级上是自洽的，同时说明峰值比值受 kernel 的加速上限（2.6x 到 2.9x）约束，2 bit 比 4 bit 多出来的 0.6x 主要来自容量。
+
+(3) 跨引擎比较。SAW-INT4 跑在其作者的 SGLang fork，OSCAR 跑在其作者的 SGLang tree，TurboQuant 跑在上游 vLLM 0.20.2，SealKV 在 vLLM 0.16 插件；每个比值除以各自引擎自己的 BF16（FA3 解码），所以不是绝对吞吐的比较，BF16 峰值互相很接近（64K：220 / 223 / 222 / 220 tokens/s），这点支持它们的可比性。
+但 GPU 内存占比不同：vLLM 的 SealKV 用 0.93，而 SAW fork 在 64K 用 0.80，OSCAR tree 用 0.80（其 BF16 用 0.90-0.93）。KV 池按我上面的估算会少约 18%（0.80 x 80 - 18 = 46 GB 对 56 GB），在容量主导的 64K 峰值比里这会压低 SAW / OSCAR 的比值；我无法估出到底压低多少（不确定）。
+OSCAR 的 2.00x 与 SealKV 的 3.44x 之间，同 batch 的差距（64K B=4：1.10 对 1.51）反映 kernel 差；容量差距上，OSCAR 服务配置约 2.50 bit、SealKV 整 cache 约 2.49 bit，字节量相近，所以剩下的差大概有一部分来自上面的内存占比（不确定，我无法拆开）。
+
+(4) TurboQuant 的 0.24x 是"实现"而不是"格式"的结论：论文引用 vLLM 博客说上游 TurboQuant kernel 比 BF16 慢，并明确 "a format designed without its kernel forfeits these savings"。所以这个对比说明的是 kernel 协同设计的重要性，而不是 TurboQuant 的编码在同等 kernel 工程投入下就一定慢。TurboQuant 也是在默认配置下跑的，附录 A.3 提到其默认配置会保留 4 层 BF16（4.61 bit）；吞吐表里的 K3V3 是否带这 4 层，文中写 "each at its released default configuration"，我无法确定。
+
+(5) 配对问题：图 1c 把 SAW-INT4 与 OSCAR 放在其"服务布局"（SAW 的 fork 存 FP32 scale / zero，4.50 bit；OSCAR 的服务配置是 128 通道一组，2.50 bit），而质量表里它们用 4.25 bit / 3.00 bit 的布局（附录 C 的 Baseline scope）。所以速度点与质量点不是同一个配置，这是对基线不利还是有利，取决于哪个布局更快、哪个更准，论文没有说。
+
+(6) 含 prefill 的数（附录 C.1，H200，不是 H100）：prefill 时间是 BF16 的 1.24 到 1.27x（我的重算：4.53/3.56 = 1.27、12.92/10.38 = 1.24、36.1/28.4 = 1.27、144.2/114.2 = 1.26，约每 prompt token 15 微秒的封存开销）；TTFT 因此变长约四分之一。含 prefill 的端到端峰值吞吐，生成 1K token 时只有 1.01 到 1.11x，生成 16K token 时才到 1.98 到 2.53x（表 18）。所以 3.44x 是"纯解码"的数字，对"长 prompt 短回答"的负载几乎没有收益。
+另外 H200 有 141 GB，BF16 的 batch 能开得更大，这与 H100 上的容量收益并不是同一个量。
+
+*** 碰撞记录
+
+问题："峰值吞吐"在真实服务里对应什么 SLO？当并发被延迟约束（每 token 延迟上限）而不是被 KV 容量约束时，SealKV 的 64K 收益是多少？
+压力测试：同 batch 的 1.45 到 1.51x（64K、B=4）更接近"在固定并发下"的收益；B=1 是 0.91 到 0.93。论文给了 batch 曲线（图 8c,d 与表 14），读者可以自己在 SLO 对应的 batch 上读数，但头条数字只选了峰值。
+
+** 第 11 段：局限与结论（筋，§6、§7）
+
+作者从 §4.7 过渡到局限：主要的系统瓶颈是软件查表重建，省的 HBM 流量被每值一次的 shared-memory 查找封顶；在 Trainium 4（CPTC 在数据通路里按 FP4 吞吐原生解码）上开销消失。
+我补充几条论文没有写进"局限"一节、但散落在附录里的范围限定：
+- served backend 只支持 D = T = 128 与 (bK,bV) in {(4,4),(4,2),(2,2)}；GPT-OSS（D=64）的结果来自 reference quantizer（附录 H）。
+- 吞吐只在一个模型（Qwen3-8B，GQA，8 个 KV head，D=128）、一张 H100 上测；没有 MoE、MLA、TP>1、前缀缓存、投机解码的结果（附录 H.2 只有一句话：支持 slot mapping、CUDA graph、continuous batching；是否支持 prefix caching / chunked prefill 文中没写，不确定）。
+- 64K 吞吐用 B 条相同 prompt；是否关掉了前缀缓存没有明说，但"池装不下 B 条完整序列"的描述暗示关掉了（不确定）。
+- kernel 用了 NVIDIA 特定指令（mma.sync、cp.async、ldmatrix、ex2.approx、ld.global.nc.v4），不是可移植代码。
+- 作者之一（Balın）是 CPTC 的作者，亚马逊 Annapurna 是 Trainium 4 的厂商；代码"upon publication"才放出，所以目前所有数字都是自报。
+
+* 全文复盘
+
+** 理解轨迹
+
+- 通过：封存（凑齐块再编码）-> 块均值可得 -> 读路径只加每块一次的项，这一条逻辑链清楚且成立（式 6、7 是线性展开，我对了一遍，没有发现问题）；L=16 -> 10 的编码代价与码本大小（64x、128 KiB -> 2 KiB）；kernel 受发射指令限制这个观察与 K2V2 / K4V4 速度差不多一致；表 7 / 表 3 / 表 23 / 表 16 里我能重算的数都对得上。
+- 停留：2 bit 配置到底有多"无损"——质量代价集中在 NIAH，14B 的 -0.37 在噪声内，4B / 8B 是真实的 2 到 4 分；L=10 在 b=2 上的有效比特没有报；BMS 的头条倍数（23%、43%、90x、46.6x）夹带 1 bit；GPT-OSS 上基线是否带保护。
+- 抵抗：摘要里的 "first to achieve all three ... ahead of all evaluated baselines"：三条性质没有落在同一个配置上；速度对比只有三个基线有数；头条 2.81x / 3.44x 是峰值而非同 batch，且 B=1 慢于 BF16；"state-of-the-art at two" 的对手是 3.00 bit 的 KIVI 与只有一个模型的 OSCAR。
+
+** 读后一句话
+
+（非交互，由我代拟，读者可覆盖）"封存 + 块均值"是一个真有内容的点（块局部性有独立证据，E.4 的 71% 对 48%），但它的 headline 收益大多是"3-4 bit 下少 0.8 bit、峰值吞吐里一半来自容量"，2 bit 的结论应该读作"NIAH 上损失 11 到 19 分、其余任务基本不掉"。
+
+** 终局问题
+
+如果 BMS 的价值是"块局部均值"，那么块长 B=16 是不是个被忽略的自由度？论文只用 B=16（附录 E 的所有消融 B=16 固定），均值精度（BF16 / NVFP8 / NVFP4 / INT4）扫过了，块长没有扫。
+B 更小，均值更"局部"、减得更准，但每值摊到的均值比特（beta_mu + 16/D + pi）/ B 变大，窗口里 BF16 暂存也变少；B 更大则反之。最优 B 会不会随上下文位置（RoPE 低频通道变化的尺度）或模型而变？这个问题在 E.4 的 71% 对 48% 之间有答案的影子：16 token 的块比整序列局部，但是否比 4 token 的块更局部，没有数据。
+
+** 术语表
+
+| 英文 | 中文 | 本文含义 | 出现位置 |
+|---|---|---|---|
+| sealing / sealed block | 封存 / 封存块 | 等一个 B-token 块凑齐后整块只编码一次；封存区的 token 不再改动 | 摘要、§3.1 |
+| BMS (block-mean subtraction) | 块均值扣除 | 对已旋转的完整块算每通道均值，存一份（INT4 码 + BF16 scale），残差再编码 | §2.2、§3.2 |
+| CPTC | 计算式置换 trellis 编码 | 循环比特流 + L 位滑窗 + 由两个 16 位常数算出的重建表，Viterbi 编码 | §2.1、附录 F |
+| trellis window L | trellis 窗口 | 每个值解码所读的比特数；搜索量 O(T 2^L)；SealKV 取 10 | §2.1 |
+| effective bits | 有效比特 | -(1/2) log2 MSE（单位方差高斯源），4.00 对应 4 bit 的率失真下界 | 表 1 |
+| RHT | 随机 Hadamard 旋转 | R = H_D diag(s)，按 D=128 的 +-1 矩阵，一次 BF16 tensor core 乘法；缓存里的向量不再重旋 | §3.2 |
+| sink / window | 前缀保护 / 近期窗口 | 前 128 与最近 256 个 token 保持 BF16 | §3.1、附录 H |
+| seal distance (Delta) | 封存距离 | 块在窗口里停留多少步后才被封存（served: 226） | §3.1 |
+| fused dequant-attention | 融合反量化 attention | 码本查表结果直接作为 tensor core 操作数，不写回 HBM | §3.3 |
+| K4V2 | K4V2 | key 4 bit、value 2 bit，3.41 bit/value | §4 |
+| peak decode throughput | 峰值解码吞吐 | 引擎能装下的所有 batch 中的最大 decode tokens/s，除以同引擎最强 BF16 | §4.7、表 14 |
+| KL divergence | KL 散度 | 对 BF16 KV 的教师强制 KL（WikiText-2，约 2K 的块） | §4.3 |
+
+** 下一步线索
+
+- CPTC 本体：arXiv 2611.22019（Balın, "Computed permutation trellis coding"）；它说明 L=16 到 L=10 的损失与 b=2 的有效比特，本文没有给 b=2 的数。我没有读它，不下判断。
+- 直接对手与其服务数字：SAW-INT4 (arXiv 2604.19157)、OSCAR (arXiv 2605.17757)、TurboQuant (Zandieh et al. 2026，vLLM 博客 Kurtić et al. 2026-05-11)。本仓库里若已有解读，可并排看同 batch 的数；我没有核对 interpretations/ 下是否有。
+- 论文自己指向的缺口：§6 的 Trainium 4 原生解码；以及 B 的扫描（上面终局问题）。后者我没有在论文外找到后续工作，不编造。
+
+* 我读到的疑点
+
+1. "first to achieve all three" 的三条性质不在同一配置上：最高吞吐 3.44x 与 6.6x 是 K2V2（4B / 8B 掉 3.81 / 2.35），"lossless" 是 3-4 bit（速度 2.81x 到 3.08x）。K3V3 无 fused kernel；表 7 的推理任务是否用了服务 kernel 文中没写清。
+2. 速度对比里有数的基线只有 SAW-INT4、OSCAR、TurboQuant；KIVI、NVFP4、FP8 KV 没有吞吐。生产里最常见的对照（vLLM FP8 KV）缺失。
+3. 头条 2.81x / 3.44x 是峰值（BF16 在 64K 只能开 5 条序列）。同 batch：64K B=4 是 1.45 到 1.51x，B=1 是 0.91 到 0.93x；含 prefill、1K 生成的端到端（H200）只有 1.01 到 1.11x。
+4. 跨引擎比较里 SAW / OSCAR 的 GPU 内存占比是 0.80（SealKV 0.93），会压低它们在容量主导的 64K 峰值比；TurboQuant 的 0.24x 是上游 kernel 的实现问题，不是格式结论；图 1c 的速度点与质量点用的不是同一个存储布局（SAW 4.50 对 4.25，OSCAR 2.50 对 3.00）。
+5. 基线保护不对等：SealKV 有 128 sink + 256 window 的 BF16；主表基线没有。公平保护下（表 9）SAW-INT4 (4.25 bit) 与 K4V2 (3.41 bit) 平手，优势是 0.84 bit。GPT-OSS 上基线有没有保护文中没写。
+6. 噪声：六任务均值的标准误我估约 0.4 到 0.9（我的估算），14B 的 -0.37、3-4 bit 对 NVFP4 / SAW 的 0.2 到 0.5 都在噪声内；NIAH 是单次 100 样本；RULER 64K 每任务 100 个 prompt（标准误约 4）；SWE-bench 的 ±1.9 就是二项标准误；tau2 airline 只有 50 个任务；表 9 与表 10 没有不确定度。
+7. 2 bit 的损失集中在 NIAH（4B 占 -3.81 的 83%，8B 占 -2.35 的 78%，我的重算），14B 几乎没有。
+8. BMS 的头条倍数夹带比特：表 21 的 "23% / 43%" 与 "90x" 与 E.2 的 "46.6x / 20.3x" 用的是 BF16 均值（多 1.0 bit），对手却几乎不花；比特对等的对照是因果滑动均值（18.5% / 41.5%）。服务格式的均值只花 0.28 bit。
+9. "up to 32 points" 不是单点离群（120B 上三个量化器在 32K 检索各 +20.2 / +24.7 / +32.2），但 32.2 对应 NVFP4 崩到 48.2 的基线；+BMS 之后 SealKV 对基线仍领先 1.7 到 5.9 分；表 13 有 4 个格的增益在基线 ± 的 2 倍以内（全是 GPQA）；FP8 在 20B 上比 4.5 bit 的 SealKV 还差，原因不明。
+10. L=10 的损失（0.14 有效比特）只在 4 bit 给了；K2V2 用的 b=2 没有对应数；L=10 没有扫描其它窗口长度。
+11. 小的不一致：§4.3 的 "4.41 bit / 1.6e-3" 与表 10 的 "4.38 bit / 1.52e-3"；§4.3 的 "2.41 bit 下 1.9e-2" 与 E.2 的 "3.125 bit 下 1.9e-2"；"at most 10% slower than CPTC dequantize-only" 在 32K x batch 1 是 15%（我的重算）。
+12. 表 4 的 TurboQuant 10.9 用的是"全层量化"的最不利配置；附录 A.3 显示 vLLM 默认（4 层 BF16）在 8B 的 32K NIAH-MK 是 89 对 29。64K RULER 没有用默认配置重跑。
+13. 表 7 的 "Naive INT4" 在所有任务上都是 0.00（含 HumanEval、MATH-500），是个信息量很低的对照，不能当作"标量 INT4"的代表。
+14. 代码未放出；作者之一是 CPTC 的作者且所在公司是 CPTC 的硬件厂商；论文声明用了生成式 AI 辅助实现、可视化与稿件编辑（"AI use statement"）。
+
+* 对我们有用的部分
+
+- 对 Quark 的 KV cache 量化路径：BMS 是可以独立借用的小部件（每块 16 token、INT4 均值 + 一个 BF16 scale，每值约 0.28 bit；读路径只多"每块一个常数项"和"每块一次 rank-1 更新"）。论文自己的 GPT-OSS 实验把它加到 INT4 / NVFP4 / TurboQuant 上都有效，且不依赖 CPTC；先拿它在内部 INT / FP4 KV 方案上做 KL 与长上下文检索的 A/B，比引入 trellis 便宜得多。
+- sink + window 的 BF16 保护是另一个可以独立借用的项（表 9 / E.2 都表明它自己就能显著降 KL，且对不同基线的效果不同）；评估任何 KV 量化方案时应当把它作为单独的变量控制起来。
+- 不能直接借用的：fused kernel 是 NVIDIA 专用（mma.sync / cp.async / PTX），受限于 shared-memory 查表的指令发射；在 AMD 上 LDS 查表与 MFMA 的配合是否同样受限，我没有数据，不下判断。trellis 部分的收益（对 INT 约 1.5x 的 KL，4 bit；2 bit 约 30x）主要在 2 bit 档才大，如果我们的目标档是 4 bit，值得先看 RHT + BMS + 保护能拿到多少。
+- 验证方式：用"同 batch、同保护、同 kernel 工程水平"这三个口径比较，而不是论文的"峰值吞吐 / 未保护基线"；质量上把噪声带（六任务均值约 +-0.5 到 1）当作分辨率，3-4 bit 之间的小差不要解读。
