@@ -41,6 +41,7 @@ body:
         - kv_cache
         - pruning_distill
         - diffusion
+        - eval
         - trending
         - survey
         - not sure

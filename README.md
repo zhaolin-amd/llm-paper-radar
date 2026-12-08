@@ -2,7 +2,7 @@
 
 > Daily, automated digest of LLM compression and inference-optimization papers.
 
-A small pipeline that fetches papers from arXiv + HF Daily + OpenReview + watched authors, kills obvious off-topic locally with a keyword prefilter, scores the rest with Claude Sonnet 4.6 against a two-axis rubric (topic relevance × practicality), tags each survivor with one of eight topic buckets (PTQ / Low-bit / QAT / KV cache / Pruning & distillation / Diffusion / Trending / Survey & methodology), and renders two views: a compact **table-only README** for skimming and a **per-day detail page** with summaries, "why this paper" rationale, and related/compared methods. No numeric threshold — anything not hard-gated surfaces, with per-bucket caps controlling digest length. A single cron job keeps it running.
+A small pipeline that fetches papers from arXiv + HF Daily + OpenReview + watched authors, kills obvious off-topic locally with a keyword prefilter, scores the rest with Claude Sonnet 4.6 against a two-axis rubric (topic relevance × practicality), tags each survivor with one of nine topic buckets (PTQ / Low-bit / QAT / KV cache / Pruning & distillation / Diffusion / LLM evaluation / Trending / Survey & methodology), and renders two views: a compact **table-only README** for skimming and a **per-day detail page** with summaries, "why this paper" rationale, and related/compared methods. No numeric threshold — anything not hard-gated surfaces, with per-bucket caps controlling digest length. A single cron job keeps it running.
 
 [Today's digest](#-todays-digest) · [How papers are scored](#-how-papers-are-scored) · [Pipeline](#-pipeline) · [Setup your own radar](SETUP.md) · [Repo layout](#-repo-layout)
 
@@ -118,7 +118,7 @@ Sonnet returns a structured JSON breakdown which the orchestrator combines into 
 - **Unrelated topic** — RAG, agents, alignment, pure training, multimodal-w/o-compression
 - **Pure speculative decoding** — coupled spec + quant stays in scope, routed by primary contribution
 - **Pure review-article survey** — only enumerates prior methods, no new measurement (empirical comparisons → `survey` bucket instead)
-- **No bucket fit** — compression-adjacent but doesn't match any of the eight buckets
+- **No bucket fit** — compression-adjacent but doesn't match any of the nine buckets
 
 **Quality:**
 - **`practicality = 2`** — only 1 favorable practicality signal; deployment cost outweighs gain
@@ -133,7 +133,7 @@ Sonnet returns a structured JSON breakdown which the orchestrator combines into 
 
 ### Topic buckets and per-bucket caps
 
-Eight LLM-pickable buckets — seven strict compression buckets plus `trending` as a soft catch-all for compression-adjacent decoding-acceleration work. No `other` — papers that fit none get hard-gated. Caps in [`config.yaml`](config.yaml) → `render.topic_caps`:
+Nine LLM-pickable buckets — seven strict compression buckets, `eval` for LLM-evaluation methodology, plus `trending` as a soft catch-all for compression-adjacent decoding-acceleration work. No `other` — papers that fit none get hard-gated. Caps in [`config.yaml`](config.yaml) → `render.topic_caps`:
 
 | bucket | cap | what goes here |
 |---|---|---|
@@ -143,12 +143,14 @@ Eight LLM-pickable buckets — seven strict compression buckets plus `trending` 
 | **`kv_cache`** | 5 | KV cache compression where layout / eviction is the main contribution. KIVI, KVQuant, H2O, StreamingLLM |
 | **`pruning_distill`** | 3 | Pruning / sparsity / distillation with a deployable kernel path (N:M, MoE expert pruning, layer drop, SFT KD). Wanda, SparseGPT, Sheared LLaMA, MiniLLM |
 | **`diffusion`** | 3 | **Quantization only** on diffusion or flow-matching backbones. Step-distillation / pruning / sampling-trajectory / guidance methods → hard_gate. Q-Diffusion, SVDQuant, DiRotQ |
+| **`eval`** | 3 | **LLM evaluation methodology** — *how* to measure LLM / compressed-LLM quality: statistical tests for degradation, eval-noise / variance quantification, metrics beyond top-1 accuracy (divergence, flip rate), eval-cost reduction for reasoning models, benchmark-format pitfalls. New benchmark / leaderboard releases and LLM-as-judge studies still hard_gate. McNemar degradation test, Noise Floor of a Quantization Comparison, ACE-Compression |
 | **`trending`** | 3 | Compression-adjacent decoding-acceleration without a direct compression algorithm — parallel/dual-view drafters, spec-decoding frameworks. Use sparingly; routine EAGLE/Medusa still hard_gate. Orthrus, DFlash, PagedAttention (via milestone override) |
-| **`survey`** | 3 | Compression-method head-to-head OR compression-actionable measurement (empirical PTQ comparisons, outlier-bottleneck studies, calibration-data studies, eval methodology). Excludes infrastructure/energy benchmarks, downstream-property studies (bias/trust/CL), pure theory/position papers. Pure review surveys still hard_gate. |
+| **`survey`** | 3 | Compression-method head-to-head OR compression-actionable measurement (empirical PTQ comparisons, outlier-bottleneck studies, calibration-data studies). Eval methodology → `eval`. Excludes infrastructure/energy benchmarks, downstream-property studies (bias/trust/CL), pure theory/position papers. Pure review surveys still hard_gate. |
 
 **Tie-breaks**
 - Bit-width wins: 2-bit PTQ → `low_bits` (not `ptq`); 1.58-bit pretrained → `low_bits` (not `qat`)
 - Algorithm beats survey: new loss / rotation / datatype / calibration recipe → bucket by the algorithm even if the paper also benchmarks broadly. `survey` is only when measurement/methodology is *itself* the contribution.
+- Eval beats survey: if the contribution is a way to *measure* quality (test, metric, noise floor, eval protocol) rather than a comparison of compression methods → `eval`.
 
 **Caps scope:** the README compact table lists every surviving paper (no cap). Caps only gate which papers get a full detail block on the per-day digest page.
 
@@ -158,7 +160,7 @@ Eight LLM-pickable buckets — seven strict compression buckets plus `trending` 
 
 ### Table ordering
 
-**Bucket first** (PTQ → Low-bit → QAT → KV cache → Pruning & distillation → Diffusion → Trending → Survey), then composite within bucket:
+**Bucket first** (PTQ → Low-bit → QAT → KV cache → Pruning & distillation → Diffusion → LLM evaluation → Trending → Survey), then composite within bucket:
 
 ```
 composite   = relevance_score × 30 + heat_score

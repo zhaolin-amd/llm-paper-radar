@@ -47,7 +47,7 @@ SCORED_DIR = REPO_ROOT / "data" / "scored"
 SUMMARIZED_DIR = REPO_ROOT / "data" / "summarized"
 
 VALID_BUCKETS = {
-    "ptq", "low_bits", "qat", "kv_cache", "pruning_distill", "diffusion", "trending", "survey",
+    "ptq", "low_bits", "qat", "kv_cache", "pruning_distill", "diffusion", "eval", "trending", "survey",
 }
 
 # Header comments mark the start of each bucket section in seeds.yaml.
@@ -60,6 +60,7 @@ SECTION_HEADER = {
     "kv_cache":        "# ---- KV cache (secondary) ----",
     "pruning_distill": "# ---- Pruning & distillation (low priority, merged bucket) ----",
     "diffusion":       "# ---- Diffusion (low priority) ----",
+    "eval":            "# ---- LLM evaluation (methodology, low priority) ----",
     "survey":          "# ---- Survey / methodology (low priority) ----",
     "trending":        "# ---- Trending (compression-adjacent decoding-acceleration, no other bucket fits) ----",
 }

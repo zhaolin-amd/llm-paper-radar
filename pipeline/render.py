@@ -28,7 +28,7 @@ STAR_BONUS_CAP = 25.0
 # Bucket enum. Kept in sync with prompts/relevance.md and tests/test_render_grouping.py.
 # `trending` is the soft catch-all for compression-adjacent decoding-
 # acceleration work (parallel/dual-view drafters, etc.) that doesn't fit
-# the seven strict compression buckets; the LLM can pick it directly, and
+# the seven strict compression buckets or `eval`; the LLM can pick it directly, and
 # it's also the landing spot for manual overrides of hf_daily-popular papers.
 BUCKET_ORDER = [
     "ptq",
@@ -37,6 +37,7 @@ BUCKET_ORDER = [
     "kv_cache",
     "pruning_distill",
     "diffusion",
+    "eval",
     "trending",
     "survey",
 ]
@@ -47,6 +48,7 @@ BUCKET_TITLES = {
     "kv_cache": "KV cache",
     "pruning_distill": "Pruning & distillation",
     "diffusion": "Diffusion",
+    "eval": "LLM evaluation",
     "trending": "Trending",
     "survey": "Survey",
 }
@@ -58,6 +60,7 @@ BUCKET_TITLES_CN = {
     "kv_cache": "KV cache 压缩",
     "pruning_distill": "Pruning / 蒸馏",
     "diffusion": "Diffusion",
+    "eval": "LLM evaluation / 评估方法",
     "trending": "Trending / 高热度但未归桶",
     "survey": "Survey / 方法论与对比",
 }
@@ -70,6 +73,7 @@ BUCKET_TITLES_EN_DETAIL = {
     "kv_cache": "KV cache compression",
     "pruning_distill": "Pruning / distillation",
     "diffusion": "Diffusion",
+    "eval": "LLM evaluation / methodology",
     "trending": "Trending / high-heat, no bucket",
     "survey": "Survey / methodology & comparison",
 }
@@ -193,7 +197,7 @@ def _paper_river_block(p: Paper, paper_river_dir: Path | None, lang: str) -> str
     return f"{s['paper_river_header']}\n{s['paper_river_line'].format(link=link)}\n\n"
 
 # Sentinel returned by `_bucket_of` for papers whose `topic_bucket` is not
-# one of the eight valid values in BUCKET_ORDER. These papers should have
+# one of the valid values in BUCKET_ORDER. These papers should have
 # been hard-gated by the LLM, but defensively we still surface them in the
 # compact table while excluding them from the bucketed "Highlights" section.
 UNBUCKETED = "_unbucketed"
@@ -655,7 +659,7 @@ def _group_with_caps(
     papers: list[Paper], topic_caps: dict[str, int]
 ) -> dict[str, list[Paper]]:
     """Bucket sorted papers and apply per-bucket caps. Input order is preserved.
-    Papers whose bucket is not one of the eight valid values in BUCKET_ORDER
+    Papers whose bucket is not one of the valid values in BUCKET_ORDER
     are dropped from the bucketed view (they still appear in the compact table)."""
     grouped: dict[str, list[Paper]] = {b: [] for b in BUCKET_ORDER}
     for p in papers:
