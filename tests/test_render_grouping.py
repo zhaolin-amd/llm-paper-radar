@@ -76,6 +76,7 @@ def test_bucket_order_matches_bucket_enum():
         "kv_cache",
         "pruning_distill",
         "diffusion",
+        "eval",
         "survey",
         "trending",
     }

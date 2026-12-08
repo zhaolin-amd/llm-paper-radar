@@ -167,6 +167,7 @@ render:
     kv_cache: 5
     pruning_distill: 3
     diffusion: 3
+    eval: 3       # LLM evaluation methodology (split out of survey)
     trending: 3   # render-only manual-override bucket (e.g. Orthrus, DFlash)
     survey: 3
     _default: 2

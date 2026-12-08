@@ -4,9 +4,9 @@
 # as a running list of accepted seeds. `id`, `name`, and `category` are all
 # meaningful for that workflow.
 #
-# Categories mirror the bucket enum in prompts/relevance.md (eight buckets,
+# Categories mirror the bucket enum in prompts/relevance.md (nine buckets,
 # in BUCKET_ORDER):
-#   ptq, low_bits, qat, kv_cache, pruning_distill, diffusion, trending, survey
+#   ptq, low_bits, qat, kv_cache, pruning_distill, diffusion, eval, trending, survey
 # (trending = compression-adjacent decoding-acceleration work that doesn't
 # fit the seven strict compression buckets; LLM may pick it directly.)
 #
@@ -69,6 +69,9 @@ seeds:
   - { id: arXiv:2211.02048, name: PTQ4DM,      category: diffusion }
   - { id: arXiv:2411.05007, name: SVDQuant,    category: diffusion }
   - { id: arXiv:2605.16732, name: DiRotQ,      category: diffusion }   # rotation-aware INT4 quant for diffusion transformers, beats SVDQuant, deployable
+
+  # ---- LLM evaluation (methodology, low priority) ----
+  # No curated seeds yet — landing spot for scripts/seed_add.py.
 
   # ---- Survey / methodology (low priority) ----
   # No curated seeds yet — added so scripts/seed_add.py has a landing spot
