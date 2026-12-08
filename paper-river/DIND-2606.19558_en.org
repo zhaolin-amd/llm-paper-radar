@@ -1,0 +1,269 @@
+#+title:      Displacement Is Not Direction: Evaluating Fidelity Metrics for Quantized LLM Deployment
+#+date:       [2026-12-07 Mon 22:40]
+#+filetags:   :paper:river:en:
+#+identifier: 20261207T224000-en
+#+source:     https://arxiv.org/abs/2606.19558
+#+authors:    Miloš Nikolić, Ali Hadi Zadeh, Enrique Torres Sanchez, Andreas Moshovos (ByteShape, University of Toronto, Vector Institute)
+#+venue:      arXiv 2026-06-17 (cs.LG / cs.CL)
+
+* The Problem River
+
+There are tons of quantized models out there. How do you tell which one is better without running the full benchmark?
+
+Concretely: for the single model Qwen3.6-35B-A3B, the community has published hundreds of GGUF quantizations, from different publishers, with different calibration recipes and uneven quality. Running the full benchmark (code, tool calling, math, instruction following) on every one is too expensive, so people use cheap proxies: take the BF16 original as the reference and compute the *gap* between the quantized model and it -- perplexity (PPL), per-token KL divergence (KLD), top-1 agreement rate. The smaller the number, the better, by default.
+
+This chain of proxies has been patched three times. Each time, the previous ruler was found to measure inaccurately and was replaced:
+
+  - First ruler: *perplexity*. Everything looked normal, but it was found that a compressed model's PPL barely moved while its capability had already dropped.
+  - Second ruler: *how far from the original model* (KLD, flips, divergent token). Instead of looking at "what score it got", look at "how different it is from the original model".
+  - Third step (this paper): this "distance ruler" looks accurate over the full range, but *fails in the near-baseline region where people actually do their selection* -- because distance (displacement) is not direction.
+
+Over three years this line of work has really been answering one question:
+
+  *Can a cheap number that needs no downstream tasks actually rank quantized models for me?*
+
+* Source Map
+
+#+begin_example
+[2016] Merity et al. -- WikiText / Pointer Sentinel     [arXiv 1609.07843]
+  |  (the "standard exam hall" for perplexity; this paper's headline PPL/KLD still uses WikiText)
+  v
+[2022] Frantar -- GPTQ ; Dettmers -- LLM.int8(), 4-bit scaling laws
+  |  [2210.17323] [2208.07339] [2212.09720]
+  |  Problem seen: how to compress big models down
+  |  Hole left: evaluation was basically "PPL didn't go up / average accuracy didn't drop" (thin evidence, see below)
+  v
+[2021-2023] Non-LLM / early clues: Xu -- BERT loyalty [2109.03228]
+  |  Hendrycks -- MMLU [2009.03300]
+  |  Problem seen: same accuracy after compression != same behavior (already raised in the BERT era)
+  v
+[2023.10] Jaiswal et al. -- LLM-KICK                    [2310.01382]
+  |  Problem seen: PPL barely changes, knowledge-intensive tasks already collapsed
+  |  Solution: build a harder suite of downstream benchmarks
+  v
+[2023.11] Deiseroth et al. -- Divergent Token Metrics   [2311.01544]
+  |  Problem seen: PPL / average accuracy miss generation-quality degradation
+  |  Solution: look at where the "first diverging token" occurs
+  v
+[2023.11-2024.01] llama.cpp community -- Discussion #4110 / PR #5076  [not arXiv]
+  |  Problem seen: PPL is an inaccurate ruler for quantization loss
+  |  Solution: compare KL divergence + top-token agreement against fp16, built into the perplexity tool
+  v
+[2024.07] Dutta et al. -- Accuracy is Not All You Need  [2407.09141]
+  |  Problem seen: same accuracy, but the set of right/wrong questions is heavily reshuffled (flips)
+  |  Solution: flips + KLD as "distance metrics", correlated with MT-Bench
+  |  Hole left: measures "how far from the original model", never verified it can rank near-baseline quantizations
+  v
+[2026.06] Nikolić et al. -- Displacement Is Not Direction  <-- this paper
+  |  Problem seen: KLD correlates over the full range (rho -0.72/-0.86), collapses to 0 in the near-baseline region
+  |  Solution: silent zone + 14 variants + volume x direction decomposition of leapfrog/drop
+  v
+[2026.04-2026.10] Kong / Helcig / Rababah / Qamar / Felicio et al.
+     (each attacking some angle of KL: sensitivity, EAR, Correctness Agreement, JS/TV, flips-TV relation)
+#+end_example
+
+*Honest labeling*: the critiqued/inherited works this paper's own related work explicitly names are Dutta (the nearest predecessor, "closest prior art"), Jaiswal, and Deiseroth; Kurtic, Lee et al. are "comparative studies", not objects of critique. Layers 4-5 (the GPTQ era, WikiText) are background I inferred backwards from "which rulers this paper uses", not things the paper explicitly critiques, so the evidence there is *thin*. The llama.cpp branch is community practice, not a paper.
+
+* Evolutionary Narrative
+
+** Layer 5 | 2016-2022: The Ruler Came First -- Perplexity on WikiText, and "Average Accuracy"
+
+*** What Problem It Saw
+
+To compare language models you need a general score that doesn't depend on a specific task. Perplexity (how "surprised" the model is by test text) is that ruler, and WikiText (Merity et al., [[https://arxiv.org/abs/1609.07843][1609.07843]]) is the standard exam hall. On the other side, MMLU (Hendrycks et al., [[https://arxiv.org/abs/2009.03300][2009.03300]]) provided a "57-subject average accuracy" ruler.
+
+*** Its Solution
+
+There is no solution as such; these are *measurement infrastructure*. In the LLM compression era, the job of GPTQ (Frantar et al., [[https://arxiv.org/abs/2210.17323][2210.17323]]), LLM.int8() (Dettmers et al., [[https://arxiv.org/abs/2208.07339][2208.07339]]), and the 4-bit scaling laws (Dettmers & Zettlemoyer, [[https://arxiv.org/abs/2212.09720][2212.09720]]) was "how to compress it down", so evaluation naturally reused the existing rulers (from my impression of these papers, mainly PPL and zero-shot accuracy; this search only checked abstracts, not each paper's evaluation tables, *flagged as uncertain here*).
+
+*** Why It Works (and What New Holes It Left)
+
+It works because in the "compressed hard, dropped visibly" phase, any ruler can see the difference. The hole is right there: the rulers were validated on *large gaps*. Once quantization got good enough that everyone's models cluster near the original, nobody asked whether the ruler still works in that narrow band -- Jaiswal first asked the first half: can PPL really measure "capability"?
+
+** 2021 | A Forgotten Side Line: Xu et al.'s Loyalty
+
+*** What Problem It Saw
+
+BERT compression papers all took "accuracy was preserved" as the success criterion. Xu et al. ([[https://arxiv.org/abs/2109.03228][2109.03228]]) pointed out that equal accuracy does not mean the student resembles the teacher.
+
+*** Its Solution
+
+They proposed label loyalty and probability loyalty, directly measuring "how consistent the student's outputs are with the teacher's". This is the conceptual precursor of later flips and KLD; Dutta cites it by name in related work.
+
+*** Why It Works (and What New Holes It Left)
+
+It swapped evaluation from "how far from the ground-truth answer" to "how far from the original model", a change of viewpoint that the LLM community later rediscovered. The hole: that was BERT, with different scale and tasks, and nobody confirmed it holds for large models + generation tasks.
+
+** 2023.10 | LLM-KICK: PPL Unchanged, Knowledge Already Lost
+
+*** What Problem It Saw
+
+Jaiswal et al. ([[https://arxiv.org/abs/2310.01382][2310.01382]]) found that compression methods like SparseGPT, Wanda, and GPTQ boast "PPL barely went up", yet on knowledge-intensive QA, pruned models collapse at very low sparsity (25-30%). PPL fails worse on compressed models than on dense models.
+
+*** Its Solution
+
+They did not change the ruler but *changed the exam paper*: they built the LLM-KICK benchmark, a mix of knowledge-intensive, retrieval, summarization, and reasoning tasks, to measure capability directly.
+
+*** Why It Works (and What New Holes It Left)
+
+It proved "good PPL != good capability", opening the door for everyone after. But its answer is "go back and run downstream tasks", which is exactly the "can't afford it" problem from the opening of this paper: hundreds of quantized models can't each run the full benchmark. What is needed is a *cheap proxy that is more accurate than PPL*.
+
+** 2023.11 | Divergent Token Metrics: See Where Generation Starts to Diverge
+
+*** What Problem It Saw
+
+Deiseroth et al. ([[https://arxiv.org/abs/2311.01544][2311.01544]]) likewise argued that PPL and aggregate accuracy fail to capture the degradation of text generation after compression.
+
+*** Its Solution
+
+No averaging; instead look at *at which position the first token that differs from the original model appears* (FDTM). This measures "how far from the original model" inside the generation process, and uses it to guide pruning and quantization.
+
+*** Why It Works (and What New Holes It Left)
+
+More sensitive to generation than PPL. But it requires running generation and aligning positions, costing more than one forward pass computing a probability distribution; and what it validated is "can guide compression", not "can rank a pile of finished quantized models".
+
+** 2023.11-2024.01 | The llama.cpp Community: Swapping the Ruler in Practice First
+
+*** What Problem It Saw
+
+Outside papers, the community was doing the same thing. The claim in llama.cpp Discussion #4110 ([[https://github.com/ggml-org/llama.cpp/discussions/4110][link]], opened by kalomaze on 2023-11-17) is that PPL is an inaccurate ruler for quantization loss, that KL divergence against fp16 output probabilities tracks perceived quality loss more closely, and that one should also look at the top-5 token proportion.
+
+*** Its Solution
+
+Kawrakow's PR #5076 ([[https://github.com/ggml-org/llama.cpp/pull/5076][link]]) built KL divergence into llama.cpp: first save logits in fp16, then compute KLD and "Same top p" (top-1 agreement rate) for the quantized model. From then on, KLD / top-1 agreement became the default language in the open-source community for comparing GGUF quantizations.
+
+*** Why It Works (and What New Holes It Left)
+
+Cheap, one forward pass, no tasks to run, hence popular. But this is *practice first, without systematic validation*: how well it correlates with downstream benchmarks has never been statistically examined at scale across many tasks. That gap is exactly what this paper fills. (This branch is community discussion and a PR, not a paper; I did not find a corresponding arXiv paper.)
+
+** 2024.07 | Accuracy is Not All You Need: Flips -- Same Accuracy, but a Different Batch of Questions Answered Right
+
+*** What Problem It Saw
+
+Dutta et al. ([[https://arxiv.org/abs/2407.09141][2407.09141]], NeurIPS 2024) saw a strange phenomenon: after quantization MMLU accuracy barely changes, but *which questions are right and which are wrong* is heavily reshuffled. On a four-choice question, going from right to wrong is easy, while going from wrong to right has only a 1/3 chance, so the probability of the "total score unchanged" coincidence is not high, yet it really happens. They call this flips (the fraction of questions whose correctness state flips after quantization).
+
+*** Its Solution
+
+They split evaluation metrics into two classes: capability metrics (accuracy, perplexity) and distance metrics (flips, KLD). The paper shows:
+
+  - Across 7 tasks, various quantization schemes differ in accuracy by only 0-2%, but flips reach up to 13.6%;
+  - KLD is strongly correlated with flips;
+  - flips are highly correlated with free-form-generation MT-Bench scores (MT-Bench is from Zheng et al., [[https://arxiv.org/abs/2306.05685][2306.05685]]);
+  - and they argue perplexity is inherently insensitive to "symmetric noise", so PPL alone is insufficient.
+
+The conclusion: when evaluating compression, a distance metric for "how far from the original model" should be added.
+
+*** Why It Works (and What New Holes It Left)
+
+It gave "KLD is a good ruler" a systematic argument, and incidentally academized the llama.cpp community's practice. But what it argued is *accuracy is not enough, a distance metric is needed*; it did not answer the reverse question: *can a distance metric replace downstream benchmarks for ranking quantized models?* In particular:
+
+1. The samples concentrate on MMLU and multiple-choice questions, with no code, tool calling, or math -- tasks needing multi-token generation;
+2. A smaller distance metric being better implicitly assumes "close to the original model = high quality". But flips are *bidirectional*: wrong-to-right also counts as a flip;
+3. The cohort did not separately isolate the "near-baseline region".
+
+** 2026.06 | Displacement Is Not Direction: Distance Is Displacement, Not Direction
+
+*** What Problem It Saw
+
+This paper takes Dutta's baton and turns the problem into the version deployers actually face: *among dozens of quantizations that are all very close to BF16, is the one with the smaller KLD actually better?*
+
+*** Its Solution
+
+*Step 1: two cohorts, one shrinking region.* 28 Qwen3.6-35B-A3B (MoE) quantizations + 41 Devstral-Small-2-24B (dense, code-specialized) quantizations, run on HumanEval, LiveCodeBench, IFEval, BFCL, GSM8K, GSM8K-V, MMLU (Devstral adds MATH-500). Over the full range, the Spearman rho between KLD and the composite score is -0.72 (Qwen) and -0.86 (Devstral), both significant. The ruler looks great.
+
+*Step 2: cut out the silent zone.* Keeping only near-baseline quantizations (KLD <= 0.064 / 0.027), the correlation drops to +0.00 and -0.24 (p=0.36). The full-range correlation is propped up by the visibly broken quantizations. Once you only pick among the "good enough" ones, the ruler goes mute -- and this region is exactly where real selection happens.
+
+*Step 3: prove the ruler was not just chosen wrong.* 14 measurement variants (different KLD aggregations, PPL formulas, top-1 agreement rate, calibration corpora, context lengths) all collapse together, so it is not a matter of "just switch to a better KL".
+
+*Step 4: explain why.* Split Dutta's flips into two halves:
+  - leapfrog: quantized model right, BF16 wrong;
+  - drop: BF16 right, quantized model wrong.
+Then there is an identity:
+
+  score_q = score_ref + vol * (2f - 1) / N
+
+where vol = leapfrog + drop (total disagreement), and f = leapfrog / vol (the fraction of disagreement that improves). *Volume decides the magnitude; direction decides the sign.* In the silent zone, KLD is strongly correlated with volume (composite rho +0.94 / +0.55), and has only a weak, task-dependent relationship with direction. KLD measures "how large the displacement is", not "which way".
+
+*Step 5: push down to per-prompt.* On LiveCodeBench, the geometric-mean KLD ratio between failed and passed problems is only 1.08-1.22; using KLD to route prompts between two quantized models yields only 42.3-49.4% accuracy, not much better than a coin flip.
+
+*** Why It Works (and What New Holes It Left)
+
+This combines Dutta's "distance metrics are useful" with Jaiswal's "PPL lies" and pushes it into the most practical scenario: *a distance metric is a fault detector (it rings when something breaks), not a ranker (it cannot tell who is better when nothing is broken).* The engineering conclusion is straightforward: use KLD/PPL to screen out the visibly degraded, and rank among near-baseline ones with downstream benchmarks.
+
+Holes left (by my reading of the full paper; some are limitations the authors admit themselves):
+
+1. Only two model families, both GGUF (llama.cpp); the silent-zone thresholds (KLD <= 0.064 / 0.027) are set per cohort; Appendix C runs a robustness check with a "quality-defined" version, but they are not universal cross-model thresholds;
+2. Mostly non-thinking mode; the nature of direction on long-chain reasoning tasks is not systematically covered;
+3. The paper offers a diagnosis, not a replacement -- it does not propose "so what cheap metric should rank the near-baseline ones".
+
+* Frontier Extensions
+
+This paper went online in 2026-06, and within the following half year a batch of related work appeared on the KLD / flips line. The following are all arXiv entries I actually found, with only abstracts checked, and *without confirming paper by paper whether they cite this one*:
+
+- *Kong et al., A KL Lens on Quantization* ([[https://arxiv.org/abs/2604.13440][2604.13440]], 2026-04, earlier than this paper): in mixed-precision SSM-Transformers, uses KL for *forward sensitivity analysis*, arguing that KL reflects the quantization sensitivity of language modeling better than MSE/SQNR. This is the positive use of "KL as a guidance signal for compression", a different purpose from this paper's "KL as a ranking signal", and does not conflict.
+- *Helcig, Kurtic, Alistarh, Statistically-Lossless Quantization* ([[https://arxiv.org/abs/2605.02404][2605.02404]], 2026-05, earlier than this paper): splits "lossless" into task-lossless and distribution-lossless, and proposes Expected Acceptance Rate (EAR) as a distribution-level fidelity metric.
+- *Rababah et al., The Illusion of Equivalency* ([[https://arxiv.org/abs/2607.08734][2607.08734]], 2026-07): proposes Correctness Agreement (the intersection of questions answered correctly by the baseline and the quantized model), and finds behavior still shifts when accuracy and PPL are preserved, along the same path as Dutta's flips.
+- *Qamar et al., Accuracy is Not Enough* ([[https://arxiv.org/abs/2609.07664][2609.07664]], 2026-09): argues that KL is sensitive to near-zero probabilities and switches to full-vocabulary Jensen-Shannon and Total Variation distances.
+- *Felicio, How Divergence Becomes Decision Flips* ([[https://arxiv.org/abs/2610.00694][2610.00694]], 2026-09-30): on 802 compressed/perturbed copies of 19 open-source models, finds flip rate and total variation nearly one-to-one (median ratio 1.05), while KL converts to flips only through a square root and a coefficient that varies fourfold across models.
+- *ByteShape blog* ([[https://byteshape.com/blogs/Evaluating-Quantized-Models/part-2/][Part 2]], 2026-07-15, a popular version by one of this paper's authors, not a paper).
+
+Taken together, these show everyone is fixing the "distance metric" itself (switching to JS/TV, to EAR, to flips), while this paper is one of the few asking whether a distance metric *should* be used for ranking at all. Note the tension in direction: Qamar and Felicio argue that swapping in a better distance makes it more accurate; this paper's 14-variant collapse (including top-1 agreement rate) suggests that swapping the distance measure may not be enough, because the problem lies in the volume-vs-direction structure. This is my inference; the two sides have not directly engaged each other, *uncertain*.
+
+Where it most likely goes next:
+
+- *A direction-sensitive cheap metric*: since score is determined by volume and direction, can we find a signal that estimates direction without running the full benchmark (for example, estimating leapfrog/drop on a small labeled validation set)?
+- *Near-baseline-specific evaluation*: a narrow region like the silent zone needs a *small benchmark with high statistical power*, not a better distance.
+- *Reproduction across quantization formats*: this paper only does GGUF; whether the silent zone exists equally under microscaling formats like MXFP4/NVFP4 (see this repo's SOAR river) has no evidence yet.
+
+* One Diagram
+
+#+begin_example
+            "Ranking quantized models with a cheap number": three ruler swaps
+
+   range where  ^
+   ruler is     |
+   trustworthy  |
+   near-baseline|                                   [this paper 2026.06]
+   (silent      |                                    *  KLD rho~0 in silent zone
+   zone) must   |                                  /   volume strong, direction weak
+   also rank    |                                /     "distance != direction"
+                |                        [Dutta 2024.07]
+   can see the  |                            *  flips + KLD
+   difference   |                          /    same accuracy, right-set reshuffled
+   over the     |                 [llama.cpp KLD 2023.11-24]
+   full range   |                      *  community practice: PPL inaccurate, compare KL / top-1
+                |                    /
+                |        [Jaiswal 2023.10] [Deiseroth 2023.11]
+                |             *  PPL unchanged, capability dropped    *  first diverging token
+                |           /
+                |  [GPTQ / LLM.int8 / 4-bit scaling laws 2022]
+                |        *  PPL + average accuracy as ruler (thin evidence)
+                +-----------------------------------------------> time
+
+   ---------- shared DNA: "can we know which quantization is better without running the full benchmark" ----------
+
+   Ruler 1: perplexity     | Ruler 2: distance from original | Ruler 3: distance is only displacement
+   looks at "how confident | looks at "how different from    | must also look at the direction of change
+   the model itself is"    | BF16"                           | Next: direction-sensitive metrics
+   debunked by Jaiswal     | hit by this paper in near-      |
+                           | baseline region                 |
+#+end_example
+
+* Insights
+
+*What truly happened is not "yet another metric found to be inaccurate" but that "the applicable range of a ruler" was put on the table.*
+
+First shift (Jaiswal / Deiseroth): from *"how good is the model's own prediction" (PPL)* to *"how different the model's output is from the original model"*. Once it was clear that PPL is blind to symmetric noise, distance became the right quantity.
+
+Second shift (Dutta / llama.cpp): from *accuracy* to *flips / KLD*. Once it was clear that accuracy can mask a major reshuffle, "fidelity" became a first-class citizen.
+
+Third shift (this paper): from *"can this metric tell good from bad"* to *"can this metric still tell them apart in the range where I need to make my decision"*. A full-range correlation of -0.72 / -0.86 sounds great, but it is propped up by broken quantizations, while selection happens at the end that isn't broken.
+
+A deeper pattern: *"fidelity" and "quality" are two different things.* Fidelity measures the total amount of disagreement with the reference model (volume); quality also needs to know the sign of the disagreement (direction). A quantization that "faithfully replicates BF16's mistakes" (the HumanEval example in this paper's blog: the one with the lowest KLD actually scores lower, 0.945 vs 0.982) has the highest fidelity, but not necessarily the best quality. This distinction matters especially on tasks where BF16 itself is not perfect (code, math).
+
+* Takeaways
+
+1. *When you see "some metric correlates -0.8 with downstream", first ask: in which range was this correlation computed?* Full-range correlations are easily propped up by extreme points at both ends. The range where decisions are really made is often narrow, and there the correlation may be 0. From now on, whenever you use any proxy for ranking, cut out the range first and recompute.
+2. *Split "difference" into "magnitude" and "sign".* The identity score_q = score_ref + vol*(2f-1)/N is so simple it is almost trivial, but once it unpacks a mixed-together quantity, it immediately explains why KLD only governs magnitude. For many "metric A correlates with metric B" questions, first ask: which part does A measure?
+3. *"Treat the reference model as ground truth" is a hidden assumption.* All distance metrics assume BF16 is correct; once the reference model itself can be wrong, "close to it" does not mean "better". When evaluating compression methods, account separately for the reference model's errors and the errors introduced by compression (leapfrog vs drop).
+4. *The near-baseline region is the main battlefield of format wars like NVFP4 / MXFP4 / GGUF.* For work on formats or scale optimization (such as SOAR), when competing over 0.5 points, don't use PPL/KLD as the sole evidence; downstream benchmarks with confidence intervals, like this paper's, are needed. This is a direct reminder for this repo's radar scoring: papers that claim near-lossless using only PPL or KLD should be down-weighted.

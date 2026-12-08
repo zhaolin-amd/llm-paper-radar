@@ -1,0 +1,266 @@
+#+title:      Displacement Is Not Direction: Evaluating Fidelity Metrics for Quantized LLM Deployment
+#+date:       [2026-12-07 Mon 22:40]
+#+filetags:   :paper:river:
+#+identifier: 20261207T224000
+#+source:     https://arxiv.org/abs/2606.19558
+#+authors:    Miloš Nikolić, Ali Hadi Zadeh, Enrique Torres Sanchez, Andreas Moshovos (ByteShape, University of Toronto, Vector Institute)
+#+venue:      arXiv 2026-06-17 (cs.LG / cs.CL)
+
+* 问题之河
+
+量化出来的模型一大堆，怎么不跑完整 benchmark 就知道哪个更好？
+
+具体一点：Qwen3.6-35B-A3B 一个模型，社区就发了几百个 GGUF 量化版，不同发布者、不同校准配方、质量参差不齐。每个都跑一遍完整 benchmark（代码、工具调用、数学、指令遵循）太贵，于是大家用便宜的替身：拿 BF16 原模型当参考，算量化模型和它的 *差距* ——困惑度（PPL）、逐 token 的 KL 散度（KLD）、top-1 一致率。数字越小，就默认越好。
+
+这条替身链有三次"补丁"。每一次都是上一把尺子被发现量不准之后换的：
+
+  - 第一把尺子：*困惑度*。看起来一切正常，但被发现压缩模型 PPL 几乎不变，能力却已经掉了。
+  - 第二把尺子：*离原模型有多远*（KLD、flips、divergent token）。不看"考了多少分"，看"和原模型有多不一样"。
+  - 第三步（本篇）：这把"距离尺"在全量范围里看起来很准，但 *在大家真正要挑选的近基线区间里* 失灵——因为距离 (displacement) 不是方向 (direction)。
+
+三年来这条线其实一直在回答同一个问题：
+
+  *一个便宜的、不用跑下游任务的数字，到底能不能替我给量化模型排名？*
+
+* 溯源地图
+
+#+begin_example
+[2016] Merity et al. -- WikiText / Pointer Sentinel     [arXiv 1609.07843]
+  |  (困惑度的"标准考场"; 本文 headline PPL/KLD 仍用 WikiText)
+  v
+[2022] Frantar -- GPTQ ; Dettmers -- LLM.int8(), 4-bit 缩放律
+  |  [2210.17323] [2208.07339] [2212.09720]
+  |  看到的问题: 怎么把大模型压下去
+  |  留下的坑: 评测基本是 "PPL 没涨 / 平均准确率没掉" (线索较薄, 见下)
+  v
+[2021-2023] 非LLM/早期线索: Xu -- BERT loyalty [2109.03228]
+  |  Hendrycks -- MMLU [2009.03300]
+  |  看到的问题: 压缩后准确率不变 != 行为不变 (BERT 时代已有人提)
+  v
+[2023.10] Jaiswal et al. -- LLM-KICK                    [2310.01382]
+  |  看到的问题: PPL 几乎不变, 知识密集任务已崩
+  |  解法: 做一套更难的下游 benchmark
+  v
+[2023.11] Deiseroth et al. -- Divergent Token Metrics   [2311.01544]
+  |  看到的问题: PPL / 平均准确率抓不到生成质量的退化
+  |  解法: 看 "第一个分叉的 token" 在哪
+  v
+[2023.11-2024.01] llama.cpp 社区 -- Discussion #4110 / PR #5076  [非 arXiv]
+  |  看到的问题: PPL 当量化损失尺子不准
+  |  解法: 与 fp16 比较 KL 散度 + top-token 一致率, 内置进 perplexity 工具
+  v
+[2024.07] Dutta et al. -- Accuracy is Not All You Need  [2407.09141]
+  |  看到的问题: 准确率相同, 答对答错的题其实大换血 (flips)
+  |  解法: flips + KLD 当"距离指标", 与 MT-Bench 对应
+  |  留下的坑: 量的是"离原模型多远", 没验证它能不能给近基线量化排名
+  v
+[2026.06] Nikolić et al. -- Displacement Is Not Direction  <-- 本篇
+  |  看到的问题: KLD 在全量上相关 (rho -0.72/-0.86), 近基线区间塌到 0
+  |  解法: silent zone + 14 种变体 + leapfrog/drop 的 volume x direction 分解
+  v
+[2026.04-2026.10] Kong / Helcig / Rababah / Qamar / Felicio 等
+     (各自攻 KL 的某个角度: 敏感度、EAR、Correctness Agreement、JS/TV、flips-TV 关系)
+#+end_example
+
+*诚实标注*：本文自己 related work 里明确点名的批判/继承对象是 Dutta (最近前序，"closest prior art")、Jaiswal、Deiseroth；Kurtic、Lee 等是"对照式研究"，不是被批判对象。第 4-5 层 (GPTQ 时代、WikiText) 是我从"本文用了什么尺子"反推的背景，不是本文明确批判的对象，所以线索是 *薄* 的。llama.cpp 那一支是社区实践，不是论文。
+
+* 演化叙事
+
+** 第五层 | 2016-2022: 先有尺子——WikiText 上的困惑度，和 "平均准确率"
+
+*** 它看到了什么问题
+
+语言模型要比较好坏，需要一个不依赖具体任务的通用分数。困惑度（模型对测试文本有多"意外"）就是这把尺子，WikiText（Merity et al., [[https://arxiv.org/abs/1609.07843][1609.07843]]）是标准考场。另一边，MMLU（Hendrycks et al., [[https://arxiv.org/abs/2009.03300][2009.03300]]）给了一个"57 科平均准确率"的尺子。
+
+*** 它的解法
+
+没有什么解法，它们是 *度量基础设施*。到了 LLM 压缩时代，GPTQ（Frantar et al., [[https://arxiv.org/abs/2210.17323][2210.17323]]）、LLM.int8()（Dettmers et al., [[https://arxiv.org/abs/2208.07339][2208.07339]]）、4-bit 缩放律（Dettmers & Zettlemoyer, [[https://arxiv.org/abs/2212.09720][2212.09720]]）这些工作的任务是"怎么压得下去"，评估自然沿用已有尺子（据我对这些论文的印象主要是 PPL 与零样本准确率；本次检索只核对了摘要，没逐篇核对评测表，*此处标不确定*）。
+
+*** 为什么这招管用（以及哪里埋了新坑）
+
+管用，因为在"压得很狠、掉得很明显"的阶段，任何尺子都能看出差别。坑也就在这里：尺子是在 *大差距* 上被验证的。当量化做得足够好，大家的模型都挤在原模型附近，尺子在这个窄区间还灵不灵，没人问过——Jaiswal 先问的是第一半：PPL 到底量不量得出"能力"。
+
+** 2021 | 一条被忘记的旁线：Xu et al. 的 loyalty
+
+*** 它看到了什么问题
+
+BERT 压缩论文都拿"准确率保持住了"当成功标准。Xu 等人（[[https://arxiv.org/abs/2109.03228][2109.03228]]）指出：准确率一样不等于学生模型像老师。
+
+*** 它的解法
+
+提出 label loyalty 和 probability loyalty，直接量"学生和老师的输出一致程度"。这是后来 flips 和 KLD 的概念前身，Dutta 在 related work 里点名引用了它。
+
+*** 为什么这招管用（以及哪里埋了新坑）
+
+它把评估从"离标准答案多远"换成"离原模型多远"，这个视角转换后来被 LLM 圈重新发现。坑：当时是 BERT，规模、任务都不同，没人确认到大模型 + 生成任务上是否成立。
+
+** 2023.10 | LLM-KICK：PPL 不变，知识已丢
+
+*** 它看到了什么问题
+
+Jaiswal 等（[[https://arxiv.org/abs/2310.01382][2310.01382]]）发现：SparseGPT、Wanda、GPTQ 这些压缩方法吹的是"PPL 几乎没涨"，可一到知识密集的问答，剪枝模型在很低的稀疏度（25-30%）就崩了。PPL 在压缩模型上的失效比在稠密模型上更严重。
+
+*** 它的解法
+
+不改尺子，而是 *换考卷*：做了一套知识密集、检索、摘要、推理混合的 LLM-KICK benchmark，直接测能力。
+
+*** 为什么这招管用（以及哪里埋了新坑）
+
+它证明了"PPL 好 != 能力好"，给后面所有人开了口子。但它的答案是"回去跑下游任务"，这正是本文开头那个"跑不起"的问题：几百个量化版没法每个都跑完整 benchmark。需要的是 *便宜的、比 PPL 更准的* 替身。
+
+** 2023.11 | Divergent Token Metrics：看生成从哪里开始分叉
+
+*** 它看到了什么问题
+
+Deiseroth 等（[[https://arxiv.org/abs/2311.01544][2311.01544]]）同样认为 PPL 和聚合准确率抓不住压缩后文本生成的退化。
+
+*** 它的解法
+
+不平均，看 *第一个和原模型不同的 token 出现在第几个位置*（FDTM）。这是把"离原模型多远"放到生成过程里量，并用它指导剪枝和量化。
+
+*** 为什么这招管用（以及哪里埋了新坑）
+
+比 PPL 对生成更敏感。但它要跑生成、对齐位置，成本比一次前向算概率分布高；而且它验证的是"能指导压缩"，不是"能给一堆成品量化排名"。
+
+** 2023.11-2024.01 | llama.cpp 社区：先在实践里换了尺子
+
+*** 它看到了什么问题
+
+在论文之外，社区在做同样的事。llama.cpp Discussion #4110（[[https://github.com/ggml-org/llama.cpp/discussions/4110][链接]]，2023-11-17 kalomaze 开）的主张是：PPL 当量化损失的尺子不准，和 fp16 的输出概率比 KL 散度更贴近主观质量损失，并建议同时看 top-5 token 的比例。
+
+*** 它的解法
+
+Kawrakow 的 PR #5076（[[https://github.com/ggml-org/llama.cpp/pull/5076][链接]]）把 KL 散度做进了 llama.cpp：先用 fp16 存下 logits，再对量化模型算 KLD 和 "Same top p"（top-1 一致率）。从此 KLD / top-1 一致成了开源社区比较 GGUF 量化版的默认语言。
+
+*** 为什么这招管用（以及哪里埋了新坑）
+
+便宜、一次前向、不需要跑任务，所以流行。但这是 *实践先行、没有系统验证*：它到底跟下游 benchmark 多相关，没人在大批量、多任务上做过统计。这个空白正是本文要填的。（这一支是社区讨论和 PR，不是论文，我没找到对应的 arXiv 论文。）
+
+** 2024.07 | Accuracy is Not All You Need：flips——准确率一样，答对的题却换了一批
+
+*** 它看到了什么问题
+
+Dutta 等（[[https://arxiv.org/abs/2407.09141][2407.09141]]，NeurIPS 2024）看到一个怪现象：量化后 MMLU 准确率几乎不变，但 *哪些题答对、哪些答错* 大换血。四选一的题，答对变答错容易，答错变答对只有 1/3 概率，凑出"总分不变"的概率不高，却真的发生了。他们把这叫 flips（量化后答对状态翻转的比例）。
+
+*** 它的解法
+
+把评测拆成两类指标：capability metric（准确率、困惑度）和 distance metric（flips、KLD）。论文表明：
+
+  - 7 个任务上多种量化方案准确率只差 0-2%，但 flips 最高 13.6%；
+  - KLD 与 flips 强相关；
+  - flips 与自由生成的 MT-Bench 分数高度相关（MT-Bench 来自 Zheng et al., [[https://arxiv.org/abs/2306.05685][2306.05685]]）；
+  - 并论证困惑度对"对称噪声"天然不敏感，因此单看 PPL 不够。
+
+结论是：评估压缩，应当补上"离原模型多远"的距离指标。
+
+*** 为什么这招管用（以及哪里埋了新坑）
+
+它给"KLD 是好尺子"提供了系统论证，也顺带把 llama.cpp 社区的做法学术化了。但它论证的是 *准确率不够，需要距离指标*，没有回答反过来的问题：*距离指标能不能替代下游 benchmark 来给量化模型排名？* 尤其是：
+
+1. 样本集中在 MMLU 和多选题，没有代码、工具调用、数学这些需要多 token 生成的任务；
+2. 距离指标越小越好，隐含假设了"离原模型近 = 质量高"。但 flips 是 *双向* 的：答错变答对也算 flip；
+3. 队列里没有单独隔离"近基线区间"。
+
+** 2026.06 | Displacement Is Not Direction：距离是位移，不是方向
+
+*** 它看到了什么问题
+
+本文接过 Dutta 的棒，把问题换成部署者真正面对的版本：*几十个都离 BF16 很近的量化版，KLD 小的那个是不是更好？*
+
+*** 它的解法
+
+*第一步：两个队列，一个收缩的区间。* 28 个 Qwen3.6-35B-A3B（MoE）量化版 + 41 个 Devstral-Small-2-24B（稠密、代码专用）量化版，跑 HumanEval、LiveCodeBench、IFEval、BFCL、GSM8K、GSM8K-V、MMLU（Devstral 加 MATH-500）。全量范围看，KLD 与综合分数 Spearman rho 是 -0.72（Qwen）和 -0.86（Devstral），都显著。尺子看起来很好。
+
+*第二步：切出 silent zone。* 只留近基线的量化版（KLD <= 0.064 / 0.027），相关系数掉到 +0.00 和 -0.24（p=0.36）。全量相关性是被明显崩坏的量化版撑起来的。一旦只在"够好的"里挑，尺子就哑了——这个区间正是实际选型发生的地方。
+
+*第三步：证明不是尺子选错了。* 14 种测量变体（不同 KLD 聚合、PPL 公式、top-1 一致率、校准语料、上下文长度）全都一起塌，所以不是"换个更好的 KL 就行"。
+
+*第四步：解释为什么。* 把 Dutta 的 flips 拆成两半：
+  - leapfrog：量化模型对、BF16 错；
+  - drop：BF16 对、量化模型错。
+于是有一条恒等式：
+
+  score_q = score_ref + vol * (2f - 1) / N
+
+其中 vol = leapfrog + drop（分歧总量），f = leapfrog / vol（分歧中变好的比例）。*volume 决定幅度，direction 决定正负。* KLD 在 silent zone 里和 volume 强相关（综合 rho +0.94 / +0.55），和 direction 只有弱且依任务而定的关系。KLD 量到了"位移多大"，没量"朝哪边"。
+
+*第五步：往 per-prompt 推。* 在 LiveCodeBench 上，失败题与通过题的 KLD 几何平均比只有 1.08-1.22；用 KLD 在两个量化模型间路由 prompt，准确率只有 42.3-49.4%，不比抛硬币好多少。
+
+*** 为什么这招管用（以及哪里埋了新坑）
+
+这是把 Dutta 的"距离指标有用"和 Jaiswal 的"PPL 骗人"合在一起，推到最实用的场景里：*距离指标是故障探测器（坏了会响），不是排序器（没坏时分不出谁好）。* 工程结论很直接：KLD/PPL 用来筛掉明显退化的，近基线之间靠下游 benchmark 排。
+
+留下的坑（以我对全文的理解，部分是作者自己承认的局限）：
+
+1. 只有两个模型族、都是 GGUF（llama.cpp），silent zone 的阈值（KLD <= 0.064 / 0.027）是按队列定的；附录 C 用"质量定义"的版本做了稳健性检查，但并不是跨模型的通用阈值；
+2. 非思考模式为主，长链推理类任务上 direction 的性质没有系统覆盖；
+3. 论文给出的是诊断，不是替代方案——没有提出"那该用什么便宜指标来给近基线排序"。
+
+* 前沿延伸
+
+本篇 2026-06 上线，此后半年内 KLD / flips 这条线上出现了一批相关工作。以下均为我实际查到的 arXiv 条目，只核对了摘要，*没有逐篇确认它们是否引用了本文*：
+
+- *Kong et al., A KL Lens on Quantization*（[[https://arxiv.org/abs/2604.13440][2604.13440]]，2026-04，早于本篇）：在混合精度 SSM-Transformer 里，用 KL 做 *前向敏感度分析*，论证 KL 比 MSE/SQNR 更能反映语言建模的量化敏感度。这是"KL 当压缩的指导信号"的正面用法，和本篇"KL 当排名信号"是不同用途，并不冲突。
+- *Helcig, Kurtic, Alistarh, Statistically-Lossless Quantization*（[[https://arxiv.org/abs/2605.02404][2605.02404]]，2026-05，早于本篇）：把"无损"分成任务无损和分布无损，提出 Expected Acceptance Rate (EAR) 作为分布级保真度指标。
+- *Rababah et al., The Illusion of Equivalency*（[[https://arxiv.org/abs/2607.08734][2607.08734]]，2026-07）：提出 Correctness Agreement（基线与量化模型答对题目的交集），发现准确率和 PPL 保持时行为仍然偏移，和 Dutta 的 flips 同路。
+- *Qamar et al., Accuracy is Not Enough*（[[https://arxiv.org/abs/2609.07664][2609.07664]]，2026-09）：认为 KL 对近零概率敏感，改用全词表的 Jensen-Shannon 和 Total Variation 距离。
+- *Felicio, How Divergence Becomes Decision Flips*（[[https://arxiv.org/abs/2610.00694][2610.00694]]，2026-09-30）：在 19 个开源模型的 802 个压缩/扰动副本上发现 flip rate 与 total variation 近乎一比一（中位比 1.05），而 KL 只通过平方根和一个随模型变动四倍的系数转成 flips。
+- *ByteShape 博客*（[[https://byteshape.com/blogs/Evaluating-Quantized-Models/part-2/][Part 2]]，2026-07-15，本篇作者之一的通俗版，非论文）。
+
+这些一起说明：大家都在修"距离指标"本身（换 JS/TV、换成 EAR、换成 flips），而本篇是少数问"距离指标 *该不该* 被拿来排名"的。注意方向上的张力：Qamar、Felicio 认为换一个更好的距离就更准；本篇的 14 种变体塌缩（含 top-1 一致率）暗示换距离度量未必够，因为问题在 volume vs direction 的结构上。这是我的推断，两边都没有直接对打过，*不确定*。
+
+下一步最可能往哪走：
+
+- *方向敏感的便宜指标*：既然 score 由 volume 和 direction 决定，能不能找到一个不跑完整 benchmark、却能估计 direction 的信号（比如在小规模带标签验证集上估 leapfrog/drop）。
+- *近基线专用评测*：像 silent zone 这种窄区间需要的是 *高统计功效的小 benchmark*，而不是更好的距离。
+- *跨量化格式的复现*：本篇只做了 GGUF，MXFP4/NVFP4 这类 microscaling 格式（见本仓库 SOAR 的 river）下，silent zone 是否同样存在，尚无证据。
+
+* 一张图看懂
+
+#+begin_example
+            "用便宜的数字给量化模型排名" 的三次换尺
+
+   尺子可信区间 ^
+                |
+   近基线(silent|                                   [本篇 2026.06]
+   zone)里也要  |                                    *  KLD 在 silent zone rho~0
+   能排序        |                                  /   volume 强, direction 弱
+                |                                /     "距离 != 方向"
+                |                        [Dutta 2024.07]
+   全量范围内    |                            *  flips + KLD
+   能看出差别    |                          /    准确率同, 答对集合换血
+                |                 [llama.cpp KLD 2023.11-24]
+                |                      *  社区实践: PPL 不准, 改比 KL / top-1
+                |                    /
+                |        [Jaiswal 2023.10] [Deiseroth 2023.11]
+                |             *  PPL 不变, 能力已掉    *  第一分叉 token
+                |           /
+                |  [GPTQ / LLM.int8 / 4-bit 缩放律 2022]
+                |        *  PPL + 平均准确率当尺子 (线索较薄)
+                +-----------------------------------------------> 时间
+
+   ---------- 共享 DNA: "不跑完整 benchmark, 能不能知道哪个量化版更好" ----------
+
+   尺子 1: 困惑度         | 尺子 2: 与原模型的距离     | 尺子 3: 距离只是位移
+   看"模型自己有多自信"   | 看"和 BF16 有多不一样"     | 还得看变化的方向
+   被 Jaiswal 戳穿        | 被本篇戳到近基线区间       | 下一步: 方向敏感的指标
+#+end_example
+
+* 洞见
+
+*真正发生的变化不是"又发现一个指标不准"，而是 "尺子的适用区间" 这件事被摆到了台面上。*
+
+第一次转变（Jaiswal / Deiseroth）：从 *"模型自己的预测好不好"（PPL）* 转到 *"模型的输出和原模型有多不同"*。看清 PPL 对对称噪声盲之后，距离才是对的量。
+
+第二次转变（Dutta / llama.cpp）：从 *准确率* 转到 *flips / KLD*。看清准确率会掩盖大换血之后，把"保真度"变成一等公民。
+
+第三次转变（本篇）：从 *"这个指标能不能区分好坏"* 转到 *"这个指标在我要做决策的那个区间还能不能区分"*。全量相关性 -0.72 / -0.86 听起来很好，但它是被崩坏的量化版撑起来的，而选型发生在没崩坏的那一端。
+
+更深一层的 pattern：*"保真度" 和 "质量" 是两个不同的东西。* 保真度量的是和参考模型的分歧总量（volume），质量还需要知道分歧的符号（direction）。一个"忠实地复制了 BF16 的错误"的量化版（本篇博客里 HumanEval 的例子：KLD 最低的反而分数更低，0.945 vs 0.982）保真度最高、质量不一定最好。这个区别在 BF16 本身并不完美的任务上（代码、数学）尤其重要。
+
+* 启发
+
+1. *看到"某指标和下游相关系数 -0.8"，先问：这个相关性是在哪个区间算出来的？* 全量相关性容易被两端的极端点撑出来。真正做决策的区间往往是窄的，那里相关性可能是 0。以后用任何 proxy 做排序，都先把区间切出来再算一次。
+2. *把"差异"拆成"量"和"符号"。* score_q = score_ref + vol*(2f-1)/N 这个恒等式简单到几乎是平凡的，但它把一个混在一起的量拆开后，立刻能解释为什么 KLD 只管幅度。很多"指标 A 和指标 B 相关"的问题，都可以先问：A 衡量的是哪一部分？
+3. *"以参考模型为真值"是一个隐含假设。* 所有距离指标默认 BF16 是对的；一旦参考模型自己会错，"离它近"并不等于"更好"。评估压缩方法时，把参考模型的错误和压缩引入的错误分开记账（leapfrog vs drop）。
+4. *近基线区间是 NVFP4 / MXFP4 / GGUF 这类格式之战的主战场。* 做格式或 scale 优化的工作（比如 SOAR），在 0.5 个点之间比拼时，别拿 PPL/KLD 当唯一证据；需要像本篇这样的下游 benchmark 加上置信区间。这是一个对本仓库 radar 评分的直接提醒：遇到只用 PPL 或 KLD 宣称近无损的论文，要降权。
