@@ -1,9 +1,10 @@
 # Digest History Index
 
-- [12-07](digests/2026-12-07.md) — 261 scanned, 4 passed, top: Bitnet.cpp: Efficient Edge Inference for Ternary L
-- [12-06](digests/2026-12-06.md) — 175 scanned, 3 passed, top: Fine-Tuned or Just Prompted? Pitfalls in Evaluatin
-- [12-05](digests/2026-12-05.md) — 161 scanned, 3 passed, top: LLMGD: Compressing LLMs with Layerwise Geodesic Di
-- [12-04](digests/2026-12-04.md) — 387 scanned, 3 passed, top: Run Exact, Rest Compressed: Slot-Efficient Recurre
+- [12-08](digests/2026-12-08.md) — 357 scanned, 8 passed, top: Residual-Aware Sparsification and Pruning: Protect
+- [12-07](digests/2026-12-07.md) — 482 scanned, 14 passed, top: How Compression Breaks Long Chain-of-Thought: Coll
+- [12-06](digests/2026-12-06.md) — 177 scanned, 3 passed, top: Fine-Tuned or Just Prompted? Pitfalls in Evaluatin
+- [12-05](digests/2026-12-05.md) — 162 scanned, 3 passed, top: LLMGD: Compressing LLMs with Layerwise Geodesic Di
+- [12-04](digests/2026-12-04.md) — 388 scanned, 3 passed, top: Run Exact, Rest Compressed: Slot-Efficient Recurre
 - [12-03](digests/2026-12-03.md) — 428 scanned, 3 passed, top: KEEP: Dynamic Expert Sparsification for Mixture-of
 - [12-02](digests/2026-12-02.md) — 382 scanned, 4 passed, top: Diff4Diff: Differential Activation Quantization fo
 - [12-01](digests/2026-12-01.md) — 426 scanned, 8 passed, top: SealKV: Accurate Low-Bit KV Compression for Faster

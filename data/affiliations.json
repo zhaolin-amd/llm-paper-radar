@@ -6866,6 +6866,22 @@
     "Xuan Luo": "University of California, Santa Barbara",
     "Zhiyuan Wang": "University of California, Santa Barbara"
   },
+  "2612.10354": {
+    "Bohan Zhang": "NVIDIA",
+    "Haotong Lin": "NVIDIA",
+    "Shaoteng Liu": "NVIDIA",
+    "Shuai Yang": "NVIDIA",
+    "Song Han": "NVIDIA",
+    "Tianhe Ren": "NVIDIA",
+    "Wei Huang": "NVIDIA",
+    "Weian Mao": "NVIDIA",
+    "Xiaojuan Qi": "NVIDIA",
+    "Xihui Liu": "NVIDIA",
+    "Yi Ge": "NVIDIA",
+    "Yukang Chen": "NVIDIA",
+    "Zeming Li": "NVIDIA",
+    "Zhengqin Li": "NVIDIA"
+  },
   "2612.10360": {
     "Anshumali Shrivastava": "Rice University",
     "Hoang Anh Duy Le": "Rice University",
@@ -6873,5 +6889,107 @@
     "Liangzhao Chen": "University of Michigan - Ann Arbor",
     "Zhaozhuo Xu": "Workato",
     "Zhuang Wang": "Rice University"
+  },
+  "2612.10487": {
+    "Dongjin Wang": "Peking University",
+    "Honggang Liu": "Peking University",
+    "Ruixun Zhang": "Peking University",
+    "Siyang Wang": "Peking University",
+    "Ziwei Wang": "Peking University"
+  },
+  "2612.10995": {
+    "Devendra Singh Dhami": "TU Eindhoven",
+    "Haoyi Yang": "TU Darmstadt",
+    "Kristian Kersting": "TU Darmstadt",
+    "Simon Kohaut": "TU Darmstadt"
+  },
+  "2612.11205": {
+    "Han Cai": "NVIDIA",
+    "Junyi Wu": "NVIDIA",
+    "Junyu Chen": "NVIDIA",
+    "Song Han": "NVIDIA",
+    "Wenhang Ge": "NVIDIA",
+    "Yuchao Gu": "NVIDIA"
+  },
+  "2612.11620": {
+    "Satyam Rai": "Independent Researcher"
+  },
+  "2612.11878": {
+    "Andrii Skliar": "NVIDIA",
+    "Aniket Shivam": "NVIDIA",
+    "Ben Keller": "NVIDIA",
+    "Brucek Khailany": "NVIDIA",
+    "Ganesh Ajjanagadde": "NVIDIA",
+    "Luke Alonso": "NVIDIA",
+    "Marina Neseem": "NVIDIA",
+    "Pradeep Ramani": "NVIDIA",
+    "Rangharajan Venkatesan": "NVIDIA",
+    "Sweta Priyadarshi": "NVIDIA",
+    "Tijmen Blankevoort": "NVIDIA",
+    "Vikram Suresh": "NVIDIA"
+  },
+  "2612.11997": {
+    "Beatriz Almeida Felicio": "Universidade Federal de Goiás (UFG)"
+  },
+  "2612.12081": {
+    "Nadim Isaac": "Stanford University",
+    "Nikhil Raman": "Stanford University"
+  },
+  "2612.12138": {
+    "Akash Bonagiri": "University of California, Davis",
+    "Angelina Lai": "University of California, Davis",
+    "Clara Ogus": "University of California, Davis",
+    "Houman Homayoun": "University of California, Davis",
+    "Saee Patil": "University of California, Davis",
+    "Setareh Rafatirad": "University of California, Davis",
+    "Shlok Khare": "University of California, Davis",
+    "Varsha Sivaprakash": "University of California, Davis",
+    "Vincent Xayasak": "University of California, Davis"
+  },
+  "2612.12167": {
+    "Mark Oskin": "University of Washington",
+    "Vikram Iyer": "University of Washington",
+    "Zhongyi Kurt Gu": "University of Washington"
+  },
+  "2612.12170": {
+    "Mahyar Najibi": "ElastixAI",
+    "Mohammad Mozaffari": "ElastixAI"
+  },
+  "2612.12340": {
+    "Atah Nuh Mih": "Prizmal AI",
+    "Filip Grigorov": "Prizmal AI",
+    "Jonathan Pilault": "Prizmal AI",
+    "Zhan Su": "Prizmal AI, Halmstad University"
+  },
+  "2612.12385": {
+    "Bo Peng": "Meta AI",
+    "Bruno Ribeiro": "Purdue University",
+    "Lizhu Zhang": "Meta AI",
+    "Mingyi Wang": "Meta AI",
+    "Serena Li": "Meta AI",
+    "Yifan Wu": "Meta AI",
+    "Yucheng Zhang": "Purdue University",
+    "Yuhang Zhou": "Meta AI",
+    "Zhuokai Zhao": "Meta AI"
+  },
+  "2612.12635": {
+    "Chengguang Zou": "Huawei",
+    "Juan Chen": "Huawei",
+    "Liangsheng Zhu": "Huawei",
+    "Sihao Wang": "Huawei",
+    "Wenwu Fan": "Huawei",
+    "Yizhe Yang": "Huawei"
+  },
+  "2612.12939": {
+    "Hyuk-Jae Lee": "Seoul National University",
+    "Sangheon Lee": "Seoul National University"
+  },
+  "2612.13256": {
+    "Amine Lbath": "Université Grenoble Alpes, CNRS",
+    "Massih-Reza Amini": "Université Grenoble Alpes, CNRS"
+  },
+  "2612.13386": {
+    "Benedikt Ebing": "University of Würzburg",
+    "Goran Glavaš": "University of Würzburg"
   }
 }
