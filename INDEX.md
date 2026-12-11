@@ -1,8 +1,9 @@
 # Digest History Index
 
-- [12-09](digests/2026-12-09.md) — 339 scanned, 5 passed, top: Quantization Everywhere with Rotated Fourier Surro
-- [12-08](digests/2026-12-08.md) — 393 scanned, 7 passed, top: BiTonic: Unlocking NVFP4 KV Cache for Long-Context
-- [12-07](digests/2026-12-07.md) — 483 scanned, 13 passed, top: BLADE: Block-Level Adaptive Mask Discovery with Er
+- [12-10](digests/2026-12-10.md) — 335 scanned, 9 passed, top: Anytime-Valid LLM Evaluation with Cost-Aware Adapt
+- [12-09](digests/2026-12-09.md) — 389 scanned, 6 passed, top: Quantization Everywhere with Rotated Fourier Surro
+- [12-08](digests/2026-12-08.md) — 397 scanned, 7 passed, top: BiTonic: Unlocking NVFP4 KV Cache for Long-Context
+- [12-07](digests/2026-12-07.md) — 484 scanned, 13 passed, top: How Compression Breaks Long Chain-of-Thought: Coll
 - [12-06](digests/2026-12-06.md) — 177 scanned, 3 passed, top: Fine-Tuned or Just Prompted? Pitfalls in Evaluatin
 - [12-05](digests/2026-12-05.md) — 162 scanned, 3 passed, top: LLMGD: Compressing LLMs with Layerwise Geodesic Di
 - [12-04](digests/2026-12-04.md) — 388 scanned, 3 passed, top: Run Exact, Rest Compressed: Slot-Efficient Recurre
