@@ -1,5 +1,6 @@
 # Digest History Index
 
+- [12-11](digests/2026-12-11.md) — 97 scanned, 0 passed, top: (no papers passed)
 - [12-10](digests/2026-12-10.md) — 335 scanned, 9 passed, top: Anytime-Valid LLM Evaluation with Cost-Aware Adapt
 - [12-09](digests/2026-12-09.md) — 389 scanned, 6 passed, top: Quantization Everywhere with Rotated Fourier Surro
 - [12-08](digests/2026-12-08.md) — 397 scanned, 7 passed, top: BiTonic: Unlocking NVFP4 KV Cache for Long-Context

@@ -7062,6 +7062,13 @@
     "Yang Tian": "Infplane Computing Lab",
     "Zitao Wang": "Infplane Computing Lab"
   },
+  "2612.16349": {
+    "Han Cai": "NVIDIA",
+    "Jusen Du": "Massachusetts Institute of Technology",
+    "Song Han": "NVIDIA",
+    "Yu Cheng": "Nanyang Technological University",
+    "Yuyang Zhao": "NVIDIA"
+  },
   "2612.16389": {
     "Qifei Wu": "Independent Researcher"
   },
@@ -7087,5 +7094,11 @@
   },
   "2612.17256": {
     "Tatiana Bielakova": "ETH Zurich"
+  },
+  "2612.17260": {
+    "Artavazd Maranjyan": "École Polytechnique Fédérale de Lausanne",
+    "Dan Alistarh": "Institute of Science and Technology Austria",
+    "Philip Zmushko": "Institute of Science and Technology Austria",
+    "Volkan Cevher": "École Polytechnique Fédérale de Lausanne"
   }
 }
