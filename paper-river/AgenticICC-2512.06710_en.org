@@ -1,0 +1,52 @@
+#+title:      Stochasticity in Agentic Evaluations: From Measurement Reliability to Repeated Agent Runs
+#+date:       [2026-12-13 Sun]
+#+filetags:   :paper:river:evaluation:
+#+identifier: 20261213T000003
+#+source:     https://arxiv.org/abs/2512.06710v1
+#+authors:    Zairah Mustahsan, Abel Lim, Megna Anand, Saahil Jain, Bryan McCann
+
+* The question
+
+A search agent answers 50 FRAMES questions 64 times each and scores 77.31%. How likely is it to get the same questions right tomorrow? In one limiting case the same subset always succeeds. In another, each question has nearly the same success probability and the successful subset changes from run to run. Similar average scores can have quite different implications for a system calling the agent.
+
+Mustahsan and colleagues transfer a test–retest question from clinical measurement to repeated runs on the same problem. The question defines a group. Repeated measurements reveal variation inside that group. Measuring the two sources of variation gives an empirical basis for deciding which runs to repeat. [[https://arxiv.org/html/2512.06710v1][Focal paper]]
+
+* Lineage
+
+#+begin_example
+1979 Shrout & Fleiss — reliability for a single measurement and for an average
+  ├─ 1996 McGraw & Wong, 2016 Koo & Li — select and report an ICC for the design
+  └─ 2002 Bonett — design a study for a target precision of the ICC estimate
+2023 GAIA, 2024 FRAMES — evaluate tool use and reasoning across retrieved documents
+2024 Blackwell et al., Miller — replication, sampling units and error bars for LLMs
+                         ↓
+2025 Mustahsan et al. — group runs by question and measure single-run reliability
+                         ↓  cited explicitly in the later paper
+2026 Anytime-Valid LLM Evaluation — adaptive repeats and sequential inference
+#+end_example
+
+* Tracing the ingredients backwards
+
+** Do two attempts at one question supply two independent questions?
+
+Miller treats evaluation questions as samples from a larger population and gives formulas for means, model comparisons and experimental planning. A hundred attempts at one question can estimate that question’s success probability precisely, while exposing the evaluator to only one level of difficulty. Blackwell, Barry and Cohn use cardinal-direction reasoning tasks to examine how repeated experiments change mean scores and prediction intervals. Even fixed generation settings warrant an empirical check for variability. Mustahsan et al. cite both works and study an evaluation loop that includes tool calls, timeouts and a judge. [[https://arxiv.org/abs/2411.00640][Miller, 2024]] · [[https://arxiv.org/abs/2410.03492][Blackwell et al., 2024]]
+
+** Why specify ICC(1,1)?
+
+Shrout and Fleiss distinguished designs by the units being measured, the assignment of raters, and whether reliability concerns a single measurement or an average of several. McGraw and Wong developed inference for different ICCs. Koo and Li set out reporting guidance for the model, the number of measurements and the definition of reliability. Mustahsan et al. treat questions as randomly sampled units and ask about a single run. Between-question variance is the numerator of their ICC. The denominator also includes within-question variance. Holding the agent and its sampling procedure constant, a set of more uniformly difficult questions can produce a smaller ICC. [[https://doi.org/10.1037/0033-2909.86.2.420][Shrout & Fleiss, 1979]] · [[https://doi.org/10.1037/1082-989X.1.1.30][McGraw & Wong, 1996]] · [[https://doi.org/10.1016/j.jcm.2016.02.012][Koo & Li, 2016]]
+
+Bonett asks how to design a study that estimates an ICC with a specified precision. In agent evaluations, more runs per question better characterize its fluctuations, while more independent questions sample a wider range of difficulties. Mustahsan et al. bring this design question to agent benchmarks by examining how the estimate changes as they use more of their 64 recorded runs. [[https://doi.org/10.1002/sim.1108][Bonett, 2002]]
+
+** What do the two benchmarks contribute?
+
+Mialon et al. designed GAIA around reasoning, web browsing, multimodal inputs and tool use. Hard questions allow longer, open-ended action sequences. Krishna et al. designed FRAMES around factuality, retrieval and reasoning across documents. Repeating search-agent runs on both exposes the joint effects of task structure, tooling and model choice. The focal paper’s GAIA bibliography entry misattributes the original benchmark. The link here points to its creators. [[https://arxiv.org/abs/2311.12983][GAIA, 2023]] · [[https://arxiv.org/abs/2409.12941][FRAMES, 2024]]
+
+* Following the evidence forwards
+
+On GAIA Level 3, GPT-4o search averaged 6.6% accuracy on 26 questions with ICC 0.304. GPT-5 search reached 44.2% and 0.629 on the same questions. The ordering changed on FRAMES. GPT-5 search outscored GPT-4o search, 77.31% to 63.54%, yet had a lower ICC, 0.496 to 0.735 in Table 3. The mean describes the share solved on average. The ICC asks how much observed variation can be attributed to question identity. Tool failures and judge variability can also affect that fraction. [[https://arxiv.org/html/2512.06710v1][Experiments and Appendices B–D]]
+
+With few repeats, the estimator matters. The authors’ implementation uses the sample variance of per-question means for the between-question component and pools the within-question sample variances. With T runs per question, the first quantity also contains sampling variation of approximately the within-question variance divided by T. Consequently, a fall in measured ICC between two and sixteen runs can arise in part from estimation itself. GAIA’s sensitivity table makes it possible to check the size of the change by model and difficulty. The resulting empirical repetition counts depend on the benchmark. [[https://github.com/youdotcom-oss/stochastic-agent-evals/blob/50bd2cec421320e51a042498a4fb7e8482a70fb5/eval_runners/analyzer.py#L342-L383][Authors’ implementation]]
+
+* Where the question went next
+
+The related-work discussion in /Anytime-Valid LLM Evaluation with Cost-Aware Adaptive Generation Depth/ cites Mustahsan et al. as reference [8] for dependence among repeated scores on the same prompt. Because a repeat and a new question supply different amounts of information, deciding where to spend the next generation and when to stop also involves cost and sequential inference. The 2025 experiments supply empirical evidence for clustering. The later paper develops adaptive allocation and anytime-valid inference. [[https://arxiv.org/html/2612.17256v1#bib.bib8][Later citation]] · [[file:AnytimeValidEval-2612.17256.org][Later paper in this archive (Chinese)]]

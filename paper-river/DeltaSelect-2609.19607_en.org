@@ -1,0 +1,64 @@
+#+title: DeltaSelect: Affordable A/B Testing for Coding Agents
+#+date: [2026-12-13 Sun]
+#+filetags: :paper:river:
+#+source: https://arxiv.org/abs/2609.19607
+#+authors: Nicholas J. Conn
+#+venue: arXiv:2609.19607v1 [cs.SE], 2026-09-17
+#+language: en
+
+* The question
+
+A developer revising an agent skill wants to know how the revision changes behavior on the same tasks and how much a complete evaluation costs. In one published DeepSWE comparison, the scored runs for two configurations cost USD 3,063.63. An arbitrary handful of tasks would be cheaper, but the same agent might pass most checks on one attempt and few on the next. Even a task whose average separates many models can give weak evidence about two versions of one system when each version gets just one attempt.
+
+* Map of the upstream questions
+
+#+begin_example
+Can a subset represent a suite?       What does a coding-agent trial measure?
+Active Testing (2021)                SWE-bench (ICLR 2024)
+tinyBenchmarks (ICML 2024)           SWE-agent (NeurIPS 2024)
+SubLIME (ACL 2025)                   DeepSWE (2026), four runs and verifier traces
+           \                         /
+            \                       /
+        DeltaSelect (2026): resample one run → rank reliability → apply budget
+                           calibrate each task → freeze design → run target harness
+                                             ↑
+                            AI Agents That Matter (TMLR 2025)
+                               count the workflow's cost
+#+end_example
+
+The branches organize work discussed in Conn's related-work section. DeepSWE also supplied the actual trial matrix.
+
+* Three steps upstream
+
+** What is a single observation on a coding task?
+
+SWE-bench turns real GitHub issues into executable repository tasks and grades patches with tests. SWE-agent studies the interface through which a model reads a repository, edits files and invokes commands. Changing that interface changes what the agent can do. A neutral benchmark harness therefore provides only a starting point for reasoning about the harness a developer actually uses. [[https://arxiv.org/abs/2310.06770][SWE-bench]] · [[https://arxiv.org/abs/2405.15793][SWE-agent]]
+
+DeepSWE measures 113 original long-horizon engineering tasks with a fixed mini-swe-agent harness and a four-trial protocol per task and configuration. Conn retains complete four-run cells from its v1.1 release. The benchmark aggregates binary successes, but the release also records the fraction of new tests that went from failing to passing (F2P) and previously passing tests that remained green (P2P). Those trial-level records allow Conn to study single-run variation separately from differences in suite-wide performance across configurations. A leaderboard of means alone loses that information. [[https://arxiv.org/abs/2607.07946][DeepSWE]]
+
+** Which property should a reduced set preserve?
+
+Active Testing selects informative test points as labels arrive and corrects for nonuniform sampling when estimating risk. tinyBenchmarks uses methods including anchor examples to estimate full-suite scores from a short test. They illustrate two distinct uses of a budget: choosing the next observation and constructing a reusable short form. [[https://arxiv.org/abs/2103.05331][Active Testing]] · [[https://proceedings.mlr.press/v235/maia-polo24a.html][tinyBenchmarks]]
+
+SubLIME is the nearest correlation-based precedent discussed by Conn. It combines item features and partial anchor-model evaluations to select subsets that preserve rankings across models. Conn asks how informative a selected task will be when two versions of a coding agent can each afford one attempt. Computing correlations between four-run average task performance and suite scores would average away some of the noise the development experiment actually has to withstand. [[https://aclanthology.org/2025.acl-long.1477/][SubLIME]]
+
+** Which calls belong on the bill?
+
+An agent can spend more computation to increase its score by retrying or delegating work. Kapoor and colleagues advocate cost-controlled comparisons and accuracy–cost tradeoffs for agent systems. Conn applies that view at request level: the bill includes coordinator calls, delegated work, retries and continuations. The published price used to select tasks and the cost incurred by a live deployment are measured separately. [[https://arxiv.org/abs/2407.01502][AI Agents That Matter]]
+
+* Following the argument forward
+
+1. For each task, independently draw one of four published outcomes for every complete configuration. Correlate that vector of F2P fractions with the configurations' full-suite scores. Repeat 10,000 times and sort by the fifth percentile of the resulting Pearson correlations, breaking ties by median and task ID. Only 22 of 113 tasks reach 0.50 on this statistic. The threshold describes the data. Allocation scans the entire ranking.
+2. Fit a separate regression for each task, using the four-run mean F2P to predict the public configuration score. Apply that calibration to a new run and aggregate the estimates using normalized inverse residual variances. A task with more verifier checks does not dominate simply by contributing more checks.
+3. Price the tasks for the chosen model and reasoning level. Scan in reliability order, buying each task that fits the remaining budget. The USD 0.65 published example selects ranks 1–7 and 25. The deterministic rule makes the design auditable, though tasks measuring much the same capability may both be selected.
+4. Freeze the task IDs, repetition counts, weights and price assumptions. Run a baseline in the target harness to inspect raw failures, headroom and request costs. Reuse the same specification after changing the skills. The raw outcomes and traces let the team identify regressions, extra model calls and build failures that disappear in an aggregate score.
+
+* One retrospective projection and one development series
+
+The retrospective example picks two published configurations with a known 20.3-point suite-wide gap. A nine-task, one-run design is projected to cost USD 113.08 across both arms and to give a two-sided p=0.0473, about one twenty-seventh of the published protocol's USD 3,063.63. The effect comes from four-run means and the noise from one-run variances. The same snapshot informs both selection and the retrospective calculation. The 27.1-fold cost comparison therefore does not tell a developer what it will cost to detect the next small edit. [[https://arxiv.org/html/2609.19607v1#S3.SS8][Paper §3.8]]
+
+The live series uses eight tasks in Agent Layer's Codex harness. The recorded model cost was USD 27.86 over 13 evaluations. All eight matched tasks cost less in the adopted endpoint: the bill fell from USD 4.18 to USD 1.75, with exact two-sided paired sign-flip p=0.0078125. The calibrated score rose 5.90 percentage points with an estimated standard error of about 5.90 points. With one target-harness observation per task at each endpoint, Conn transferred variance from a nearby published mini-swe-agent configuration and obtained p=0.326. The cost and score findings rest on different evidence. [[https://arxiv.org/html/2609.19607v1#S5.SS2][Paper §5.2]]
+
+* Questions the lineage leaves open
+
+Would random, cheapest-first or median-correlation selection reach the same development decision at matched cost? Could tasks from the same repository fail together and make the independence-based standard error too small? After developers have repeatedly inspected traces from eight tasks, do improvements transfer to unseen repositories? The paper reports one snapshot, one model family and one target harness, and leaves matched-cost selector comparisons open. Selecting a cheap instrument from historical data, validating it where it will be used, and testing whether the resulting changes generalize each require different evidence. [[https://arxiv.org/html/2609.19607v1#S6][Limitations]] · [[https://github.com/conn-castle/agent-layer][Implementation]]
