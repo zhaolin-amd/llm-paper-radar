@@ -1,0 +1,47 @@
+#+title:      Agentic RAG Evaluation: Budget Allocation Across Questions, Trajectories, and Reads
+#+subtitle:   From topics and relevance judgments to questions, search trajectories, and repeated reads
+#+date:       [2026-12-13 Sun]
+#+filetags:   :paper:river:
+#+source:     https://arxiv.org/abs/2610.05034v1
+#+authors:    Jingjie Ning, Xueqi Li, Yibo Kong
+#+venue:      arXiv:2610.05034v1 [cs.IR], 2026-10-04
+
+* Working back from 1.03 F1 points
+
+Allocation A uses 446 questions, two paired trajectories per question, and one read of each evidence packet. B uses 174 questions and five reads per packet. Both consume about 34.2 million model tokens. The standard error of the policy contrast is 1.03 F1 points in A and 1.54 in B. How much information the next answer buys depends on what it shares with the previous one. Another read shares the question and the search path. A new question changes both. Two older questions underpin the experiment. How many topics should a fixed budget cover? How much faith should one put in an error bar projected from a small audit?
+
+#+begin_example
+2005 / 2008    Retrieval experiments compare topic breadth and pool depth at equal judging effort
+2007 / 2013    Generalizability studies predict reliability and examine sensitivity to the fitting sample
+2024           Paired language-model inference treats questions as sampling units
+2025 / 2026    A recorded search environment and a repeat-aware audit of corpus updates
+2026 study     Measure costs and precision at three levels for policies sharing their first query
+#+end_example
+
+* Following the questions forward
+
+** Put judging effort on a common scale
+
+Sanderson and Zobel (2005) examined what happens when retrieval reliability is assessed at comparable relevance-judging effort. In their experiments the assessors' time bought more reliable comparisons when spread across more topics with shallower judging. Webber, Moffat, and Zobel (2008) asked how many topics would give a test enough power to detect a target difference between systems. They likewise found an advantage for broader topic coverage at equal assessment effort. Their pilot-based sample-size estimates had wide error margins, and repeatedly adding topics while checking significance could bias the outcome. Ning and colleagues revisit the breadth–depth choice at matched model-token budgets and count search requests separately. [[https://doi.org/10.1145/1076034.1076064][Sanderson and Zobel]] · [[https://doi.org/10.1145/1458082.1458158][Webber et al.]]
+
+** Can an existing collection predict a new design's precision?
+
+Bodoff and Li (2007) adapted generalizability theory from educational measurement to IR. They used variance components in a decision study (D-study) to compare prospective investments in judges and queries. Urbano, Marrero, and Martín (2013) examined more than 40 TREC collections. Changing the systems and queries used to fit a model could change the predicted topic count for a reliability target by orders of magnitude. Sakai (2016) also showed how the within-system variance of a metric changes the topic count implied by the same statistical requirement. This history helps explain one of Ning and colleagues' design choices. They keep a simple inverse-square-root-of-question-count forecast alongside the nested forecast and use saved runs to test what the extra parameters buy at different depths. [[https://doi.org/10.1145/1277741.1277805][Bodoff and Li]] · [[https://doi.org/10.1145/2484028.2484038][Urbano et al.]] · [[https://doi.org/10.1007/s10791-015-9273-z][Sakai]]
+
+** At what level should a policy comparison be paired?
+
+Miller (2024) treated evaluation questions as samples from a larger population and discussed variation between questions, repeated model responses, and paired uncertainty for differences between models. In the RAG experiment the two policies share their first search query and result. Resampling a whole question keeps the trajectories and reads from both policies together, preserving the dependence that pairing creates. [[https://arxiv.org/abs/2411.00640][Miller]]
+
+Coelho and colleagues' DeepResearchGym (2025) supplies search access to public corpora including FineWeb. In an earlier study, Ning and Li (2026) kept the retrieval policy fixed and compared answers before and after an index expansion. They used repeat disagreement within a snapshot to adjust cross-snapshot disagreement. Accuracy could change little when answer gains and losses cancelled. The present study measures the effect of search feedback. Rereading an unchanged packet holds evidence fixed, while sampling a new trajectory reopens planning and retrieval. The two operations expose different sources of variation. [[https://arxiv.org/abs/2505.19253][DeepResearchGym]] · [[https://arxiv.org/abs/2608.22856][Same Agent, Different Answers]]
+
+* What the target study measures
+
+The study gives equal weight to two QA datasets. Adaptive sees prior search results, while Open plans all four queries before retrieval. For their mean F1 contrast, the question, trajectory, and reader variance terms are divided by Q, QT, and QTR respectively. More questions reduce all three terms. More reads reduce the last term and reuse the search work already paid for. Marginal costs determine the return on each operation.
+
+- *Checking precision forecasts.* For three allocations with nearly matched token totals, the maximum relative errors are 4.0% for the nested model and 3.5% for question-count scaling alone. Allocation B retains the audit's trajectory and read counts, so its forecasts coincide by construction. For three to five trajectories, beyond the two used to fit the audit, the mean absolute errors are 0.16 and 0.13 F1 points. The uncertainty interval allows either method to do better.
+- *Accounting changes the ranking.* A reduces the standard error by 33.3% relative to five-read B, but requires 5,435 searches to B's 2,128. The interval for their variance-times-total-fee ratio includes one for every nonnegative search price tested in the sensitivity analysis. Against three-trajectory C, the interval favors A at prices of 0 to 1 US dollar per thousand searches.
+- *System behavior and measurement precision have separate outcomes.* Lowering reader temperature to zero reduces fixed-packet disagreement from 14.3% to 3.4%, yet the typical one-read SE of the policy contrast moves from 2.36 to 2.38 F1 points. Allocation A estimates a mean policy contrast of +1.66 points with an interval of [−0.27, +3.65]. Even the most precise of these allocations leaves the direction of the policy effect uncertain. [[https://arxiv.org/html/2610.05034v1#S5][Results and uncertainty intervals]]
+
+* Evidence and scope
+
+The sequence groups questions by their conceptual dependence. Each predecessor above appears in the paper's bibliography. The IR papers' titles, abstracts, and DOIs and the arXiv abstracts of Miller, DeepResearchGym, and Same Agent, Different Answers were checked. Numerical results come from the target paper's v1 text and appendices. The forecast parameters were fixed before the extension and the numerical predictions calculated retrospectively. A/B/C share some recorded cells. The fee curves condition on the recorded cache conditions. Transferring the Flash single-read result to another model or search service requires measuring the three levels of cost and variation there. [[https://arxiv.org/html/2610.05034v1][Full paper]]
