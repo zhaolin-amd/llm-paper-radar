@@ -12,6 +12,10 @@ cd llm-paper-radar
 uv sync                       # installs deps from pyproject.toml + uv.lock
 ```
 
+Then run `./install.sh`: it symlinks the in-repo skills into `~/.claude/skills/` and installs the [`ljg-skills`](https://github.com/lijigang/ljg-skills) plugin (`ljg-paper-river`, `ljg-read`, `ljg-paper`), which Paper River and `paper-interpret` depend on. It is idempotent; `SKIP_LJG=1 ./install.sh` skips the plugin (Paper River generation then needs `PAPER_RIVER_SKIP=1`). `scripts/check_ljg.sh` reports whether the plugin is present.
+
+For figure extraction in `paper-interpret` translations, `poppler-utils` (`pdftotext`, `pdftocairo`) is recommended.
+
 ## 2. Configure access to Claude
 
 The pipeline calls Anthropic via the official SDK. You can use either path:
