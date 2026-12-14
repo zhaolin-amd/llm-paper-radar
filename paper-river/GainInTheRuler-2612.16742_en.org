@@ -1,0 +1,164 @@
+#+title:      When the Gain Is in the Ruler: Criteria, Sampling, and Models: Quantifying Measurement Sensitivity in Post-Training and Agent Evaluation
+#+date:       [2026-12-10 Thu 12:00]
+#+filetags:   :paper:river:en:
+#+identifier: 20261210T120000-en
+#+source:     https://arxiv.org/abs/2612.16742
+#+authors:    Jiawei Xin, Minjie Chen
+#+venue:      arXiv preprint 2026-12 (cs.CL), 35 pages, 14 figures; no peer-reviewed venue
+
+* The Problem River
+
+You train a new checkpoint and the score goes up by 5 points. Did the model get stronger, or did the ruler get looser?
+
+The difficulty: we usually only know that "the ruler is noisy", so we run it a few more times and average. But if the ruler's own definition changes (scoring strictness, how labels are attributed, one more revision of the rubric), no amount of averaging will wash it out. This is a systematic shift, not random noise. Worse, industry has no expert gold standard, so the so-called "accuracy" is really just "how well we agree with the current ruler". People on this line have been taking apart the same question generation after generation: what exactly are we measuring.
+
+Note: this paper was posted on 2026-12-10; at fetch time the reference list of the introduction / related work was truncated, so only author names and the descriptions of the cited works were available, with no titles or years. The "years" in each layer below are my impressions of those works and are marked "approx."; the citation relations follow the paper's own text, and the "critique" relation between layers is something I grouped by theme, not something the paper declares item by item. Only about 4 layers were found; I did not force it to 5.
+
+* Source Map
+
+#+begin_example
+[approx. 2017-18] Henderson et al. - RL results are entangled with hyperparameters / reward scaling / random seeds / implementation
+  |
+  | Problem: change the seed and the conclusion changes; whose gain is it
+  | Solution: multiple seeds + statistical tests (later Colas on power analysis, Agarwal on bootstrap intervals)
+  v
+[approx. 2023] Zheng et al. - LLM as judge, about 80% agreement with humans
+  |
+  | Problem: evaluation shifts from "check the answer" to "ask a model to score"; the judge itself has position / verbosity / self-preference bias
+  | Solution: quantify and mitigate the bias
+  v
+[approx. 2024-25] Thakur et al. / Mukherjee et al. - judges are lenient overall; judges agree with each other but only 58-66% with humans
+  |
+  | Problem: high agreement is not correctness; rulers agreeing with each other may just share the same bias
+  | Solution: look at absolute score gaps, not only pairwise agreement
+  v
+[approx. 2025] Zhu et al. (ABC) / Berriche et al. - a single choice in the evaluation pipeline can shift scores by 80+ points, relative error up to 100%
+  |
+  | Problem: the issue is not only the judge; scoring convention, extraction and harness all change rankings
+  | Solution: audits + construction checklists
+  v
+[2026-12] Xin & Chen - When the Gain Is in the Ruler (target paper)
+  |
+  | Problem: all of the above live in a world of "random noise" or "human gold labels"; industrial post-training has no gold standard, and the convention is a deterministic shift
+  | Solution: measure four failure modes + treat the criterion as a first-class variable + a three-layer reference architecture
+  v
+[later] No follow-up found as of fetch time (the paper had just been posted)
+#+end_example
+
+* Evolutionary Narrative
+
+** approx. 2017-18 | Henderson et al.: RL "progress" may just be the seed
+
+*** What Problem It Saw
+
+People compare RL algorithms: today A beats B, tomorrow with another random seed B beats A. The paper describes it as: the gain is entangled with hyperparameters, reward scaling, seeds and implementation details.
+
+*** Its Solution
+
+Admit that a result is a distribution, not a number. Later, Colas et al. did a power analysis of "how many seeds are needed", Agarwal et al. gave stratified bootstrap confidence intervals, and Jordan et al. argued that a serious benchmark needs about 100 seeds.
+
+*** Why It Works (and What New Holes It Left)
+
+Running multiple times averages out randomness. But the idea has a hidden premise: the ruler itself is fixed and only the hand shakes. If the ruler's graduations are swapped, running more times only measures the same bias more precisely.
+
+** approx. 2023 | Zheng et al.: let a model be the judge
+
+*** What Problem It Saw
+
+Open-ended answers cannot be scored by exact match, and human grading is too expensive.
+
+*** Its Solution
+
+Let a strong LLM act as judge, with about 80% agreement with human preference. They also honestly pointed out position bias, verbosity bias and self-preference.
+
+*** Why It Works (and What New Holes It Left)
+
+It is cheap and scalable, so judges are everywhere in post-training pipelines. The new hole: the ruler is now something that makes mistakes, plays favorites, and needs a prompt and a rubric. The ruler's "definition" has become a parameter that can be changed.
+
+** approx. 2024-25 | Thakur / Mukherjee et al.: judges agree with each other, but not necessarily correctly
+
+*** What Problem It Saw
+
+Pairwise agreement looks high and reassuring. Thakur et al. found that 13 judges are lenient overall, and high agreement can hide large absolute score gaps; Mukherjee et al. found that 42 judges agree with each other about as much as human annotators do, but agree with humans only 58-66% of the time. The target paper calls this its closest work.
+
+*** Its Solution
+
+Separate "do the judges agree" from "are the judges right".
+
+*** Why It Works (and What New Holes It Left)
+
+After separating them you know that agreement is not correctness. But the method still needs humans as a reference; what to do without a human gold standard is not answered.
+
+** approx. 2025 | Zhu (ABC) / Berriche et al.: the whole evaluation pipeline is moving
+
+*** What Problem It Saw
+
+The problem is not only the judge. Zhu et al. audited agent benchmarks and found relative errors up to 100%; Berriche et al. found, on 8 cybersecurity benchmarks and 10 models, that a single choice in the pipeline can shift scores by 80+ points and change the leaderboard. Biderman et al. (lm-evaluation-harness) and Pyatkin et al. (IFBench ships both strict and loose scoring) point at the same thing: the convention choice decides the number.
+
+*** Its Solution
+
+Run audits, give construction checklists, report multiple conventions in parallel.
+
+*** Why It Works (and What New Holes It Left)
+
+It makes people careful. But these are mostly diagnoses, and they do not answer: in a real post-training pipeline with no expert sign-off, how large is this shift, is it larger than the random seed, and can the model "learn it into its weights".
+
+** 2026-12 | Xin & Chen: the gain is in the ruler
+
+*** What Problem It Saw
+
+In the target paper's words: resampling methods (pass@k, ICC) handle random noise, while a deterministic convention shift cannot be averaged out; existing calibration work presupposes human gold labels, whereas they face none.
+
+*** Its Solution
+
+On a production multi-document audit agent, they found four kinds of "ruler problems", each of which once flipped an earlier conclusion:
+
+1. Scoring criterion: relaxing strictness from L0 to L3 raises base-model hits from 127 to 168 (+32.3%) on 213 tool-calling items, and the ranking of top checkpoints also changes.
+2. Label attribution: after rebuilding attribution from per-call execution logs, which internal model ranks first across 13 projects also changes.
+3. Observation window: in a 340-step GRPO run, the reward trend over the first 200 steps is significant (t=+2.91), and over the whole run it is not (t=+0.15).
+4. Reference labels: after the rubric was revised, 46.8% of 760 paired votes flipped; on the matched 396-item subset, the sources of disagreement in order of size are criterion (39.4%), sampling (13.1%), model family (12.1%).
+
+One step further: two LoRA adapters differing only in the rubric version disagree on 74.8% of held-out items, versus 4.6% for a seed change. In other words, the criterion has been written into the weights. Models also amplify the inherited majority-class prior by 1.10-1.73x, with the amplification shrinking as scale grows.
+
+Their three-layer reference architecture: programmatic facts, silver standard, multi-family agreement.
+
+*** Why It Works (and What New Holes It Left)
+
+The key is to treat the "criterion" as a measurable variable on par with the seed and the model family, and to measure that it is an order of magnitude larger than the seed (74.8% vs 4.6%). Limits: all data come from one industrial agent setting, and the paper cannot guarantee for you that it extrapolates to other domains; a silver standard is still not a gold standard. I only read the abstract and the introduction / related work; experiment details were not checked.
+
+* Frontier Extensions
+
+As of fetch time (the paper had just been posted on 2026-12-10), no follow-up paper citing it was found. I did not run an additional citation search for this, so I can only say "not found", not "does not exist".
+
+* One Diagram
+
+#+begin_example
+Time ->   2017-18          2023            2024-25            2025             2026-12
+          ------          ----            -------            ----             -------
+Who is    fixed env       LLM judge       a pile of judges   whole pipeline   the criterion
+the ruler only the seed   has bias        agreeing != right  convention /     itself is a variable
+          shakes                                             extraction /     written into weights
+                                                             harness
+
+Noise     random          random + bias   systematic bias    systematic bias  deterministic convention shift
+type                                                                          (74.8% vs seed 4.6%)
+
+Remedy    multi-seed /    quantify bias   separate agreement audit /          criterion as first-class variable
+          confidence                      from correctness   checklists       three-layer reference architecture
+          intervals
+
+Hole left ruler assumed   judges play     still needs        diagnosis only   no gold standard
+          fixed           favorites       human gold                          silver standard is still an approximation
+#+end_example
+
+* Insight
+
+The cognitive shift across the whole line is from "how much does the score shake" to "what is the score measuring". Early on we treated measurement as a fixed black box and only repeated it; later we found that the judge is a biased organ; later still that the whole pipeline is a set of adjustable knobs; finally this paper picks out one of the knobs (the scoring criterion), measures that its effect is much larger than the seed, and that it can be learned into the model.
+
+Where the next step most likely goes (speculation): report the "evaluation-criterion version" together with the evaluation result, like a random seed; and when there is no gold standard, use agreement across multiple criteria and multiple model families to put an uncertainty interval on a conclusion.
+
+* Takeaways
+
+- When you see "up X points", first ask: did the ruler move in the meantime? You can record the scoring-criterion / rubric version number together with the result.
+- When reproducing a conclusion, besides changing the seed, also change the scoring strictness once and see whether the ranking survives.
+- Do not look at a training curve through just one window: in this paper's GRPO run, the first 200 steps and the whole run give opposite conclusions.
