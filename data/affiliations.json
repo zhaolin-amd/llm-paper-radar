@@ -6856,6 +6856,11 @@
     "Qin Wang": "Capital University of Economics and Business",
     "Si Lin": "Beijing Institute of Technology"
   },
+  "2612.10052": {
+    "Edoardo M. Ponti": "Imperial College London",
+    "Farid Adilazuarda": "University of Edinburgh",
+    "Piotr Nawrot": "University of Edinburgh"
+  },
   "2612.10105": {
     "Fengchen Liu": "University of California, Berkeley",
     "Guang Yang": "University of California, Los Angeles"
@@ -7100,5 +7105,50 @@
     "Dan Alistarh": "Institute of Science and Technology Austria",
     "Philip Zmushko": "Institute of Science and Technology Austria",
     "Volkan Cevher": "École Polytechnique Fédérale de Lausanne"
+  },
+  "2612.18060": {
+    "Juncheng Yang": "Harvard University",
+    "Tianle Zhou": "Harvard University",
+    "Tianyu Wu": "Harvard University",
+    "William Nixon": "University of Chicago",
+    "Yang Zhang": "University of California, San Diego",
+    "Zhaoyuan Su": "Snowflake AI Research",
+    "Zhuohan Wang": "Harvard University"
+  },
+  "2612.18209": {
+    "Bo Huang": "Hikvision Research Institute",
+    "Jilin Hu": "East China Normal University",
+    "Kai Zhang": "East China Normal University",
+    "Lixing Shen": "Hikvision Research Institute",
+    "Qi Zhao": "Zhejiang University",
+    "Wenming Tan": "Hikvision Research Institute",
+    "Wenqi Ren": "Hikvision Research Institute",
+    "Xin Fang": "Hikvision Research Institute",
+    "Ye Ren": "Hikvision Research Institute",
+    "Yuchao Xu": "Zhejiang University",
+    "Zeliang Zong": "Hikvision Research Institute"
+  },
+  "2612.18252": {
+    "Jiahui Wang": "National University of Defense Technology",
+    "Libo Zhang": "National University of Defense Technology",
+    "Peng Qiao": "National University of Defense Technology",
+    "Zhaoning Zhang": "National University of Defense Technology",
+    "Zhongxing Li": "National University of Defense Technology"
+  },
+  "2612.18291": {
+    "Lejs Behric": "collision.ai"
+  },
+  "2612.18371": {
+    "Seung-gyeom Kim": "Hanyang University",
+    "Sukmin Yun": "Hanyang University"
+  },
+  "2612.18616": {
+    "Berenger Bramas": "Inria, CAMUS Team / ICube, ICPS Team / University of Strasbourg",
+    "Clement Flint": "Inria, CAMUS Team / ICube, ICPS Team / University of Strasbourg"
+  },
+  "2612.18699": {
+    "Gennaro Gala": "Axelera AI",
+    "Johannes C. Thiele": "Axelera AI",
+    "Xin Wang": "Axelera AI"
   }
 }
