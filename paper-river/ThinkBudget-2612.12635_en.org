@@ -1,0 +1,209 @@
+#+title:      Quantized Models That Think Too Long: A Think-Budget Remedy for Speedup Dilution
+#+date:       [2026-12-08 Tue 23:13]
+#+filetags:   :paper:river:en:
+#+identifier: 20261208T231340-en
+#+source:     https://arxiv.org/abs/2612.12635
+#+authors:    Wenwu Fan, Yizhe Yang, Sihao Wang, Juan Chen, Chengguang Zou, Liangsheng Zhu (Huawei Computing Product Line)
+#+venue:      arXiv preprint, 2026-12-08 (cs.LG); no formal publication venue seen
+
+* The Problem River
+
+Quantization makes every token cheaper, but reasoning models may think many more tokens because of it. So how much of the "speedup" is left?
+
+The difficulty is that both sides are true: 4-bit really does make each decoding step cheaper, and accuracy looks unchanged; but the bill is "cost per step x number of steps", and quantization quietly stretches the number of steps. Worse, "thinking for a long time" comes in several shapes (rambling, repetition, simply not being able to stop), and each needs its own remedy. So the people on this line first discovered the problem, then sorted it into types, and only then got around to a prescription that can go straight into production.
+
+* Source Map
+
+In the chain below, "confirmed" means the target paper's body explicitly cites the work and states the relationship; "inferred" means my own synthesis.
+
+#+begin_example
+[2025-01] Muennighoff et al. - s1 (budget forcing)
+  |  Move: when thinking too long, forcibly insert an end marker
+  |
+[2025-02] Chen et al. - Do NOT think that much for 2+3=?  (overthinking)
+  |  Problem: the correct answer appeared long ago, the model keeps re-verifying
+  |
+[2025-ACL Findings] Han et al. - Token-budget-aware reasoning
+  |  Move: estimate a per-question token budget and write it into the prompt (a "soft" constraint)
+  |
+  |   -------- above: how to control length in full-precision models --------
+  |   -------- below: after quantization, length itself becomes a new problem --------
+  v
+[2026-05] Lotfi et al. - Quantized models think they need to think longer
+  |  Problem: after quantization "Wait/But" gets chosen more often at uncertain spots
+  |  Solution: penalize these continuation words at decoding time (soft)
+  |
+[2026-06] Alimaskina et al. - Extreme low-bit inference (2-bit)
+  |  Problem: 2-bit shows repetition loops, budget exhaustion, unclosed thinking segments
+  |  Solution: on detecting repetition, answer early / fall back to FP16
+  |
+[2026-06] Lian et al. - Quantization Inflates Reasoning
+  |  Problem: INT4/INT3 accuracy holds, tokens increase, the speedup is eaten
+  |  Gives: Token Inflation Ratio, proposes it "should be reported together with accuracy"
+  |
+[2026-11] Choi et al. - RTAQ (MoE, near 2-bit)
+  |  Problem: the termination decision concentrates in about 2% of experts, invisible to standard sensitivity
+  |  Solution: keep these experts at high precision during quantization (requires redoing quantization)
+  v
+[2026-12] Fan et al. - Think-Budget + No-Rep (TN)   <== target paper
+  |  Problem: with no retraining and no weight changes, how do you plug "termination delay" directly on the deployment side?
+  v
+(as of now no follow-up paper citing it)
+#+end_example
+
+* Evolutionary Narrative
+
+** 2025 | s1 budget forcing: when thinking too long, say "I'm done thinking" on its behalf
+
+*** What Problem It Saw
+
+Nobody controls how long a reasoning model thinks. Either the model stops by itself, or it hits the total token limit and is cut off without even writing an answer.
+
+*** Its Solution
+
+A simple trick at decoding time: when thinking reaches a preset length, insert the "end thinking" marker directly so the model turns to answering. Conversely, if you want it to think more, insert a "Wait". It is like collecting exam papers at the bell: pens down whether you want to or not.
+
+*** Why It Works (and What New Holes It Left)
+
+It takes the control over "stopping" from the model and gives it to the decoder, with no training needed. But at the time it faced full-precision models, where the problem was only "the model thinks a lot"; nobody asked "why do quantized models find it harder to stop". This move was later taken directly by the target paper. (Confirmed: the target paper states Think-Budget is inspired by budget forcing.)
+
+** 2025 | Chen's overthinking and Han's token budget: two other routes for controlling length
+
+*** What Problem It Saw
+
+Chen et al. saw that the correct answer actually appears early, and everything after is repeated re-verification; even a question like 2+3 can run for over a thousand tokens.
+
+*** Its Solution
+
+Two lines run in parallel. Chen's line changes the training data, keeping reasoning "up to the first correct solution", which requires retraining the model. Han's line estimates a per-question budget and puts it in the prompt; no weights are touched, but it is only a "suggestion". The target paper's verdict on these two kinds: the former requires retraining, the latter is "soft", the model may ignore it and reasoning can still run to the limit. (Confirmed: both come from the target paper's introduction.)
+
+*** Why It Works (and What New Holes It Left)
+
+Both lines assume the model "could stop in the first place". After quantization that assumption no longer holds: the act of stopping itself becomes unreliable. This is the starting point of the next batch of papers.
+
+** 2026-05 | Lotfi: quantized models always feel they "need to think a bit more"
+
+*** What Problem It Saw
+
+After quantization accuracy drops and CoT gets longer. Surprisingly, in up to 52% of failures the model had actually already obtained the correct answer in an intermediate step, but did not output it as the final answer. That is, not "can't", but "won't stop".
+
+*** Its Solution
+
+In low-bit models, the deviation between the quantized and full-precision distributions mainly appears at high-entropy positions, that is, where the model was already unsure; at these positions continuation words like "wait", "but", "alternatively" are chosen more often. So at decoding time the logits of these words are penalized, shortening CoT by 12-23% with accuracy flat or better.
+
+*** Why It Works (and What New Holes It Left)
+
+It caught the key mechanism: perturbation is most damaging "where the model is unsure". But it is "penalize the continuation words", which is soft; after the penalty the model can switch to another word and keep thinking. The road of continuing is not truly sealed. (The target paper's own words: such methods soften rather than force.)
+
+** 2026-06 | Alimaskina: 2-bit failures come in several shapes
+
+*** What Problem It Saw
+
+At 2-bit, the quantized model is not just wrong; the whole reasoning trajectory becomes pathological: repetition loops, budget exhaustion, never reaching a conclusion, the thinking segment never closing. End-to-end there may even be no speedup.
+
+*** Its Solution
+
+Different cures for different symptoms: first let FP16 write a short outline (planning), then use loop rescue to monitor repetition, and on finding it, answer early or fall back to FP16.
+
+*** Why It Works (and What New Holes It Left)
+
+Breaking "failure" into detectable symptoms was an important turn. But its cure is "found after the fact": repetition must be seen first to trigger it. The target paper points out that a model can be entirely non-repetitive, producing new reasoning content endlessly without turning to answer, and then rescue never fires.
+
+** 2026-06 | Lian: measuring the "hidden cost"
+
+*** What Problem It Saw
+
+Everyone looks at accuracy and per-token latency and thinks quantization is a win. Lian says: under INT4/INT3 accuracy can be kept, but reasoning tokens increase, cancelling the per-step saving, and the cost can be measured in end-to-end serving.
+
+*** Its Solution
+
+Not a fix but a measurement: it proposes the CoT Token Inflation Ratio and argues that reports on quantized reasoning models must put token usage next to accuracy. The mitigations it evaluated (prompting, decoding sampling) are unstable, and quantization-aware training looks more promising.
+
+*** Why It Works (and What New Holes It Left)
+
+It gave "the problem its name", and the target paper's speedup dilution builds on that with a neat formalization: the ratio of the matched-length speedup to the speedup after the length grows equals exactly the inverse ratio of the two lengths. But Lian gives no mechanism for "why it gets longer", and for "how to fix" only offers a solution that needs retraining.
+
+** 2026-11 | RTAQ: finding the few experts that are "in charge of stopping"
+
+*** What Problem It Saw
+
+In near-2-bit MoE models, a large share of errors comes from "thinking never closing" (up to 47% under GPTQ), and once the model emits </think>, the answer is basically right.
+
+*** Its Solution
+
+It localizes "stopping" to about 2% of routed experts: they are always selected at the position where thinking ends, but standard sensitivity metrics cannot see them. So during quantization these experts are kept at high precision, and the remaining bits are allocated by knapsack optimization.
+
+*** Why It Works (and What New Holes It Left)
+
+This is the first time "termination" is treated as something that needs dedicated protection, and it starts from the weight side. The cost: it must change the quantization pipeline, only applies to MoE and near 2-bit, and an already-deployed W4A4 model cannot be rescued with it.
+
+** 2026-12 | Target paper TN: don't touch the weights, take "stopping" back on the deployment side
+
+*** What Problem It Saw
+
+Each of the papers above grabbed one piece: too many continuation words (Lotfi), repetition and non-closure (Alimaskina), token inflation (Lian), termination experts (RTAQ). The target paper gathers them into one cleaner statement: termination delay, that is, quantization keeps the end marker from being chosen at the position where it should turn to answering, so thinking crosses the point where it would have switched at high precision.
+
+It gives an explanation: the transition position is a competition between two near-tied options, "end vs continue", with very small margin, and quantization perturbation pushes the end marker out of the top-k. Evidence: among 9 truncated GPQA responses, the end marker's rank is > 20 in every one; in naturally terminated responses its rank is 1. It also mentions two amplifying factors: W4A4 activation-quantization parameters come from calibration samples, and the single transition position is sparsely covered in the calibration set (citing RECAP; I did not check the RECAP original); and one miss changes the prefix, making it harder for the model to return to the decision point.
+
+*** Its Solution
+
+Two complementary deployment-side controls, no retraining, no weight changes:
+
+- Think-Budget: a vLLM logit processor; when the thinking tokens reach the budget B, it sets all logits except the end marker to -inf, forcing the switch to answering. Below B it changes no logit at all (the paper's Proposition 4.1).
+- No-Rep: append a sentence to the end of the prompt, "do not re-check, do not write Wait, answer immediately once you reach a conclusion", handling the short responses that "could have answered earlier" that Think-Budget cannot reach.
+
+Looking at them as variations of earlier moves: s1's budget forcing with the "make the model think more" half removed and only "force stop at the bell" kept is Think-Budget; Lotfi's "penalize continuation words" moved from the decoding side to the prompt side (using wording to make the model itself not say Wait) with the logit penalty removed is No-Rep. Both are old parts; what is new is that the diagnosis puts them in the right places: one plugs the long tail, one trims the average.
+
+*** Why It Works (and What New Holes It Left)
+
+Data (all paper-reported): Qwen3.6-27B W4A4 on GPQA, average tokens from 9,924 down to 7,578 (-23.6%), correct count 162 -> 173/198 with BF16 baseline 172; No-Rep alone is actually 161 and still has 9 truncated, and after adding Think-Budget it falls to 2. DeepSeek-V4-Flash W4A4 on AIME2026, tokens down 43.4%, accuracy 92.22 -> 95.55.
+
+Holes:
+- The speedup is estimated from token counts (assuming constant per-token cost), not end-to-end measured time; the paper says so itself.
+- Greedy decoding on their serving stack is not bitwise reproducible, and the authors admit per-question comparison is noisy.
+- B and the answer budget need tuning per task; too small interrupts useful reasoning. The paper only gives "sweep on the target workload" as the method.
+- Only two model families were tested, on Ascend NPUs; there is no comparison against RTAQ on the 2-bit/MoE path, and no direct comparison with Lotfi's logit penalty. (I read the tables in the body and did not see these two comparisons.)
+- Section 4.4 itself says: "the net effect must be verified against each component alone"; No-Rep alone still increases tokens slightly on BF16 (+5.3%), showing it is not free.
+
+* Frontier Extensions
+
+The target paper only went on arXiv on 2026-12-08, and I found no follow-up paper citing it (it is just one day old). The authors wrote the next steps in the conclusion: adaptive Think-Budget (triggering only when overlong thinking is detected), and extension to agent settings.
+
+* One Diagram
+
+#+begin_example
+Time --->   2025              2026-05/06                 2026-11            2026-12
+            full-precision era  problem found after quantization  mechanism located   deployment-side prescription
+
+Discovery   overthinking      Lian: token inflation       RTAQ: termination is   Fan: termination delay
+(problem)   (Chen)            Lotfi: more continuation    handled by ~2% of      (end marker pushed
+                              words                       experts                out of top-k)
+                              Alimaskina: repetition/non-closure
+
+Control
+ hard       s1 forced end -------------------------------------------------->   Think-Budget
+ (forced)
+ soft       Han budget  ----->  Lotfi penalty                                    No-Rep (prompt)
+ (advice)
+ rescue     -                    Alimaskina repetition detection                  (no detection needed)
+ retrain    Chen short traces    Lian: QAT is promising   RTAQ: protect at        not needed
+                                                          quantization time
+
+Cost        retrain / soft       soft / must see the       must redo quantization,  needs tuning of B,
+            constraint           illness first              near-2-bit MoE only      estimated speedup not measured
+#+end_example
+
+* Insights
+
+What changes behind this line is "how cost should be counted": quantization used to look only at how cheap each token is; now one must look at how many tokens one answer costs in total. Unchanged accuracy does not mean no cost; Lian called that out, and the target paper wrote it as an equation using the matched-length speedup (the retained speedup is approximately ℓh/ℓl).
+
+The second change is the view of "stopping". Early on, long thinking was treated as a matter of preference or style (over-verification); by RTAQ and the target paper it becomes a localizable failure: the end marker is pushed out of the candidate set by quantization noise at a near-tied decision position. Once it is a concrete mechanism, concrete means can plug it, for example directly forcing.
+
+The most likely next steps: adaptive triggering (the authors' own); making Think-Budget a standard acceptance item in the quantization pipeline (merging with Lian's "report token usage"); and testing the stacking effect with weight-side protection such as RTAQ. These are my speculation, not conclusions in the paper.
+
+* Takeaways
+
+- When evaluating a quantized reasoning model, besides accuracy, also record the average token count, the truncated fraction, and the rank of the end marker. These three quantities cost almost nothing, yet directly show whether the speedup has been eaten.
+- Given an already-quantized model that is inconvenient to redo, try Think-Budget first: add a logit processor with B around 0.75 of the total budget (the paper's setting), then sweep B on your own workload.
+- When facing an "unstable effect" problem, first find a measurable mechanism signal (here, the end marker's rank), then design the control; this is faster than trying prompts and decoding tricks one by one.
+- While reading this one, keep in mind: the speedup figures are estimates, and the model families and hardware are narrow, so do not take them directly as general conclusions.
