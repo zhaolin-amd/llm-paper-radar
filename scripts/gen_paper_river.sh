@@ -49,6 +49,13 @@ if ! command -v claude >/dev/null 2>&1; then
     exit 2
 fi
 
+# Fail loudly (distinct exit code) rather than let `claude -p` silently
+# no-op when the ljg-skills plugin is missing.
+if ! "$PROJECT_ROOT/scripts/check_ljg.sh"; then
+    echo "gen_paper_river: ljg-skills not installed; skipping ${ID}" >&2
+    exit 3
+fi
+
 # Drive the skill non-interactively. The skill itself decides the acronym
 # and section structure; we just tell it the target filename convention.
 PROMPT="Run the /ljg-paper-river skill on ${URL}. When the analysis is complete,

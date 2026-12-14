@@ -29,6 +29,14 @@ Runs from the `llm-paper-radar` repo root (where `scripts/resolve_paper.py`,
 ask the user to `cd` into the repo first. The generic sub-skills (`ljg-read`,
 `ljg-paper`, `ljg-paper-river`) are global and work from anywhere.
 
+## Step 0 — preflight the `ljg-*` dependency
+
+Run `scripts/check_ljg.sh` (read-only). If it exits non-zero, the `ljg-read` /
+`ljg-paper` / `ljg-paper-river` sub-skills are missing: tell the user to run
+`./install.sh` (it installs the `ljg-skills` plugin; `SKIP_LJG=1` opts out) and
+ask whether to proceed with the fallback — writing angles A/B/C yourself to the
+same file layout below — instead of silently degrading.
+
 ## Step 1 — resolve the paper (always do this first)
 
 Run the resolver. It is read-only and never re-scores anything:

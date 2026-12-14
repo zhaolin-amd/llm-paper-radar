@@ -259,7 +259,7 @@ uv run python -m pipeline.render
 
 **How it plugs in.** `scripts/daily.sh` invokes the skill for each surfaced paper, saves the output as `paper-river/<acronym>-<arxiv-id>.org`, and auto-translates it into an `_en.org` sibling. Render links each digest to its own language (zh digest → `.org`, en digest → `_en.org`). Set `PAPER_RIVER_SKIP=1` to skip; render works fine without any `.org` file.
 
-**Install** (one-time, two slash commands):
+**Install.** `./install.sh` installs this plugin automatically (idempotent; `SKIP_LJG=1` opts out). Manual equivalent, two slash commands:
 
 ```
 /plugin marketplace add lijigang/ljg-skills
