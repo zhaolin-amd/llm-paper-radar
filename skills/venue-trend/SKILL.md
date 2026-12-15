@@ -398,10 +398,39 @@ Paper-distribution/Method section; no standalone "what shifted" section):
   disclosure, and a cross-venue read (ICML = algorithms upstream of the systems
   venues; confirms the quantization "venue artifact").
 
+## Step 3b — Chinese translation (required)
+
+Every venue report ships as a pair: `venue-reports/<slug>.md` (English, the
+analysis) and `venue-reports/<slug>_zh.md` (Chinese). The Chinese file is a
+**direct translation** of the English one — not a re-analysis, not a summary,
+not a rewrite:
+
+- Same sections in the same order, same judgments, same numbers, same links.
+  Do not add, drop, or soften claims; tags like `[conjecture]` /
+  `[venue artifact]` stay verbatim.
+- Paper titles, method / model / benchmark names, units, and code identifiers
+  stay in English; everything else is natural Chinese.
+- Cross-link the pair: the `_zh` file opens with a line pointing to the English
+  file, and the English file's header links to `<slug>_zh.md`.
+- Appendix lists keep English paper titles; only headings are translated.
+- Verify the two files link exactly the same set of papers:
+
+  ```bash
+  python3 -c "
+  import re
+  f=lambda p:set(re.findall(r'forum\?id=([\w-]+)',open(p).read()))
+  a,b=f('venue-reports/<slug>.md'),f('venue-reports/<slug>_zh.md')
+  print('only en:',a-b,'only zh:',b-a)
+  "
+  ```
+
+Write the English report first and translate it last, so the translation
+reflects the final text (a late English edit means re-syncing `_zh`).
+
 ## Step 4 — commit
 
 ```bash
-git add venue-reports/<slug>.md
+git add venue-reports/<slug>.md venue-reports/<slug>_zh.md
 git commit -m "docs: add <Conf> <Year> LLM inference deployment trend report"
 ```
 
@@ -434,5 +463,8 @@ force-add them.
   count means re-run later, not "analyze what we got" — a report built on a
   partial pull reads as complete and misleads.
 - **Don't leave an in-scope paper unlinked** (run the coverage check in Step 3).
+- **Don't ship a venue report without its `_zh.md` translation**, and don't let
+  the Chinese version drift from the English one — it is a direct translation,
+  not a separate analysis (Step 3b).
 - **Don't hardcode a new venue's accept-detection without checking** the actual
   `venueid` values first (Step 1 caveat).
