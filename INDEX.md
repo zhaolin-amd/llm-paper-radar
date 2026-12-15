@@ -1,9 +1,10 @@
 # Digest History Index
 
-- [12-13](digests/2026-12-13.md) — 50 scanned, 0 passed, top: (no papers passed)
-- [12-12](digests/2026-12-12.md) — 50 scanned, 0 passed, top: (no papers passed)
-- [12-11](digests/2026-12-11.md) — 312 scanned, 7 passed, top: Beyond the Gate: Contribution-Aware Expert Skippin
-- [12-10](digests/2026-12-10.md) — 399 scanned, 9 passed, top: Training at Long Context via an Adaptive-Size Refr
+- [12-14](digests/2026-12-14.md) — 235 scanned, 4 passed, top: Round the Sink, Not the Basis: Learned Sink Roundi
+- [12-13](digests/2026-12-13.md) — 222 scanned, 5 passed, top: What to Measure When Allocating Precision in MoE M
+- [12-12](digests/2026-12-12.md) — 206 scanned, 6 passed, top: ScaleShift: Shifting Block Scales to Accelerate De
+- [12-11](digests/2026-12-11.md) — 365 scanned, 9 passed, top: Beyond the Gate: Contribution-Aware Expert Skippin
+- [12-10](digests/2026-12-10.md) — 404 scanned, 8 passed, top: Fixed Memory, Long Context: Semantic Gravity Field
 - [12-09](digests/2026-12-09.md) — 395 scanned, 6 passed, top: Quantization Everywhere with Rotated Fourier Surro
 - [12-08](digests/2026-12-08.md) — 397 scanned, 7 passed, top: BiTonic: Unlocking NVFP4 KV Cache for Long-Context
 - [12-07](digests/2026-12-07.md) — 484 scanned, 13 passed, top: How Compression Breaks Long Chain-of-Thought: Coll
