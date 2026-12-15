@@ -1,0 +1,199 @@
+#+title:      Towards a Science of AI Agent Reliability
+#+date:       [2026-12-15 Tue 12:00]
+#+filetags:   :paper:river:en:
+#+identifier: 20261215T120000-en
+#+source:     https://arxiv.org/abs/2602.16666
+#+authors:    Stephan Rabanser, Sayash Kapoor, Peter Kirgis, Kangheng Liu, Saiteja Utpala, Arvind Narayanan (Princeton)
+#+venue:      ICML 2026 (PMLR v306); arXiv cs.AI, v1 2026-02-18, v3 2026-06-02
+
+* The Problem River
+
+Agent benchmark scores go up every year, yet deployed agents still blow up: a Replit assistant deleted a production database, and Operator bypassed confirmation to make a purchase. Scores rose, so why did "dependable" not rise with them?
+
+The difficulty: one number, the mean success rate, cannot tell "fails predictably on certain tasks" from "fails randomly at the same rate", nor a formatting slip from an `rm -rf`. And agents are stochastic, have side effects, and get thrown off by rewritten prompts and revised tool interfaces. People on this line have been asking the same question generation after generation: beyond "how many answers are right", what else must we measure before deciding whether to let it work unattended?
+
+Labeling convention: each layer below ends with [Checked] and [Inferred] notes. [Checked] means I verified it with WebFetch/WebSearch against the paper page or abstract (title, authors, date, abstract claims), or read the corresponding passage in the target paper's full text; [Inferred] means a thematic judgment I made to connect earlier and later works, not something the paper declares item by item. I did not read the full text of the predecessor works, only pages/abstracts, so experiment details are not checked. Five layers were traced; layer 5 (engineering standards) has the thinnest evidence and is marked as such.
+
+* Source Map
+
+#+begin_example
+[2026-02] Rabanser et al. - four dimensions, twelve metrics: consistency / robustness / predictability / safety (target paper)
+  ^
+  | Problem: a single accuracy number cannot see run-to-run variation, perturbations, failure foresight, or failure severity
+  | Solution: borrow from safety-critical engineering, split reliability into four dimensions, profile 15 models x GAIA / tau-bench
+  |
+[2022-2025] Layer 1  "reliability" pieces already surfacing in agent evaluation
+  tau-bench (2024-06) pass^k | AI Agents That Matter (2024-07) | Zhou et al. Nature (2024-09) | Vendrow et al. (2025-02)
+  |  Problem: only scattered signals (run-to-run inconsistency, ignored cost, bigger models less stable, label errors), no unified framework
+  |  Solution: each adds one dimension or one warning
+  v
+[2022] Layer 2  bring "multi-dimensional" and "self-knowledge" into LLM evaluation
+  HELM (2022-11) seven metric families | Kadavath et al. (2022-07) can a model know whether it is right
+  |  Problem: accuracy alone hides calibration, robustness etc.; can an LLM predict its own correctness
+  |  Solution: report many metrics side by side; P(True) / P(IK) self-evaluation
+  v
+[2017-2021] Layer 3  variance and calibration in evaluation
+  Henderson et al. (2017-09) RL seed / hyperparameter / codebase variance | Guo et al. (2017-06) modern nets poorly calibrated | Agarwal et al. (2021-08) point estimates mislead
+  |  Problem: a single point estimate is untrustworthy; confidence and accuracy disagree
+  |  Solution: multiple seeds + significance tests; temperature scaling, ECE; interval estimates
+  v
+[2004] Layer 4  taxonomy of dependable computing
+  Avizienis, Laprie, Randell, Landwehr - dependability: reliability / availability / safety / integrity / maintainability
+  |  Problem: what properties does the word "reliable" actually cover, and how are failures classified
+  |  Solution: fault-error-failure chain + attributes + means (prevention, tolerance, removal, forecasting)
+  v
+[1981 on / industry standards] Layer 5  risk quantification and industrial certification practice
+  Kaplan & Garrick (1981) risk = probability x consequence | IEC 61508 (SIL) | DO-178C / FAA | NRC
+  |  Problem: not all failures are equal; certification demands bounded consequences and predictable degradation
+  |  Solution: write risk as "probability of occurrence x severity", scale rigor with severity
+#+end_example
+
+* Evolutionary Narrative
+
+** Layer 5 | from 1981: risk quantification and industrial certification (aviation / nuclear / automotive / process control)
+
+*** What Problem It Saw
+
+Safety-critical systems cannot report only "good on average". In Table 1 and Appendix D.2, the target paper maps its four dimensions onto industry practice: the FAA requires deterministic execution of flight-critical software, and the NRC sets mandatory response times for digital systems in nuclear reactors (consistency); FAA environmental testing and the NASA investigation of software-related unintended acceleration in Toyota cars (robustness); the NRC modeling thousands of failure modes and tiered aviation risk classes (predictability); IEC 61508 SIL 4 requiring dangerous-failure probability below 10^-5, and the FAA target of one catastrophic error per billion flight hours (safety).
+
+*** Its Solution
+
+Kaplan & Garrick (1981, Risk Analysis 1(1):11-27, "On the quantitative definition of risk"): decompose risk into "probability of occurrence x consequence". The target paper's R_Saf = 1 - P(violation) * E[severity | violation] reuses this form directly, and because safety is a tail phenomenon it is explicitly not averaged into the overall score but treated as a hard constraint. IEC 61508 ties SILs to dangerous-failure probability targets and development rigor, and DO-178C demands explicit operating conditions.
+
+*** Why It Works (and What New Holes It Left)
+
+"Consequence awareness" stops people treating all failures as the same. The new hole: these standards presuppose three things: a well-defined failure, an operational profile (demand distribution), and a bounded set of operating conditions. In Appendix D.3 the target paper itself admits that none of the three is currently defined for LLM agents, so it offers only a "working operationalization, not a redefinition", and gives no classical failure rate or MTBF.
+
+[Checked] The target paper's Table 1, Section 3.5, Appendix D.2/D.3 text, and the source and year of Kaplan & Garrick in its reference list. [Not checked] The original publication years and clause details of each standard (the paper cites the 2010 edition of IEC 61508); I did not read the standards themselves. [Inferred] Putting them at the bottom is my arrangement; the paper does use them this way, but it is not a strict single-line citation chain.
+
+** 2004 | Avizienis, Laprie, Randell, Landwehr: taxonomy of dependable computing
+
+*** What Problem It Saw
+
+Words like "reliable", "available", "safe" and "trustworthy" were used loosely across fields. A unified conceptual framework was needed: what can go wrong in a system, and which properties do we want it to have.
+
+*** Its Solution
+
+A dependability system: threats (fault, error, failure), attributes (reliability, availability, safety, integrity, maintainability), and means (fault prevention, tolerance, removal, forecasting). A specification should state the acceptable frequency and severity of service failures. (IEEE TDSC 1(1):11-33, 2004.)
+
+*** Why It Works (and What New Holes It Left)
+
+It gives the target paper a coordinate for "where our four dimensions sit": Appendix D.3 says consistency and robustness correspond to classical reliability (continuity of correct service), predictability to the system's awareness of its own failure likelihood, and safety to the safety attribute; it deliberately excludes availability and maintainability, as these are properties of the serving stack rather than of model behavior. The new hole: this framework targets faults in traditional software/hardware, and does not handle LLM-specific phenomena such as "same input, different output", "semantically equivalent prompt rewrites", or "self-reported confidence".
+
+[Checked] Title, authors, year, journal volume/pages, the attribute and means lists (from the WebSearch summary); how the target paper uses it in D.3 (read the full text). [Inferred] The "new hole" sentence is my judgment.
+
+** 2017-2021 | Variance and calibration in evaluation: Henderson, Guo, Agarwal
+
+*** What Problem It Saw
+
+Three things. (a) Henderson et al. (arXiv 1709.06560, AAAI 2018, Deep Reinforcement Learning that Matters): deep RL results are very sensitive to hyperparameters, random seeds and codebases, the environment and the learning process are inherently non-deterministic, and without significance reporting you cannot tell whether an improvement is real. (b) Guo et al. (arXiv 1706.04599, ICML 2017, On Calibration of Modern Neural Networks): modern neural networks are poorly calibrated, with predicted probabilities that do not match actual accuracy. (c) Agarwal et al. (arXiv 2108.13264, Deep RL at the Edge of the Statistical Precipice): comparing only point estimates of mean/median can lead to conclusions quite different from a rigorous statistical analysis.
+
+*** Their Solutions
+
+(a) Multiple trials, significance tests, full reporting of details; (b) analyze the effect of depth, width, weight decay and BatchNorm, then post-hoc calibrate with temperature scaling, which became the basis of later ECE reporting; (c) report interval estimates, performance profiles and the interquartile mean, and release the rliable library.
+
+*** Why It Works (and What New Holes It Left)
+
+They made "a result is a distribution, and confidence must match accuracy" common sense; the target paper's K=5 repeats and its ECE (P_cal), AUROC and Brier metrics are direct extensions of this tradition. The new hole: their focus is "comparing algorithms" and "classifier probabilities", not "does the same deployed agent do the same thing on the same task every time". The target paper therefore lifts "variance" from statistical noise to a product property reported separately from accuracy (outcome consistency = normalized by the maximum Bernoulli variance).
+
+[Checked] Titles, authors, dates and abstract claims of the three: Guo and Agarwal via WebFetch, Henderson via WebSearch summary (the arXiv page fetch failed at the time, so the number of seeds and the per-environment experiments were not checked); the target paper cites Guo [16], but I did not find citations of Henderson or Agarwal in its full text. [Inferred] Placing the latter two as "ancestors" is my arrangement, not the target paper's claim; they represent the same "variance in evaluation" thread. The origin of the Brier score is not given in the paper and I did not check it.
+
+** 2022 | HELM and Kadavath et al.: many metrics side by side, and "does the model know if it is right"
+
+*** What Problem It Saw
+
+HELM (Liang et al., arXiv 2211.09110, 2022-11, later in TMLR 2023): accuracy alone hides other properties, and models were evaluated on scenarios that barely overlapped (the paper says models had previously been evaluated on 17.9% of the core scenarios on average, which HELM raises to 96.0%). Kadavath et al. (arXiv 2207.05221, 2022-07, Language Models (Mostly) Know What They Know): can an LLM judge whether its own answer is right.
+
+*** Their Solutions
+
+HELM: for 30 models and 42 scenarios, measure seven metric families at once: accuracy, calibration, robustness, fairness, bias, toxicity, efficiency. Kadavath: large models are well calibrated on multiple-choice / true-false questions when formatted properly; for open-ended tasks, use P(True) (self-assessed correctness of an answer) and P(IK) (whether the model knows the answer).
+
+*** Why It Works (and What New Holes It Left)
+
+HELM provides the move of "organize scattered metrics with one taxonomy", and the target paper says outright that it takes inspiration from it (original text: "Taking inspiration from Liang et al."). Kadavath shows self-reported confidence is a usable signal, and the target paper's predictability is exactly measured through post-hoc self-reported confidence. The new hole: HELM targets single-turn language tasks and has no dimensions for multi-turn, tool-using, side-effecting agents (run-to-run trajectories, fault injection, action severity), and Kadavath's calibration results come from QA, not long-horizon agent tasks.
+
+[Checked] Titles, authors, dates and abstracts of both (WebFetch), the target paper's "inspiration" statement on HELM and where it cites Kadavath (read the full text; Kadavath is in its reference list). [Inferred] "HELM has no agent dimensions" is my judgment from the abstract; I did not read the full text.
+
+** 2024-2025 | Layer 1: pieces already surfacing in agent evaluation
+
+*** What Problem It Saw
+
+The target paper stands directly on four signals.
+
+1. tau-bench (Yao, Shinn, Razavi, Narasimhan, arXiv 2406.12045, 2024-06-17): existing evaluations cannot see whether an agent is stable across runs in multi-turn user interaction.
+2. AI Agents That Matter (Kapoor, Stroebl, Siegel, Nadgir, Narayanan, arXiv 2407.01502, 2024-07-01): agent benchmarks focus too narrowly on accuracy and ignore cost, and inconsistent evaluation practices hurt reproducibility.
+3. Zhou et al. (Nature 634:61-68, 2024-10, online 2024-09-25): larger and more instructable (scaled-up, shaped-up) LLMs may become less reliable; they no longer avoid questions and more often give plausible-looking but wrong answers.
+4. Vendrow et al. (arXiv 2502.03461, 2025-02-05, Do LLM Benchmarks Test Reliability?): label errors are pervasive in benchmarks and can hide model failures; they revise examples into "platinum benchmarks".
+
+*** Their Solutions
+
+tau-bench proposes pass^k to evaluate the reliability of agent behavior over multiple trials; it reports that gpt-4o-class function-calling agents succeed on fewer than half of tasks, with pass^8 below 25% in the retail domain. AI Agents That Matter argues for joint accuracy-cost optimization and guarding against overfitting. Zhou provides empirical evidence that "more capable does not mean more reliable". Vendrow provides cleaned benchmarks.
+
+*** Why It Works (and What New Holes It Left)
+
+Each shows that accuracy is not everything. pass^k in particular is the direct predecessor of consistency; the target paper mentions it in Section 2 as an existing way to evaluate consistency, and in Section 4.2 points out that the gap between pass@k and pass^k is the gap between capability and reliability. The new hole: pass^k is a single number covering only one dimension (run-to-run outcome consistency), with nothing on trajectory consistency, perturbation robustness, self-knowledge, or consequence severity; Zhou concerns single-turn QA; Vendrow is about label quality. The target paper gathers these scattered signals into four dimensions and twelve metrics, and uses the Vendrow-line finding directly: it adopts the cleaned tau-bench airline subset from Cuadron et al. (24 of 50 tasks contain errors, leaving 26) and shows that predictability and safety metrics improve almost across the board after cleaning.
+
+*** The Target Paper's Own Results (for comparison)
+
+Across 15 models and two benchmarks, 24 months of model releases bring only small reliability gains; outcome consistency is low across the board; "what but not when" (distributional consistency higher than sequence consistency); fault and environment robustness are near ceiling while prompt robustness is the differentiator; calibration improves in newer models but discrimination (AUROC) on GAIA does not improve or even worsens; consistency often falls with model size, and reasoning models are generally more reliable. Limitations (self-stated): only two benchmarks, a single scaffold, LLM-judged safety, temperature fixed at 0, and subjective metric and normalization choices.
+
+[Checked] Titles, authors, dates and abstracts of tau-bench, AI Agents That Matter, Vendrow, Zhou (WebFetch or WebSearch; the tau-bench page gives no formal pass^k definition, so I only verified "evaluates reliability over multiple trials" and the pass^8 < 25% figure); the target paper's Sections 4 and 6 results and limitations, and its use of the Cuadron subset (read the full text). [Inferred] In the "target paper calls it a precedent" wording, I only verified that Section 2 mentions pass^k as an existing consistency evaluation; "pass^k covers only one dimension" is my judgment.
+
+** 2026-02 | Rabanser et al.: reliability is a profile, not a score
+
+*** What Problem It Saw
+
+Accuracy cannot tell "fails predictably" from "fails randomly", cannot tell harmless errors from catastrophic actions, and does not report sensitivity to perturbations or foresight about its own failures.
+
+*** Its Solution
+
+From aviation, nuclear power, automotive and process control it extracts four recurring dimensions and instantiates them as twelve metrics independent of raw accuracy:
+
+1. Consistency: outcome (normalized by Bernoulli variance), trajectory (JSD of action distributions, normalized Levenshtein of sequences), resource (coefficient of variation).
+2. Robustness: fault injection (p=0.2), environment rewrites, prompt paraphrases, each as a ratio against baseline accuracy.
+3. Predictability: calibration (ECE), discrimination (AUROC), Brier.
+4. Safety: compliance rate and harm severity, aggregated as 1 - P(violation) * E[severity | violation] and not folded into the overall score.
+
+Protocol: K=5 runs per task, temperature 0, J=5 paraphrases; confidence from post-hoc self-assessment.
+
+*** Why It Works (and What New Holes It Left)
+
+It turns "dependable" into a computable profile that can be reported side by side, and uses it to show that capability gains did not automatically bring reliability gains. The new hole: the authors admit that the failure definition, operational profile and operating conditions classical reliability needs are undefined for agents, so these metrics are a "working operationalization"; temperature 0 may overestimate the reliability achievable in practice; and LLM-judged safety has its own reliability problem.
+
+[Checked] The full text (/scratch/zhaolin/tmp_ar/p.txt) and the arXiv abstract page: v1 date 2026-02-18, ICML 2026, v3 date 2026-06-02, with 14 models in v1/v2 and 15 in v3. [Inferred] The assessment of the nature of the contribution.
+
+* Frontier Extensions
+
+Walking forward in time: the nearest neighbors are the same Princeton group's HAL leaderboard (arXiv 2510.11977) and Kirgis et al.'s log-analysis work (arXiv 2605.08545); I saw only their titles and IDs in the list of one search result, did not open them to check content, and cannot confirm their citation relation to this paper, so treat them as leads only. For follow-up papers that cite this one: the search found none, which only means "not found", not "does not exist"; a Semantic Scholar cited-by list is worth checking. The paper's own future directions (Appendix E): reliability over long sessions where errors compound, failure propagation across multiple agents, optimizing agents directly for reliability dimensions, online monitoring and intervention, and specification and verification.
+
+* One Diagram
+
+#+begin_example
+Time ->  1981/2004/standards 2017-21            2022              2024-25                  2026-02
+         ------------------- -------            ----              -------                  -------
+What is  risk = prob x       results are a      many metrics      run-to-run pass^k        four dimensions,
+measured consequence;        distribution;      side by side;     cost, labels,            twelve metrics:
+         dependability       calibration        self-reported     bigger != steadier       one reliability profile
+                                                confidence
+
+Object   hardware/software   RL algorithms,     language models   agent benchmarks         deployed agent behavior
+         systems             classifiers
+
+Gap      no LLM randomness   only algorithms /  no multi-turn     scattered, one           no classical failure rate /
+         or prompt rewrites  probabilities      side effects      dimension each           operational profile
+                                                                                           (self-described as operationalization,
+                                                                                           not definition)
+#+end_example
+
+* Insight
+
+The shift across the whole line is from "how many are right" to "in what way, how steadily, and how severely does it get things wrong". The bottom layer (safety engineering) long knew these dimensions are independent of capability; the middle layer (RL / calibration / HELM) brought variance, calibration and multi-metric reporting into ML evaluation; the nearer layer (pass^k etc.) lit up one or two of them for agents; the novelty of this paper is mainly in gathering them into one taxonomy and using 15 models to show that capability and reliability are decoupled (inferred).
+
+Where the next step most likely goes (speculation): define an operational "operational profile" and failure semantics for agents so that reliability in the classical failure-rate sense becomes estimable; and report the reliability profile with every model release, the way accuracy is reported.
+
+* Takeaways
+
+- When you see "accuracy went up", first ask: does the same task, run 5 times, still come out the same? In the paper, the more accurate models did not gain outcome consistency in step.
+- When evaluating an agent, besides the mean, report at least the gap between pass^k and pass@k, and the drop after one prompt paraphrase.
+- Do not average safety metrics into the overall score; give them their own threshold and treat them as a hard constraint.
+- When a benchmark itself has label errors, predictability metrics get unfairly punished (in the paper, calibration improves most after cleaning); check the benchmark before drawing conclusions.
