@@ -1,5 +1,7 @@
 # NeurIPS 2026 — LLM Inference Optimization Trend Report
 
+> 中文版：[neurips-2026_zh.md](neurips-2026_zh.md)
+
 *560 in-scope papers out of 7,895 NeurIPS 2026 main-track accepts (7,491 poster / 291 spotlight / 113 oral). Selection: a two-pass keyword funnel, then an LLM classifier at relaxed algorithmic scope (see [Method](#method--distribution)). As in the ICML/ICLR/NeurIPS-2025 reports, scope is **broadened** past "drop-in on vLLM" to algorithmic inference-efficiency work, and roughly 22% of the set (122 papers) is multimodal or visual-generation work rather than pure text-LLM inference. All figures are the authors' self-reported bests, usually "up to X" on a favorable config. This is one venue with an auto-selected set; "what the field does" claims are really "what NeurIPS accepted". The last section lists every paper in this repo's focus areas (quantization, KV cache, pruning/low-rank, MoE compression). Analysis: Claude Opus 5.5, which read all 520 first-pass abstracts in full plus the focus-relevant second-pass abstracts directly (no sub-agent fan-out).*
 
 ## Takeaway
