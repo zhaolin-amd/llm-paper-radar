@@ -1,0 +1,45 @@
+#+title: Computer Use at the Edge of the Statistical Precipice · 溯源
+#+date: 2026-12-16
+#+filetags: :paper:river:
+#+source: https://arxiv.org/abs/2605.08261
+#+authors: Pierluca D’Oro、Sneha Silwal、William Wong 等（Meta Superintelligence Labs）
+
+* 从榜单倒着问
+
+DigiWorld 给同一个手机操作模型两类检验：换掉界面背后的数据还会不会做，换一批测试场景分数会变多少。论文的参考文献把这两条线分别引向可复现的计算机环境、强化学习统计和二项比例区间。[fn:current]
+
+** 第一问：一个不看屏幕的脚本怎么会得分？
+
+OSWorld 把开放式任务搬到真实桌面软件，利用可复位的系统状态和任务专用验收脚本判断结果。MobileWorld 把真实 Android 操作扩展到移动应用、用户交互和 MCP 服务。两者都留下可核验的最终结果，也让某些题的界面和初始状态能够被精确恢复。DigiWorld 从这个长处反问：如果恢复得一模一样，脚本以前走过的路也会原样恢复。表 1 的回放实验把这个可能性变成了可测的对照。[fn:os][fn:mobile]
+
+还有一支更近的工作 OpenApps，已经把内容和视觉外观独立变化，用一组版本检验 UI Agent 的可靠性。DigiWorld 接续的是环境变化这个实验变量，补上初态可行性检查、拟真 Android 应用与按变化层级估计区间。把“变主题”本身算成 DigiWorld 的独创，会漏掉这段历史。[fn:openapps]
+
+** 再往上游：为何要让题按程序变化？
+
+Procgen 在强化学习游戏中通过程序生成训练关卡和未见测试关卡，区分记住固定关卡与掌握可迁移策略。手机交互还要解决一个游戏例子容易掩盖的难点：换个人、换数据库后，“找最近购买的某个物品”可能失去正确答案。因此，DigiWorld 先解析引用和余额等约束，再剔除起始时已经完成的配置。变题与验题在这里必须同时工作。[fn:procgen]
+
+** 第二问：多试几次后至少会一次，究竟是什么能力？
+
+Chen 等在代码生成中用 pass@k 描述 k 份候选程序中至少一份通过测试的机会。各程序可在隔离环境运行，挑出通过者是该应用的一部分。固定 GUI 题若记录了成功轨迹，再用同一状态盲放，就物化了同一个概率 1−(1−p)^k。这个等价来自确定的状态转移和独立收集示范。界面或数据一变，录到成功轨迹也未必能在测试时用对。[fn:codex][fn:current]
+
+** 第三问：多一个小数位，能否决定部署谁？
+
+Agarwal 等在深度强化学习中研究少数游戏、少数训练种子下的排名波动，强调区间估计、性能曲线与分层重抽样。其思想转到手机上后，“应用 × 场景 × 配置 × rollout”的层级更深，每次结果还是二元变量。在固定配置层，Wilson 早在 1927 年给出了反演得分检验得到的二项比例区间，小样本即使全成或全败也能表达不确定性。在应用套件层，DigiWorld 保留评测对象的 15 个 App，在每个 App 内重抽场景、启用的配置轴和运行。前人两条统计线各解决一种不同的有限抽样问题。[fn:rliable][fn:wilson][fn:current]
+
+* 顺着时间再看当前证据
+
+Wilson 式区间可以解决“三次全败，区间竟然没有宽度”；程序生成和 OpenApps 处理“记住一个初态也能通关”；rliable 提醒“均值来自这批题和这批种子”。三者在图 1、图 2 和表 1 中落实为不同证据。OSWorld 的源模型/回放成功率为 70.6%/71.1%，DigiWorld 为 45.7%/6.9%。在图 1b 的校准模拟中，套件区间的覆盖率从只重抽运行的 17%，经加入配置轴的 56%，升至加入场景的 95%。一项结果说明考题区分了不同策略，另一项说明不确定性估计对抽样层级敏感。[fn:current]
+
+* 与同仓库文献的交点
+
+《Towards a Science of AI Agent Reliability》强调同一任务的行为一致性、对指令改写的鲁棒性与安全性。DigiWorld 可以用更丰富的视觉环境补充鲁棒性实验，也可以估计哪些源于环境变化的差距有足够证据。两个团队的论文分别提供这些方法，这里只做方法对照。[fn:reliability]
+
+[fn:current] https://arxiv.org/html/2605.08261v1
+[fn:os] https://arxiv.org/abs/2404.07972
+[fn:mobile] https://arxiv.org/abs/2512.19432
+[fn:openapps] https://arxiv.org/abs/2511.20766
+[fn:procgen] https://proceedings.mlr.press/v119/cobbe20a.html
+[fn:codex] https://arxiv.org/abs/2107.03374
+[fn:rliable] https://arxiv.org/abs/2108.13264
+[fn:wilson] https://doi.org/10.1080/01621459.1927.10502953
+[fn:reliability] https://arxiv.org/abs/2602.16666

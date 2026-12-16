@@ -1,0 +1,36 @@
+#+title: 从重构权重到保留行动边界：冻结工具触发合约的研究脉络
+#+subtitle: Benchmark Recovery Does Not Certify a Frozen Tool-Trigger Contract After Quantization
+#+filetags: :paper_river:quantization:tool_use:
+#+source: https://openreview.net/forum?id=7CU4DLB7yh
+
+* 从问题倒读
+
+要说明「量化后仍会在适当的时候调用工具」，至少要有两条证据链。一条从权重压缩到一般模型质量，另一条从语言模型输出到具有外部后果的离散动作。本篇正好能把两条链放进同一组对照。下文标明海报明确使用的工具和编者选择的概念前史，避免把时间先后写成作者之间的直接引用关系。
+
+* 第一支：在比特预算内该保住什么？
+
+** 2019 年，HAWQ 把量化敏感性变成分配不同位宽的依据
+
+平均分配位宽暗含各层对误差同样敏感的假设。HAWQ 用与 Hessian 有关的局部曲率信息估计不同层的敏感性，为混合精度分配提供依据。FAQ 海报同样在固定预算内给权重块分配 3/4/8 位，但它关心的是扰动对动作边界的影响。这里可以追溯出一个方法问题的变化：控制整体损失扰动，与控制开关翻转概率，需要不同的检验。是否采用了 HAWQ 的公式，公开摘要和海报没有说明。[[https://arxiv.org/abs/1905.03696][HAWQ]]
+
+** 2022 年，GPTQ 让低位权重量化有了可复用的后训练基线
+
+GPTQ 利用校准样本与近似二阶信息，在逐步量化权重时补偿同层其他权重的误差。它面向的是压缩后输出的重构质量。FAQ 海报直接列出「GPTQ 权重、W4A16、独立 PTQ 校准、无训练」这一对照。只要若干回合原本靠近动作阈值，平均输出重构得不错，也可能将它们从一侧推到另一侧。[[https://arxiv.org/abs/2210.17323][GPTQ]] · [[https://neurips.cc/media/PosterPDFs/NeurIPS%202026/155241.png][FAQ 海报]]
+
+* 第二支：怎样给判断错误一个可观测的标签？
+
+** 2020 年，MMLU 用多学科选择题测量知识与解题能力
+
+题目判对或判错，便于比较 FP16 与量化候选的一般能力。QAT 可以在这把尺子上恢复到距离全精度小于等于 0.3 分。MMLU 记录的结果变量是选项，不记录工具、检索、拒答或停止发生的时刻。由前者推断后者需要额外数据。[[https://arxiv.org/abs/2009.03300][MMLU]] · [[https://neurips.cc/virtual/2026/poster/155241][会议摘要]]
+
+** 2024 年起，BFCL 把函数调用行为变成可评测的输出
+
+函数调用评估可以把真实需要调用的样例和不该调用的样例分开，因而能问「相同调用召回下，会多触发多少次？」在 FAQ 的审计中，FP16 动作提供行为参照，BFCL 提供有外部标签的工具指标。二者分开后，参考模型的个别错误不会自动被当作正确答案。[[https://gorilla.cs.berkeley.edu/blogs/8_berkeley_function_calling_leaderboard.html][Berkeley Function Calling Leaderboard]] · [[https://neurips.cc/media/PosterPDFs/NeurIPS%202026/155241.png][FAQ 海报]]
+
+* 两支在 2026 年相遇
+
+同一输入、同一参考控制器、相同阈值重调权限和训练预算，让作者能够分别报告参考行为的分歧与有外部标签的错误。常规 W4A16 QAT 的知识题成绩已回到 FP16 的 0.3 分内，BFCL 在 90% 召回工作点的误触发率仍分别多 4.2（Llama-3.1-70B）和 3.8（Qwen-2.5-72B）个百分点。FAQ 用边界敏感性分配精度并增加保护参考符号的损失，将相对匹配对照的边界分歧再减 3.8、3.9 个百分点。删去这项损失后，Llama 的 MMLU 同分，分歧回升 3.6 个百分点。[[https://neurips.cc/virtual/2026/poster/155241][NeurIPS 摘要与作者信息]]
+
+* 沿哪条路继续检验？
+
+同年的相邻研究 *Beyond Accuracy* 把单位换成真实 coding-agent 轨迹，观察量化后工具调用与失败模式的变化；这里将其列作可交叉阅读的工作。冻结阈值的逐回合计数可以解释在哪种输入上发生第一次动作翻转，轨迹则能记录翻转之后环境返回了什么、最终损失了多少任务或工具成本。两种尺度的数据可配对检验；本文可核的数字没有覆盖这种联合分析。[[https://arxiv.org/abs/2611.02368][Beyond Accuracy]] · [[file:../interpretations/FAQ-NeurIPS-155241/README.md][本篇解读和来源范围]]

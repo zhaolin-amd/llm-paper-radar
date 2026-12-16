@@ -1,0 +1,36 @@
+#+title: From reconstructing layer outputs to preserving action boundaries
+#+subtitle: A research lineage for Benchmark Recovery Does Not Certify a Frozen Tool-Trigger Contract After Quantization
+#+filetags: :paper_river:quantization:tool_use:
+#+source: https://openreview.net/forum?id=7CU4DLB7yh
+
+* Reading backward from the question
+
+A claim that a compressed model still calls a tool at appropriate times needs two kinds of evidence. One concerns compression and ordinary model quality. The other concerns a discrete action with an externally assessable consequence. The paper brings them together in matched experiments. The following history distinguishes components shown on the authors' poster from conceptual antecedents selected for this reading.
+
+* Which effects should a fixed bit budget preserve?
+
+** In 2019 HAWQ made sensitivity a criterion for assigning precision
+
+Equal precision tacitly treats layers as equally sensitive. HAWQ used Hessian information to estimate sensitivity and guide mixed-precision assignments. The FAQ poster likewise assigns 3, 4 and 8 bits to blocks under a fixed budget, with action boundaries as the quantity of interest. Perturbing an overall loss and flipping a particular decision call for different tests. The accessible abstract and poster do not establish that FAQ uses HAWQ's formula. [[https://arxiv.org/abs/1905.03696][HAWQ]]
+
+** In 2022 GPTQ supplied a reusable post-training baseline
+
+GPTQ uses calibration data and approximate second-order information to compensate for errors in remaining weights as it quantizes a layer. Its reconstruction target measures how well a compressed layer reproduces its outputs. FAQ explicitly includes GPTQ W4A16 weights with separate PTQ calibration and no subsequent training on its poster. A small change in average output can still move individual turns across a decision threshold. [[https://arxiv.org/abs/2210.17323][GPTQ]] · [[https://neurips.cc/media/PosterPDFs/NeurIPS%202026/155241.png][FAQ poster]]
+
+* How can the evaluator recognize a decision error?
+
+** In 2020 MMLU made broad knowledge measurable with multiple-choice tasks
+
+Correct options give a common measure for comparing FP16 and quantized models. In FAQ, QAT can bring these scores within 0.3 points of full precision. MMLU observes answers to questions. It does not record when a system calls a tool, retrieves information, abstains or stops. Establishing a relationship between these outputs requires additional evidence. [[https://arxiv.org/abs/2009.03300][MMLU]] · [[https://neurips.cc/virtual/2026/poster/155241][Conference abstract]]
+
+** From 2024 BFCL made function calls directly assessable
+
+Function-calling tasks distinguish turns that warrant a call from turns that do not, allowing the evaluator to compare false triggers at matched recall. In FAQ the FP16 controller supplies reference decisions, while BFCL supplies an externally labelled comparison. Keeping the two measurements separate permits an FP16 decision to be incorrect. [[https://gorilla.cs.berkeley.edu/blogs/8_berkeley_function_calling_leaderboard.html][Berkeley Function Calling Leaderboard]] · [[https://neurips.cc/media/PosterPDFs/NeurIPS%202026/155241.png][FAQ poster]]
+
+* The branches meet in the 2026 study
+
+Identical turns, a fixed reference controller and matched access to training and threshold tuning allow the authors to measure decision disagreement alongside labelled errors. Standard-loss W4A16 QAT recovered MMLU to within 0.3 points of FP16. At 90% recall its false tool-trigger rate remained 4.2 percentage points higher on Llama-3.1-70B and 3.8 points higher on Qwen-2.5-72B. FAQ's boundary-sensitive allocation and preservation loss lowered disagreement by 3.8 and 3.9 points relative to the matched control. Removing the loss in the Llama experiment left MMLU unchanged while increasing disagreement by 3.6 points. [[https://neurips.cc/virtual/2026/poster/155241][NeurIPS abstract]]
+
+* Where to test the idea next
+
+A related 2026 study, /Beyond Accuracy/, followed coding-agent trajectories and measured changes in tool calls and failure modes after quantization. A frozen-turn audit can locate the first flipped decision. A trajectory can show the subsequent environmental response and any ultimate cost in tasks or tool use. Evaluating both on paired inputs would connect the two scales; the accessible FAQ results do not report such a joint study. [[https://arxiv.org/abs/2611.02368][Beyond Accuracy]] · [[file:../interpretations/FAQ-NeurIPS-155241/README.md][Reading and source coverage]]
