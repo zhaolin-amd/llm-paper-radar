@@ -201,17 +201,26 @@ name.
   an existing file instead of regenerating.
 - **The other angles share one per-paper folder** `interpretations/<acronym>-<arxiv-id>/`
   (create it if missing). Inside it:
-  - **`README.md` — the hub / 总入口** (always write/update this; it is what
-    GitHub auto-renders when someone opens the folder — NOT `radar.org` or any
-    other name). It holds:
-    - the **radar-native analysis (D)** itself (same-bucket novelty, trend,
-      practicality, triage verdict), written by this skill in Markdown;
-    - a **navigation section** linking every angle file that exists in the
-      folder (`paper.org`, `reading.org`, `translation_zh.org`), plus the
-      paper-river lineage (`../../paper-river/<acronym>-<id>.org` + `_en.org`)
-      and the radar data source (`../../data/summarized/<date>.json`);
-    - the paper's abs / PDF / code links.
-    Also echo the key D points in chat.
+  - **`README.md` — the hub / 总入口**. Write or update it for every interpretation.
+    Start new hubs from
+    [README.template.md](README.template.md). When revising a hub, fit its
+    existing material into the same layout. The template fixes the heading
+    order, the opening takeaway, and the navigation table. Use subheadings
+    inside the seven sections when the paper needs more detail. See the
+    [GPTQ-Babai hub](../../interpretations/GPTQ-Babai-2507.18553/README.md)
+    for a worked example.
+    - Use the arXiv ID when available, or the paper's stable public identifier.
+      State which version and materials you actually read.
+    - Keep the navigation rows in template order. Link the angle files that
+      exist, including both available language versions of the lineage. For an
+      explicitly omitted or unavailable item, use plain text explaining its
+      status in the file or content cell.
+    - Keep sections with limited evidence. State the gap, e.g. “无本地评分”
+      or “尚未 triage”, and link the radar data when available. Preserve the
+      human triage verdict separately from the interpretation.
+    - Before archiving, run the format check on the hubs you created or revised:
+      `python3 scripts/check_interpretation_readme.py interpretations/<folder>/README.md`.
+      It accepts multiple paths. Also echo the key radar findings in chat.
   - **中文精读 / 伴读 (A)** → `reading.org` (pass ljg-read this exact path to Write).
   - **原理故事 (B)** → `paper.org` (same path override for ljg-paper; if it
     extracts an overview image, put it in the same folder).
@@ -227,7 +236,7 @@ Tell the user each path you saved to.
 
 - Lead with a 1-2 line "what this paper is" in Chinese (match the repo's zh
   digest voice), then the requested angles.
-- Always cite `arXiv:<id>` + link so the user can verify.
+- Cite the arXiv ID or other stable public identifier and link to the source.
 - When you reused radar data, say so ("radar 已有摘要/评分，以下在其基础上展开")
   so it's clear what's archived vs. freshly generated.
 - Keep it tight — this is an interpretation, not a report. No score-the-paper,
