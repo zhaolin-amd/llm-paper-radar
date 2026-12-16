@@ -1,0 +1,30 @@
+#+title:      Holistic Agent Leaderboard 的研究脉络
+#+subtitle:   一个跨任务的分数，怎样带上成本、配置和可追查的过程？
+#+source:     https://arxiv.org/abs/2510.11977
+#+filetags:   :paper:river:agent:evaluation:
+
+* 从榜单里消失的一行往回看
+
+HAL 在航空客服的 few-shot 脚手架中发现测试示例泄漏，剔除了整组数据。仅凭最终成绩，研究者很难发现问题出在示范文件。往前追，会看到三个不同问题在这里会合：怎样让不同 Agent 遇到可比的任务，怎样报告成绩之外的代价，怎样保留足以复查的证据。以下直接引用关系见 HAL 的正文和书目；把它们并列成三层是本笔记的归纳。[[https://arxiv.org/html/2510.11977v1#A5][附录 A5]] · [[https://arxiv.org/html/2510.11977v1#A1][附录 A1]]
+
+* 第一层，Agent 评测已经知道只排名会漏掉什么（2024）
+
+Kapoor 等人的 /AI Agents That Matter/ 指出了只比准确率会奖励昂贵且复杂的系统，也会掩盖留出集不足与基准过拟合。它把成本与准确率列为共同优化目标，并示范如何降低成本而保持表现。HAL 把这个目标落实成持续可运行的流程：对每轮调用记账，在多种任务上画前沿，并保留成绩来源。二者共享若干作者，HAL 在解释脚手架与研究设计时引用前作。[[https://arxiv.org/abs/2407.01502][AI Agents That Matter]] · [[https://arxiv.org/html/2510.11977v1#S3][HAL §3]]
+
+Yao 等人的 /τ-bench/ 把领域规则、模拟用户与工具放在同一多轮任务里，比较最终数据库状态与目标状态，并用多次试验衡量一致性。HAL 将航空子域接入统一执行器，审阅日志时发现 *官方 few-shot 脚手架* 的示例污染。因此发现的问题有清楚边界，不能由此判定整个 τ-bench 或在其他脚手架上的结果失效。[[https://arxiv.org/abs/2406.12045][τ-bench]] · [[https://arxiv.org/html/2510.11977v1#A5][HAL 附录 A5]]
+
+* 第二层，统一多场景测量和互动环境（2022–2023）
+
+Liang 等人的 /Holistic Evaluation of Language Models/（HELM）在多种语言模型场景中共同报告准确率、校准、鲁棒性、效率等指标，并公开配置。这是一种处理取舍的办法：同一系统的多个可观察量可以一起发布。HAL 指出，多步 Agent 还会因为工具失败而重试，会改变环境，也会持续花费 token；必须沿着整个执行过程记录。[[https://arxiv.org/abs/2211.09110][HELM]] · [[https://arxiv.org/html/2510.11977v1#S1][HAL §1]]
+
+Liu 等人的 /AgentBench/ 在八种环境中用互动任务检验语言模型的决策能力。跨环境评测已可执行，环境特有的失败也开始显现。HAL 沿这一支同时变化模型、脚手架与基准，在同一协议下比较两套脚手架如何影响模型花费和准确率。[[https://arxiv.org/abs/2308.03688][AgentBench]] · [[https://arxiv.org/html/2510.11977v1#A1][HAL 附录 A1]]
+
+* 第三层，环境有共同接口（2016）
+
+OpenAI Gym 给强化学习环境提供共同接口，使同一算法可以在多种环境上运行。HAL 附录 A1 将 Gym 列为先例。两者都降低接入成本。HAL 还需处理跨供应商的调用记录、不断更新的 API、执行脚手架与基准的依赖冲突，以及美元计价。这是两个系统解决的问题之间的对应关系，论文没有声称其代码由 Gym 演化而来。[[https://arxiv.org/abs/1606.01540][OpenAI Gym]] · [[https://arxiv.org/html/2510.11977v1#A2][HAL 架构]]
+
+* 顺流再读，以及后来发生了什么
+
+统一接口让跨环境重跑成为可能。多指标报告让得分与代价可以同时比较。Agent 专用基准又提供了可观察的环境状态，暴露工具调用过程中发生的偏差。HAL 把这些要素合并，用 21,730 次 rollout 对模型、脚手架和基准的组合做测量，并用轨迹检查成绩是否可信。其美元榜单会随价格更新，公开任务和动态网页也限定了结果的可推广性。[[https://arxiv.org/html/2510.11977v1#S4][HAL 结果]] · [[https://arxiv.org/html/2510.11977v1#A4][局限]]
+
+一个有文献依据的下游用途是 Rabanser 等人的 /Towards a Science of AI Agent Reliability/。作者明确说明以 HAL 运行评估，然后用重复试验及改写等扰动把一致性、鲁棒性、可预测性、安全性展开成十二项指标。HAL 留下可复查的单轮记录；这个后续工作用多轮、多条件的记录测量可靠性。本笔记核对了上述前作的摘要、HAL 正文与附录和后续论文的实验说明，没有穷举所有引用 HAL 的论文。[[https://arxiv.org/abs/2602.16666][后续论文]] · [[file:../interpretations/AgentReliability-2602.16666/README.md][中文解读]]

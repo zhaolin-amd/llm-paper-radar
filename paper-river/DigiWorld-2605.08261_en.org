@@ -1,0 +1,45 @@
+#+title: Computer Use at the Edge of the Statistical Precipice · Research lineage
+#+date: 2026-12-16
+#+filetags: :paper:river:en:
+#+source: https://arxiv.org/abs/2605.08261
+#+authors: Pierluca D’Oro, Sneha Silwal, William Wong and colleagues (Meta Superintelligence Labs)
+
+* Working backwards from a score
+
+DigiWorld asks whether a mobile agent can still complete a task after the underlying data change and how far the score might move on a fresh set of scenarios. The paper traces these concerns to reproducible computer environments, statistical evaluation in reinforcement learning, and confidence intervals for a binomial proportion.[fn:current]
+
+** How can a script score without seeing the screen?
+
+OSWorld brought open-ended tasks to real desktop software and checked the results with task-specific evaluators in resettable environments. MobileWorld extended Android evaluation to interactions with mobile apps, users and MCP services. Both projects produce inspectable outcomes. They also make some tasks' initial interfaces and states precisely reproducible. DigiWorld asks what else a reset restores: a previously successful action sequence can become executable again. The replay experiment in Table 1 measures that possibility.[fn:os][fn:mobile]
+
+OpenApps already varied content and appearance independently to measure UI-agent reliability across app versions. DigiWorld carries that experimental variable forward, combines it with feasibility checks, builds realistic Android apps, and estimates uncertainty at the levels where conditions vary. Theme changes have a clear precedent.[fn:openapps]
+
+** Why generate variation programmatically?
+
+Procgen generated both training levels and held-out levels to test generalization in reinforcement learning. Moving that idea to a phone exposes another constraint. After switching users or replacing a database, an instruction to find a particular purchase may lose its answer. DigiWorld resolves references and constraints, including a sufficient account balance, and removes configurations that satisfy the verifier at initialization. It couples task generation with task validation.[fn:procgen]
+
+** What does one success among several attempts measure?
+
+Chen and colleagues used pass@k for the chance that at least one of k generated programs passed the tests. Candidates can run in isolation and the user can retain the successful artifact. For a fixed GUI task, storing a successful trajectory and replaying it from the same state implements the same probability, 1−(1−p)^k. This equivalence requires deterministic transitions and independently collected source trajectories. Once the display or data changes, possessing a successful recording no longer guarantees success.[fn:codex][fn:current]
+
+** Does another decimal place identify a deployment winner?
+
+Agarwal and colleagues examined unstable rankings in deep reinforcement learning with few games and training seeds. They advocated interval estimates, performance profiles and stratified resampling. Mobile UI data have a deeper structure: app, scenario, configuration and rollout. Each outcome is binary. At the individual-configuration level, Wilson's 1927 interval inverts a score test and retains a width when every rollout succeeds or fails. At the suite level, DigiWorld holds the 15 apps fixed and resamples scenarios, enabled axes and runs within each app. The two statistical antecedents address different sources of sampling uncertainty.[fn:rliable][fn:wilson][fn:current]
+
+* Following the evidence forward
+
+Wilson intervals address the zero-width estimate after three failures. Procedural generation and OpenApps address memorized initial states. The rliable work asks how much a mean depends on sampled tasks and runs. DigiWorld measures the three points separately. Source-model and replay rates are 70.6% and 71.1% on OSWorld, and 45.7% and 6.9% on DigiWorld. In the calibrated simulation in Figure 1b, suite-level interval coverage rises from 17% with rollout-only resampling to 56% after configuration axes enter and to 95% after scenarios enter. The first experiment distinguishes strategies. The simulation establishes how sensitive coverage is to the sampling design.[fn:current]
+
+* A comparison with another reading in this archive
+
+Towards a Science of AI Agent Reliability examines repeated-task consistency, robustness to instruction paraphrases and safety. DigiWorld supplies ways to introduce visual environmental variation and to estimate uncertainty around the corresponding score differences. These are methodological connections between the two studies.[fn:reliability]
+
+[fn:current] https://arxiv.org/html/2605.08261v1
+[fn:os] https://arxiv.org/abs/2404.07972
+[fn:mobile] https://arxiv.org/abs/2512.19432
+[fn:openapps] https://arxiv.org/abs/2511.20766
+[fn:procgen] https://proceedings.mlr.press/v119/cobbe20a.html
+[fn:codex] https://arxiv.org/abs/2107.03374
+[fn:rliable] https://arxiv.org/abs/2108.13264
+[fn:wilson] https://doi.org/10.1080/01621459.1927.10502953
+[fn:reliability] https://arxiv.org/abs/2602.16666

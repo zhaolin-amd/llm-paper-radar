@@ -1,0 +1,30 @@
+#+title:      Research lineage of the Holistic Agent Leaderboard
+#+subtitle:   How a cross-task score came to include a bill, a configuration and an execution record
+#+source:     https://arxiv.org/abs/2510.11977
+#+filetags:   :paper:river:agent:evaluation:
+
+* Reading backward from a missing leaderboard entry
+
+HAL found test examples in the demonstrations for a few-shot airline agent and excluded the results for that scaffold. Final scores alone gave the researchers little reason to look in that file. Three questions converge in this episode. How can two agents face comparable tasks? How should researchers report the price of a score? What evidence lets them audit it later? HAL cites the works below. Grouping them into three layers is an interpretation of their relationships. [[https://arxiv.org/html/2510.11977v1#A5][Appendix A5]] · [[https://arxiv.org/html/2510.11977v1#A1][Appendix A1]]
+
+* First layer: what accuracy rankings leave out of agent evaluations (2024)
+
+Kapoor and colleagues argued in /AI Agents That Matter/ that a narrow focus on accuracy rewards expensive, complex systems and obscures weak holdouts and benchmark overfitting. They proposed jointly optimizing accuracy and cost and demonstrated a way to reduce cost while retaining performance. HAL puts that proposal into routine practice by metering model calls, plotting frontiers for different tasks and retaining traces. The two papers share authors, and HAL cites the earlier work when discussing scaffolds and experimental design. [[https://arxiv.org/abs/2407.01502][AI Agents That Matter]] · [[https://arxiv.org/html/2510.11977v1#S3][HAL §3]]
+
+Yao and colleagues' /τ-bench/ brings domain rules, a simulated user and tools together in a multi-turn task. It compares the final database state with its target and evaluates consistency across trials. HAL integrated the airline domain and discovered contaminated demonstrations in the benchmark repository's few-shot scaffold. That finding applies to runs with that scaffold. Results for other scaffolds require their own checks. [[https://arxiv.org/abs/2406.12045][τ-bench]] · [[https://arxiv.org/html/2510.11977v1#A5][HAL Appendix A5]]
+
+* Second layer: common measurements and interactive environments (2022–2023)
+
+Liang and colleagues' /Holistic Evaluation of Language Models/ (HELM) reported accuracy, calibration, robustness, efficiency and other measures across model-use scenarios with common configurations. Publishing several observables exposed trade-offs. With an agent, a tool error can trigger retries, an action can change the environment and further model calls incur cost. HAL therefore needs measurements throughout execution. [[https://arxiv.org/abs/2211.09110][HELM]] · [[https://arxiv.org/html/2510.11977v1#S1][HAL §1]]
+
+Liu and colleagues' /AgentBench/ tested language models' decision-making across eight interactive environments. It established a way to evaluate across environments and documented characteristic failures. HAL varies the model, scaffold and benchmark, making it possible to compare how two scaffolds change accuracy and cost under the same evaluation protocol. [[https://arxiv.org/abs/2308.03688][AgentBench]] · [[https://arxiv.org/html/2510.11977v1#A1][HAL Appendix A1]]
+
+* Third layer: a common environment interface (2016)
+
+OpenAI Gym provided a common interface to reinforcement learning environments so that an algorithm could run on different tasks. HAL's related-work appendix identifies Gym as a precedent. Beyond reducing integration work, HAL handles logging across model providers, changing APIs, incompatible execution dependencies and dollar pricing. The connection concerns design problems and interfaces. It does not imply a code dependency. [[https://arxiv.org/abs/1606.01540][OpenAI Gym]] · [[https://arxiv.org/html/2510.11977v1#A2][HAL architecture]]
+
+* Reading forward and checking a documented descendant
+
+Common interfaces made cross-environment reruns practical. Multiple metrics made costs visible alongside scores. Agent-specific environments exposed changes in state and failures during tool use. HAL combined these elements in 21,730 rollouts, compared model–scaffold–benchmark combinations and audited the provenance of scores using trajectories. Its dollar frontiers depend on prices, and public tasks and changing websites limit the generality of its comparisons. [[https://arxiv.org/html/2510.11977v1#S4][HAL results]] · [[https://arxiv.org/html/2510.11977v1#A4][Limitations]]
+
+A documented downstream use appears in /Towards a Science of AI Agent Reliability/ by Rabanser and colleagues. They explicitly used HAL to run evaluations. Repetition and perturbations then supported twelve metrics of consistency, robustness, predictability and safety. HAL makes individual runs inspectable. Its successor uses runs under several conditions to measure reliability. This note draws on the predecessors' abstracts, HAL's main paper and appendices, and the later paper's experimental protocol. The example is a documented successor rather than an exhaustive citation survey. [[https://arxiv.org/abs/2602.16666][Later paper]] · [[file:../interpretations/AgentReliability-2602.16666/README.md][Chinese reading notes]]
