@@ -2,6 +2,14 @@
 
 Repo-level guidance for coding agents (Claude Code, etc.) operating in this repo.
 
+## Paper interpretation README format
+
+When creating or revising an `interpretations/<paper>/README.md`, use the
+[paper-interpret template](skills/paper-interpret/README.template.md). Before
+archiving, run `python3 scripts/check_interpretation_readme.py` with the paths
+of the README files you worked on. The [skill](skills/paper-interpret/SKILL.md)
+describes how to record partial coverage and papers without a radar score.
+
 ## Don't silently skip expensive pipeline steps
 
 When running `scripts/daily.sh`, `scripts/snapshot.sh`, or any wrapper, **do
