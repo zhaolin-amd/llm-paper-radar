@@ -1,8 +1,9 @@
 # Digest History Index
 
-- [12-15](digests/2026-12-15.md) — 332 scanned, 10 passed, top: Stochastic Rounding Enables End-to-End Low-Precisi
-- [12-14](digests/2026-12-14.md) — 428 scanned, 9 passed, top: Round the Sink, Not the Basis: Learned Sink Roundi
-- [12-13](digests/2026-12-13.md) — 235 scanned, 4 passed, top: What to Measure When Allocating Precision in MoE M
+- [12-16](digests/2026-12-16.md) — 337 scanned, 5 passed, top: The Calibration Forward Is Part of the Artifact: B
+- [12-15](digests/2026-12-15.md) — 384 scanned, 10 passed, top: Stochastic Rounding Enables End-to-End Low-Precisi
+- [12-14](digests/2026-12-14.md) — 430 scanned, 8 passed, top: Round the Sink, Not the Basis: Learned Sink Roundi
+- [12-13](digests/2026-12-13.md) — 236 scanned, 5 passed, top: What to Measure When Allocating Precision in MoE M
 - [12-12](digests/2026-12-12.md) — 206 scanned, 6 passed, top: ScaleShift: Shifting Block Scales to Accelerate De
 - [12-11](digests/2026-12-11.md) — 369 scanned, 9 passed, top: Beyond the Gate: Contribution-Aware Expert Skippin
 - [12-10](digests/2026-12-10.md) — 404 scanned, 8 passed, top: Fixed Memory, Long Context: Semantic Gravity Field
