@@ -1,0 +1,361 @@
+#+title:      YAQA: Model-Preserving Adaptive Rounding
+#+date:       [2026-12-18 Fri 08:40]
+#+filetags:   :paper:river:quantization:llm:
+#+identifier: 20261218T084011
+#+source:     https://arxiv.org/abs/2505.22988
+#+authors:    Albert Tseng, Zhaofeng Sun, Christopher De Sa (Cornell)
+#+venue:      ICML 2026 (arXiv v1 2025-05, v3 2026-06-03)
+
+* The River's Question
+
+When you quantize a large model to 2-4 bits, the assignment really comes down to one sentence: *the quantized model should say the same things the original model says*. Strictly speaking, the two models' output distributions should be as close as possible at every position (the KL divergence should be as small as possible).
+
+Yet almost every quantization algorithm in actual use is solving a different assignment. They quantize layer by layer, and each layer only checks "did this layer's output change too much". It is like a renovation crew that checks whether each brick is laid flat but never steps back to see whether the wall is crooked. A small deviation in one brick may be amplified or absorbed over the next dozen layers, and a layer-by-layer check cannot see either.
+
+Why does nobody target the final output directly? Because the ledger that says "if I nudge each weight in this layer, how much does the final output change" (the second-derivative matrix, the Hessian) has (mn)^2 cells for an m x n layer. For a layer of several thousand by several thousand, you cannot even store it, let alone use it to guide rounding. So for thirty years every generation on this river has been answering the same question:
+
+*Given what we can afford to compute, what kind of "condensed ledger" should guide rounding so that it is as close as possible to the real one?*
+
+YAQA's answer: stop choosing the condensation by feel. First prove that "the more the condensed ledger resembles the real one, the smaller the final error", then pick a structure that is both cheap to run and can be pushed to resemble the real ledger as closely as possible: a Kronecker factorization, with both the input side and the output side taking part in error compensation.
+
+* Lineage Map
+
+#+begin_example
+Note: the trunk is the line "which Hessian is used as the proxy during
+      rounding"; the side streams are the tool YAQA borrowed (Kronecker
+      curvature approximations) and its contemporary rivals (gradient
+      descent / QAT).
+      [verified] = explicitly cited and discussed in YAQA v3 text/refs;
+      [inferred] = this document's reading; YAQA does not say so.
+
+[1993] Hassibi, Stork, Wolff - Optimal Brain Surgeon (OBS)        [verified]
+  |
+  | Problem: magnitude pruning ignores how removing one weight
+  |          disturbs the others
+  | Fix:     use the loss Hessian to price "change this weight", and
+  |          spread the perturbation over the other weights via the Hessian
+  | New pit: the full Hessian is (#params)^2; only works for small nets
+  v
+[2020] Nagel et al. - AdaRound                                     [verified]
+  |
+  | Problem: round-to-nearest is not optimal; "up" vs "down" should
+  |          depend on how the loss changes
+  | Fix:     second-order expansion of the task loss, then assume layers
+  |          are independent and replace the Hessian with this layer's
+  |          output error -> learn an up/down mask per layer
+  | New pit: to be affordable, "final loss" was quietly swapped for
+  |          "this layer's output error"
+  v
+[2022-23] Frantar et al. - GPTQ/OPTQ == Chee et al. - LDLQ (QuIP)   [verified]
+  |
+  | Problem: AdaRound needs gradient descent per mask; does not scale
+  |          to 100B parameters
+  | Fix:     use only the input side H_1 = E[x^T x]; round column by
+  |          column, feeding error linearly back to unrounded columns via
+  |          the LDL/Cholesky triangular factor (one sweep)
+  |          QuIP proves the error bound grows with H_1's incoherence
+  | New pit: target is still "this layer's output error"; equivalent to
+  |          assuming the output side H_O = I
+  v
+[2024] Tseng et al. - QuIP# / QTIP                                 [verified]
+  |
+  | Problem: LDLQ's bound needs H_1 and W to be "spread out";
+  |          scalar grids are wasteful
+  | Fix:     random Hadamard transform (incoherence processing) +
+  |          E8 lattice codebook / trellis codebook; rounding engine is
+  |          still LDLQ; recovery finetuning adds cross-layer info
+  | New pit: the quantizer keeps improving, but "the rounding target only
+  |          sees this layer" is untouched
+  v
+[2023/2025] Kim et al. - SqueezeLLM / GuidedQuant                  [verified]
+  |
+  | Problem: this-layer error != final-output error; bring in end-loss
+  |          gradients
+  | Fix:     empirical Fisher of the end loss (next-token cross entropy),
+  |          diagonal / block-diagonal; GuidedQuant splits output channels
+  |          into g groups, each with its own input-side Hessian
+  | New pit: (a) ad-hoc structure, no error bound; (b) empirical Fisher
+  |          implicitly assumes a converged model; (c) no output-side
+  |          feedback, accuracy plateaus after 4 groups
+  v
+[2025.05 / v3 2026.06] Tseng, Sun, De Sa - YAQA  (this paper)
+  |
+  | Problem: what Hessian structure to use? Is there a criterion that can
+  |          *prove* one approximation is better?
+  | Fix:     (1) the number of steps is set by the triangular factor's
+  |              "structural nilpotence degree" (SND); a Kronecker
+  |              structure H_O (x) H_I has SND = m+n-1, so it is tractable;
+  |          (2) the final second-order error is bounded by the cosine
+  |              similarity between the approximation and the true Hessian;
+  |          (3) so use power iteration to approach the optimal Kronecker
+  |              factors (Sketch A / Sketch B), with two-sided
+  |              (input + output) error feedback
+  | New pit: each layer needs an m x m H_O (requires backprop; 20-30
+  |          GPU-hours for a 10B model); two-sided feedback costs
+  |          O(m^2 n^2) total work: short critical path, heavy total bill
+  v
+[2026.07-11] Follow-ups: KronQ / GPTQ-2D / BaKron (FastKron) /
+             Chekalina et al. / ...
+
+------------------------------------------------------------------------
+Side stream 1 (tool source, optimization literature):             [verified]
+[2015] Martens & Grosse - K-FAC  ->  [2018] Gupta et al. - Shampoo
+   "a layer's Fisher ~= input covariance (x) output-gradient covariance"
+   YAQA's Sketch A uses the K-FAC form; Sketch B resembles the Shampoo
+   preconditioner (difference: per-sequence gradients, real Fisher
+   instead of empirical Fisher)
+
+Side stream 2 (same goal, the gradient-descent route):            [verified]
+   PV-Tuning (2024), DiscQuant (2025), CBQ (2025), Gemma 3 QAT (2025)
+   "do (constrained) gradient descent on the final KL" -> expensive,
+   and mostly limited to scalar quantizers
+
+Side stream 3 (same direction, not cited by YAQA):                [inferred]
+   BRECQ (2021, block reconstruction + Fisher weighting), BoA (2024,
+   two-sided Hessian inside the attention block). BaKron lists BoA as
+   YAQA's direct predecessor, but BoA appears neither in YAQA v3's text
+   nor its references; the two look like independent arrivals at the
+   "two-sided" idea.
+#+end_example
+
+Depth: counting back from YAQA along the trunk, GuidedQuant -> QuIP#/QTIP -> GPTQ/LDLQ -> AdaRound -> OBS is exactly 5 layers. OBQ (2022) is a stop between OBS and GPTQ in the KronQ/BaKron rivers in this repo, but YAQA does not cite it, so it is not listed separately here.
+
+* The Evolution Story
+
+** 1993 | OBS: The cost of moving a weight should be priced by curvature
+
+*** What problem it saw
+
+In the 1990s, the intuitive way to slim a network was "delete whichever weight is smallest". But small does not mean unimportant: a small weight might sit exactly in a direction where the loss is steep, and deleting it collapses the network. Conversely, a large weight might sit in a flat direction and barely matter.
+
+*** Its solution
+
+Expand the loss to second order around the current weights. The matrix in the second-order term (the Hessian) is a map of "how steep the loss surface is in each direction". With that map, do two things: pick the weight whose removal hurts least, then spread the resulting perturbation over the remaining weights along the cheapest direction the map indicates.
+
+*** Why it works (and where it planted a new pit)
+
+It was the first to ask the right question: not "how big is this weight" but "how much does moving it raise the final objective". This is exactly the question YAQA returns to thirty years later.
+
+The pit is obvious too: the map's size is the square of the parameter count. That was tolerable for 1990s networks, but a single layer today has tens of millions of parameters, and the map does not fit even for one layer. Everyone afterwards has been trying to "draw only part of the map".
+
+** 2020 | AdaRound: Rounding should also follow the loss, but to be affordable, the question was changed
+
+*** What problem it saw
+
+OBS was about pruning (setting weights to 0). For quantization, people defaulted to "round to the nearest grid point". Nagel et al. pointed out that round-to-nearest is not optimal: rounding some weights to the *farther* grid point can lower the loss, because errors across weights can cancel.
+
+*** Its solution
+
+Again, a second-order expansion of the task loss, asking "should each weight round up or down". But the full Hessian is unaffordable, so two assumptions were added: different layers do not affect each other, and each layer's Hessian can be approximated by "this layer's output error". The question becomes "keep this layer's output as unchanged as possible", and an up/down mask is learned by gradient descent.
+
+*** Why it works (and where it planted a new pit)
+
+It worked well in the CNN era and made it clear that "rounding is an optimization problem".
+
+The pit is in that substitution: *"final loss" was quietly replaced by "this layer's output error"*. It was a compromise made to stay affordable, and from then on it became the field's default target. Also, learning masks layer by layer needs gradient descent, which is too slow for 100B-parameter LLMs.
+
+** 2022-23 | GPTQ = LDLQ: Use only the input half of the map, in one sweep
+
+*** What problem it saw
+
+AdaRound's per-layer learning does not scale to LLMs, and neither does OBS picking weights one at a time. What was needed was a gradient-free, single-pass rounding method.
+
+*** Its solution
+
+GPTQ keeps only the input-side curvature: H_1 = E[x^T x], the covariance of this layer's input activations, computable with forward passes alone. It then rounds column by column; after each column is rounded, that column's error is fed back linearly to the not-yet-rounded columns through the triangular factor of H_1. Cornell's QuIP wrote the same procedure as LDLQ at about the same time (YAQA states explicitly that the two are equivalent), and proved that the error bound grows with H_1's incoherence.
+
+*** Why it works (and where it planted a new pit)
+
+It compressed an mn x mn problem to n x n; a 175B model quantizes in a few hours. Since then the rounding engine in nearly every SOTA weight quantizer (QuIP, QuIP#, QTIP, QuaRot, SpinQuant, ...) has been this one.
+
+But it inherited AdaRound's question: the target is this layer's output error, not the final output. In YAQA's later language, LDLQ is equivalent to assuming the output side H_O = I: all output channels matter equally and are uncorrelated. Nobody had verified that assumption.
+
+** 2024 | QuIP# / QTIP: Push the quantizer to the limit; the rounding target stays put
+
+*** What problem it saw
+
+QuIP's bound says: the more "clumped" H_1 and the weights W are (a few directions carrying most of the magnitude), the larger LDLQ's error. Also, scalar grids are wasteful at 2 bits.
+
+*** Its solution
+
+QuIP# uses a random Hadamard transform to "spread out" both W and H_1, then switches to an E8 lattice codebook; QTIP goes further with a trellis codebook that makes high-dimensional vector quantization cheap. Both add a recovery finetuning step: after some layers are quantized, the not-yet-quantized parameters are finetuned to absorb the error the quantized layers introduced.
+
+*** Why it works (and where it planted a new pit)
+
+This generation pushed the "set of grid points" (the quantizer) to the ceiling of its time. Recovery finetuning quietly patches in "cross-layer information", an admission that the layerwise target is not enough, fixed after the fact by finetuning.
+
+The pit: the rounding engine is still LDLQ, and the target is still this-layer error. The better the quantizer, the more the remaining error concentrates in "the rounding target itself is wrong". This is the motivation for the same authors (Tseng, De Sa) to go back and change the rounding engine in their next paper; in YAQA's Table 4, the LDLQ row corresponds directly to the QTIP paper's results.
+
+** 2023/2025 | SqueezeLLM / GuidedQuant: Bring the final loss back, but pick the structure by feel
+
+*** What problem it saw
+
+This-layer output error is not the same as final-output error. Some layers have large errors that later layers absorb; others have small errors that get amplified all the way down. A layerwise target knows nothing about this.
+
+*** Its solution
+
+Build an empirical Fisher from the gradients of the end loss (next-token cross entropy) as a stand-in for the Hessian. SqueezeLLM uses a diagonal approximation to weight the parameters; GuidedQuant splits output channels into g groups, each sharing one input-side Hessian, and runs LDLQ on each group (YAQA's appendix writes it as "LDLQ on a block-diagonal Hessian").
+
+*** Why it works (and where it planted a new pit)
+
+It does beat LDLQ, and it brought "look at the final loss" into LLM quantization. YAQA lists three problems with it:
+
+- The structure is chosen ad hoc, with no error bound and no way to judge how good the approximation is. Adding more groups to GuidedQuant does not consistently reduce error; it plateaus after 4 groups.
+- It uses the empirical Fisher (true next tokens as labels), which only approaches the true Hessian when the model is trained to convergence, and LLMs almost never are.
+- The block-diagonal structure has no "output-side feedback": the rounding error of one output channel is never passed to other output channels for compensation. Splitting into g groups also multiplies the FLOPs by g.
+
+At this point the problem was cornered: *everyone agreed the final loss matters, but "which structure to approximate with" was still being chosen by feel.*
+
+** 2025-26 | YAQA: Set a criterion first, then choose the structure by it
+
+*** What problem it saw
+
+Prior work had no basis for two choices: which Hessian structure keeps the rounding algorithm tractable, and which approximation keeps the final error small. YAQA set out to make both provable.
+
+*** Its solution
+
+Step one: which structures are tractable? LDLQ can be written as a fixed-point iteration whose per-step dependencies are set by the nonzero pattern of the triangular factor L. YAQA defines the "structural nilpotence degree" (SND): the length of the longest chain in the dependency graph is the number of iterations needed. A general mn x mn triangular matrix has SND = mn, which is intractable; but for a Kronecker product of two triangular matrices, the SNDs add. So if the Hessian approximation has the form H_O (x) H_I, at most m+n-1 steps are needed, each a small parallelizable matmul. Concretely, on top of LDLQ's existing input-side feedback, two output-side feedback terms appear:
+
+  W = Q(W* + L_O'^T Δ L_I' + L_O'^T Δ + Δ L_I')
+
+Setting L_O' to zero (i.e. H_O = I) recovers plain LDLQ. The input and output sides are symmetric, so rounding error can be compensated both along rows and along columns.
+
+Step two: which approximation gives small error? Theorem 3.4 proves that after YAQA rounding, the second-order error under the true Hessian is bounded by two terms: one proportional to sqrt(2-2c), where c is the cosine similarity between H_O (x) H_I and the true Hessian; the other depending on the incoherence and traces of H_O and H_I. The conclusion is plain: *the more the approximation points in the same direction as the real ledger, the better the result*; and when H_O is approximately low rank (which holds empirically), this bound is tighter than LDLQ's.
+
+Step three: how to find the closest Kronecker approximation? A Kronecker product, once rearranged, is a rank-1 matrix (Van Loan 2000), so "the H_O (x) H_I closest to H" is a rank-1 approximation of H, obtainable by power iteration alternating between H_I and H_O. The true Hessian is the "real Fisher" (labels sampled from the model's own output distribution rather than the true next token), but tokens in the same LLM sequence are coupled through attention, so gradients must be taken per whole sequence, which gives high variance. Two sketches result:
+
+- *Sketch A*: assume tokens are independent within a layer and use the K-FAC form E[x^T x (x) g^T g]; the sample count becomes the token count, so variance is low but the estimate is biased. Starting from (H_1, I), it converges in under 3 rounds; about 20 GPU-hours for a 10B model and 20M tokens.
+- *Sketch B*: start from (I, I) and do only one round of power iteration, computing per-sequence weight gradients G, with H_I proportional to E[G^T G] and H_O proportional to E[G G^T]; a single backward sweep yields both factors. It resembles Shampoo but uses the real Fisher and per-sequence gradients. About 30 GPU-hours for 64K sequences of length 2K; with only 2K sequences (about 1 GPU-hour) it is still SOTA on Qwen3-8B at 2 bits (KL 0.227 vs LDLQ 0.285).
+
+*** Why it works (and where it planted a new pit)
+
+Take GuidedQuant's block-diagonal Hessian and replace it with a Kronecker structure, replace the empirical Fisher with the real Fisher, and replace "choose by feel" with "approach via power iteration under cosine similarity", and you get YAQA.
+
+Results (QTIP quantizer + incoherence processing, no finetuning): KL for Llama-3.1-8B-Instruct at 2 bits is LDLQ 0.356, GuidedQuant 0.317, YAQA-A 0.284, YAQA-B 0.241; overall about 30% lower than LDLQ. On Gemma-3-12B INT4, YAQA-B reaches KL 0.056, lower than Google's official QAT model at 0.089, while the QAT process is estimated to have used about 100x more data (the QAT model is 4.5 bits, YAQA is 4 bits). With QuIP#-style recovery finetuning the gap narrows, but KL is still 10-20% lower, which shows that the global information YAQA uses cannot be recovered by finetuning. Zero inference overhead: it only decides which grid point to pick; the set of grid points is fixed by the quantizer.
+
+The pits it leaves are where the follow-ups come in:
+
+1. *Estimating H_O is expensive*: each linear layer needs an extra m x m matrix (roughly double the Hessian storage), and backpropagation is mandatory; 20-30 GPU-hours for 10B, more for 70B+.
+2. *The total bill for two-sided feedback is heavy*: m+n steps refers to the depth of the critical path. Summed over the steps, the total work is still O(m^2 n^2). The paper says "quantization time is negligible, roughly twice LDLQ", counting serial steps; GPTQ-2D later reported that quantizing Llama-3.1-70B with YAQA's feedback takes 8.6 days on a single RTX A6000. The two statements do not conflict; they measure different things.
+3. *The bound is on a second-order proxy*: Theorem 3.4 bounds vec(Δ)^T H vec(Δ), the error under the second-order expansion, not the KL itself. Whether the second-order expansion holds for large perturbations like 2-bit is not discussed in the paper. [inferred]
+4. *Weights only*: YAQA targets weight-only PTQ; error from activation quantization is outside its objective.
+
+* Frontier Extensions
+
+After YAQA, the river splits into three streams: *compute the same rounding faster*, *get H_O more cheaply*, and *use YAQA-style two-sided rounding as a component*.
+
+** 2026.07-08 | GPTQ-2D and BaKron (FastKron): The same rounding, total work cut from quartic to cubic
+
+*** What problem it saw
+
+Exactly pit 2 above. GPTQ-2D's abstract names it directly: YAQA's error feedback "needs quartic work in the size of a square layer". BaKron likewise says BoA uses too many sequential steps, and YAQA cuts the steps but still has quartic total cost.
+
+*** Its solution
+
+- *GPTQ-2D* (Chen, Hoefler, Alistarh, IST/ETH; arXiv 2607.27042, v1 2026-07-29, v2 2026-11-05): generalizes GPTQ's triangular-feedback recursion directly to two dimensions, *proves* the resulting rounding is identical to YAQA's, and cuts the work to O(mn max(m,n)) while keeping "one anti-diagonal in parallel". It is a drop-in replacement for YAQA's rounding step, leaving YAQA's Hessian sketch untouched. Using YAQA's released Hessians, it matches accuracy and cuts 70B quantization from 8.6 days to 1.6 hours (single RTX A6000). It also generalizes to any number of Kronecker factors.
+- *BaKron* (Birnick, Saab; arXiv 2608.06291, v1 2026-08-06; retitled "FastKron" as of v2 2026-09-27): anti-diagonal parallelism + recursive divide-and-conquer, total work O(mn(m+n)), sequential steps still O(m+n); modular with respect to the base quantizer and the Hessian estimator.
+
+The two are concurrent work (BaKron explicitly marks GPTQ-2D as concurrent); see BaKron-2608.06291.org in this repo for details.
+
+*** Why it works (and where it planted a new pit)
+
+They do not change YAQA's objective; they found that most of the "quartic" is implementation redundancy rather than mathematically required dependencies. That turns YAQA's rounding from "theoretically better" into "affordable at 70B". What remains is mainly the cost of the Hessian sketch itself, which the other stream is attacking.
+
+** 2026 | KronQ and Chekalina et al.: Can H_O be obtained cheaply?
+
+*** What problem it saw
+
+Pit 1: estimating H_O needs backprop and iteration.
+
+*** Its solution
+
+- *KronQ* (Lee et al., USC/Yale; arXiv 2607.07964, COLM 2026): obtains the output-side gradient covariance H_G (which is YAQA's H_O) with a single backward pass; proves that when substituted into GPTAQ's column-wise update, H_G cancels algebraically in the compensation formula, so the rounding engine is copied unchanged from GPTAQ, and H_G is used only for "bidirectional incoherence processing" (Hadamard rotation on both input and output sides) and an inter-layer mixed-precision score tr(H_G)·tr(H_X). KronQ claims an order-of-magnitude lower calibration cost. See KronQ-2607.07964.org in this repo.
+- *Chekalina et al.*, "Fast and Accurate Fisher-Guided Quantization via Efficient Kronecker Factorization" (ACL 2026 long; the earlier OpenReview title ended in "Factor Approximation"; code repo FastKron_QTIP): a different Kronecker-factor approximation, claimed to speed up Hessian parameterization by up to 10x; per the repo README, it matches Sketch A with roughly 10-20x fewer GPU-hours and 0.7-1.4M calibration tokens. (README numbers come from a search summary and were not checked table by table.)
+
+*** Why it works (and where it planted a new pit)
+
+A correction, to avoid misreading the KronQ river in this repo: KronQ summarizes YAQA's cost as "power iteration is expensive", which fits Sketch A (multiple iterations) better. Sketch B makes only one pass over the data; its cost lies in per-sequence weight gradients and in needing many sequences to keep variance down. So the key to KronQ's savings is probably "giving up on putting H_O inside the rounding engine and using it only for incoherence processing and scoring", not just "one backward pass instead of power iteration". [inferred]
+
+The trade-off: KronQ's route is cheaper but also gives up YAQA's output-side feedback and end-to-end error bound. Which route pays off depends on a KL comparison at extreme bit widths such as 2 bits; no head-to-head comparison under the same setup has been seen so far. [inferred]
+
+** 2026 | As a component and as a baseline: SLQ / HZ-PTQ / NariQ
+
+- *SLQ* (Helcig, Kurtic, Alistarh; arXiv 2605.02404): uses YAQA as the comparison point for "near-lossless", concluding that YAQA still falls short of its "statistically lossless" standard while being far more complex as a system (see SLQ-2605.02404.org in this repo).
+- *HZ-PTQ* (Toftrup et al., Qualcomm; arXiv 2610.40345): criticizes YAQA for covering only weight error and not activation-quantization error; its own weight rounding reuses a "block LDL decomposition of input and output curvature (YAQA-style)", then uses the Fisher to unify transform, clipping, and rounding under a single objective (see HZ-PTQ-2610.40345.org in this repo).
+- *NariQ* (Doyeob Kim, Nari Labs; arXiv 2611.26157): uses YAQA-style two-sided rounding directly for trellis quantization; it is enabled only when two-sided rounding lowers the curvature-weighted error on a held-out set by at least 5%, otherwise input-only rounding is kept; the author reports that almost all modules use two-sided. This is the first released model visible in this repo to treat YAQA's rounding as an engineering default.
+- The *WaterSIC* (arXiv 2603.04956) river lists YAQA alongside Qronos and GuidedQuant as a 2025 "follow-on correction" tier, without spelling out a specific citation relationship.
+
+* One Picture
+
+#+begin_example
+          "condensed ledger" used in rounding            | target     | error
+          (Hessian approximation)                        |            | bound?
+  -------------------------------------------------------+------------+--------
+  1993 OBS         full Hessian (small nets only)        | final loss | 2nd-ord
+                         |  unaffordable -> change the question       optimal
+                         v
+  2020 AdaRound    this layer's output error              | this layer | none
+                   (layers assumed independent)          |            |
+                         |  needs gradient descent -> too slow
+                         v
+  2022 GPTQ=LDLQ   H_1 = E[x^T x], input-side feedback   | this layer | yes
+                   only (equivalent to H_O = I)          |            | (layer)
+                         |  quantizer gets better, target does not move
+                         v
+  2024 QuIP#/QTIP  same + Hadamard IP + lattice/trellis  | this layer | yes
+                   + recovery finetune as cross-layer    |            | (layer)
+                     patch                               |            |
+                         |  this layer != final
+                         v
+  2025 GuidedQuant empirical Fisher, block-diagonal,     | final      | none
+                   no output-side feedback               | (approx.)  |
+                         |  structure by feel, plateaus at 4 groups
+                         v
+  2025 YAQA        H_O (x) H_I approached by power iter. | final KL   | yes
+                   on real Fisher; two-sided feedback    |            | (e2e,
+                         |                               |            | 2nd-ord)
+          +--------------+------------------+---------------------+
+          |                                 |                     |
+  faster rounding                  cheaper H_O (sketch)     component/baseline
+  GPTQ-2D, BaKron (FastKron)       KronQ, Chekalina+        NariQ (uses)
+  O(m^2 n^2) -> O(mn(m+n))         one backward / new       HZ-PTQ (extends to
+  identical result to YAQA         factor approximation       activations)
+                                   drops some two-sided     SLQ (baseline)
+                                   feedback [inferred]
+
+  Main line in one sentence: the "this-layer error" compromise of the
+  1990s-2020s is swapped back for "final KL" by YAQA, which also gives the
+  first quantitative criterion for "how close the approximation is ->
+  how good the result is".
+#+end_example
+
+* Insights
+
+*First, the real change on this river is that the proxy objective went from a convention to something provable.*
+
+From AdaRound to QTIP, "this layer's output error" was the default question, and nobody asked how far it was from the real one. GuidedQuant started moving toward the real question, but how far it moved was judged purely by experiment. YAQA's contribution is not just a new approximation but a ruler: the cosine similarity c. With that ruler, "which approximation is better" turns from a tuning problem into an optimization problem, and power iteration is precisely pushing the ruler's reading to its maximum.
+
+*Second, the choice of structure is forced by tractability, and YAQA made that pressure explicit.*
+
+Why Kronecker, and not block-diagonal or low-rank-plus-diagonal? YAQA's SND lemma gives a reason rarely stated outright: rounding proceeds along a dependency graph, and the approximation's structure sets how deep that graph is. Kronecker happens to shrink the depth from mn to m+n, and it also happens to be a structure the optimization literature (K-FAC, Shampoo) had long validated as a good fit to the Fisher. It sits at the intersection of "tractable" and "approximates well"; that is not a coincidence.
+
+*Third, for the same idea, "proving it is worth doing" and "making it affordable" are often done by different groups.*
+
+YAQA proved that two-sided, end-to-end rounding is worth doing, but left two bills behind: the O(m^2 n^2) total work of rounding, and the backprop cost of the sketch. Within a year, GPTQ-2D (including two of GPTQ's original authors) and BaKron (Birnick, Saab) independently cut the first bill to cubic, while KronQ and Chekalina et al. attacked the second from two directions. Once a problem is shown to be worth solving, solutions arrive in clusters; this matches what the BaKron and KronQ rivers in this repo observed.
+
+*Where is it most likely to go next?*
+
+- With the cost of two-sided rounding cut down, the remaining bottleneck is the Hessian sketch. The most likely direction is "few sequences + better unbiased estimators", or folding the sketch and the pre-quantization rotation/incoherence step into a single backward pass. [inferred]
+- YAQA covers weights only. HZ-PTQ has already begun extending the same Fisher objective to activation quantization and transform selection; "end-to-end + two-sided" for W4A4/FP4 is likely the next battleground. [inferred]
+- The theorem bounds a second-order proxy. At 2 bits the perturbation is not small, and whether the second-order expansion's own error becomes the new ceiling needs someone to measure it. [inferred]
+
+* Takeaways
+
+*On finding problems*: when everyone in a field optimizes the same objective, ask who set that objective and under what constraints. "This layer's output error" was a concession made in the AdaRound era to stay affordable. Over the next five years, the quantizer moved from scalar to lattice to trellis, and everyone stacked bricks on top of that concession without looking back at the foundation. YAQA's authors are the very group that pushed the quantizer to its limit; with nothing left to squeeze from the quantizer, the remaining error could only come from the objective itself.
+
+*On doing research*: when facing a situation where "several approximations each have their merits and can only be compared experimentally", first find a ruler that puts them on the same scale (here, cosine similarity and SND), then choose the structure by the ruler. Once the ruler exists, choosing structures, tuning parameters, and picking sketches all become directed work.
+
+*What can you use?*
+
+- For weight quantization: if your pipeline uses GPTQ/LDLQ (almost all do), YAQA's two-sided rounding is a drop-in upgrade with zero inference overhead. For cost, use GPTQ-2D for the rounding and Sketch B's few-sequence setting (2K sequences, about 1 GPU-hour) for the sketch.
+- For evaluating quantized models: YAQA insists on KL rather than perplexity, with an example: Llama 1 7B and Llama 2 7B differ in perplexity by only log(5.68/5.47) = 0.038, yet their KL is 0.197. To know whether a quantized model is still the original model, look at the KL.
