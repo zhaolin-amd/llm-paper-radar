@@ -7329,6 +7329,14 @@
     "Xue Geng": "",
     "Yun Liu": ""
   },
+  "2612.24643": {
+    "Jialiang Tang": "Beijing Zhongke Liangshu Technology Co., Ltd. / Institute of Computing Technology, CAS / University of Chinese Academy of Sciences",
+    "Junyue Ming": "Beijing Zhongke Liangshu Technology Co., Ltd. / Institute of Computing Technology, CAS / University of Chinese Academy of Sciences",
+    "Longshan Xu": "Beijing Zhongke Liangshu Technology Co., Ltd. / East China Normal University",
+    "Xiaohan Shan": "Beijing Zhongke Liangshu Technology Co., Ltd.",
+    "Xiaoming Sun": "Institute of Computing Technology, CAS / University of Chinese Academy of Sciences",
+    "Yuan Wei": "Beijing Zhongke Liangshu Technology Co., Ltd."
+  },
   "2612.25438": {},
   "2612.25779": {
     "Ben Gao": "Shanghai Artificial Intelligence Laboratory",
@@ -7343,6 +7351,21 @@
   },
   "2612.25800": {
     "Georgii Kliukovkin": "Independent Researcher"
+  },
+  "2612.26114": {
+    "Han Cai": "NVIDIA",
+    "Haonan Ge": "NVIDIA",
+    "Jin Cao": "NVIDIA",
+    "Jing Wang": "NVIDIA",
+    "Linxi \"Jim\" Fan": "NVIDIA",
+    "Peter Yichen Chen": "NVIDIA",
+    "Shixun Huang": "NVIDIA",
+    "Song Han": "NVIDIA",
+    "Wenkun He": "NVIDIA",
+    "Yuke Zhu": "NVIDIA",
+    "Yunong Liu": "NVIDIA",
+    "Yunze Liu": "NVIDIA",
+    "Zhen Dong": "NVIDIA"
   },
   "2612.26528": {
     "Chenghao Sun": "University of Chinese Academy of Sciences",
@@ -7360,5 +7383,55 @@
     "Chaeyeon Kim": "Sookmyung Women's University",
     "Jeongwoo Park": "Sungkyunkwan University",
     "Jongyeop Kim": "Sungkyunkwan University"
+  },
+  "2612.27765": {
+    "Deying Yu": "OpenKedge Research",
+    "Jun He": "OpenKedge Research"
+  },
+  "2612.27951": {
+    "Guilherme Dallmann Lima": "Federal University of Pelotas",
+    "Larissa Astrogildo de Freitas": "Federal University of Pelotas",
+    "Marilia Rosa Silveira": "Federal University of Pelotas",
+    "Ulisses Brisolara Corrêa": "Federal University of Pelotas"
+  },
+  "2612.27979": {
+    "Byeongho Yu": "POSTECH",
+    "Eunhyeok Park": "POSTECH",
+    "Juncheol Shin": "POSTECH"
+  },
+  "2612.28085": {
+    "Chen Zheng": "The Open University of China",
+    "Guotao Liang": "Beihang University",
+    "Jackie Zhao": "The Hong Kong Polytechnic University",
+    "Jun Liu": "Xi'an Jiaotong University",
+    "Lingling Zhang": "Xi'an Jiaotong University",
+    "Pengyu Li": "Xi'an Jiaotong University",
+    "Zhitao Gao": "Xi'an Jiaotong University"
+  },
+  "2612.28138": {},
+  "2612.28156": {
+    "Chi Khanh Pham": "Hanoi University of Science and Technology",
+    "Linh Van Ngo": "Hanoi University of Science and Technology",
+    "Ngoc-Thanh Dinh": "VinUniversity",
+    "Thien Huu Nguyen": "University of Oregon",
+    "Vuong Hoang Tran": "Hanoi University of Science and Technology"
+  },
+  "2612.28368": {
+    "Aijun Li": "Intellifusion Inc.",
+    "Feng Lin": "Intellifusion Inc.",
+    "Pengyu Li": "South China University of Technology",
+    "Xiaotian Yu": "Intellifusion Inc.",
+    "Yifan Yang": "Intellifusion Inc.",
+    "Yishan Yao": "South China University of Technology",
+    "Yue-Jiao Gong": "South China University of Technology",
+    "Zihan Yang": "South China University of Technology"
+  },
+  "2612.28739": {
+    "Hyuk-Jae Lee": "Seoul National University",
+    "Sangheon Lee": "Seoul National University"
+  },
+  "2612.29360": {
+    "Geewook Kim": "NAVER CLOUD AI",
+    "Sangdoo Yun": "NAVER AI Lab"
   }
 }
