@@ -1,5 +1,6 @@
 # Digest History Index
 
+- [12-18](digests/2026-12-18.md) — 94 scanned, 0 passed, top: (no papers passed)
 - [12-17](digests/2026-12-17.md) — 389 scanned, 9 passed, top: What Does Layer Pruning Remove? Answer Format and 
 - [12-16](digests/2026-12-16.md) — 397 scanned, 5 passed, top: The Calibration Forward Is Part of the Artifact: B
 - [12-15](digests/2026-12-15.md) — 388 scanned, 11 passed, top: Stochastic Rounding Enables End-to-End Low-Precisi
