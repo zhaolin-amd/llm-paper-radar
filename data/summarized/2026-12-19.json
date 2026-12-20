@@ -1,0 +1,3239 @@
+[
+  {
+    "id": "2504.19413",
+    "title": "Mem0: Building Production-Ready AI Agents with Scalable Long-Term Memory",
+    "authors": [
+      "Prateek Chhikara",
+      "Dev Khant",
+      "Saket Aryan",
+      "Taranjeet Singh",
+      "Deshraj Yadav"
+    ],
+    "abstract": "Large Language Models (LLMs) have demonstrated remarkable prowess in generating contextually coherent responses, yet their fixed context windows pose fundamental challenges for maintaining consistency over prolonged multi-session dialogues. We introduce Mem0, a scalable memory-centric architecture that addresses this issue by dynamically extracting, consolidating, and retrieving salient information from ongoing conversations. Building on this foundation, we further propose an enhanced variant that leverages graph-based memory representations to capture complex relational structures among conversational elements. Through comprehensive evaluations on LOCOMO benchmark, we systematically compare our approaches against six baseline categories: (i) established memory-augmented systems, (ii) retrieval-augmented generation (RAG) with varying chunk sizes and k-values, (iii) a full-context approach that processes the entire conversation history, (iv) an open-source memory solution, (v) a proprietary model system, and (vi) a dedicated memory management platform. Empirical results show that our methods consistently outperform all existing memory systems across four question categories: single-hop, temporal, multi-hop, and open-domain. Notably, Mem0 achieves 26% relative improvements in the LLM-as-a-Judge metric over OpenAI, while Mem0 with graph memory achieves around 2% higher overall score than the base configuration. Beyond accuracy gains, we also markedly reduce computational overhead compared to full-context method. In particular, Mem0 attains a 91% lower p95 latency and saves more than 90% token cost, offering a compelling balance between advanced reasoning capabilities and practical deployment constraints. Our findings highlight critical role of structured, persistent memory mechanisms for long-term conversational coherence, paving the way for more reliable and efficient LLM-driven AI agents.",
+    "url": "https://arxiv.org/abs/2504.19413",
+    "pdf_url": "https://arxiv.org/pdf/2504.19413v1",
+    "published_at": "2025-04-28T01:46:35Z",
+    "primary_category": "cs.CL",
+    "categories": [
+      "cs.CL",
+      "cs.AI"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 25
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "prefilter: \u547d\u4e2d\u9ed1\u540d\u5355 RAG, retrieval-augmented",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "unknown",
+      "topic_bucket": "unknown",
+      "model_domain": "unknown",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "unknown",
+      "inference_perf": "unknown",
+      "calibration_cost": "unknown",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2605.23904",
+    "title": "SkillOpt: Executive Strategy for Self-Evolving Agent Skills",
+    "authors": [
+      "Yifan Yang",
+      "Ziyang Gong",
+      "Weiquan Huang",
+      "Qihao Yang",
+      "Ziwei Zhou",
+      "Zisu Huang",
+      "Yan Li",
+      "Xuemei Gao",
+      "Qi Dai",
+      "Bei Liu",
+      "Kai Qiu",
+      "Yuqing Yang",
+      "Dongdong Chen",
+      "Xue Yang",
+      "Chong Luo"
+    ],
+    "abstract": "Agent skills today are hand-crafted, generated one-shot, or evolved through loosely controlled self-revision, none of which behaves like a deep-learning optimizer for the skill, and none of which reliably improves over its starting point under feedback. We argue the skill should instead be trained as the external state of a frozen agent, with the same discipline that makes weight-space optimization reproducible. SkillOpt is, to our knowledge, the first systematic controllable text-space optimizer for agent skills: a separate optimizer model turns scored rollouts into bounded add/delete/replace edits on a single skill document, and an edit is accepted only when it strictly improves a held-out validation score. A textual learning-rate budget, rejected-edit buffer, and epoch-wise slow/meta update make skill training stable while adding zero inference-time model calls at deployment. Across six benchmarks, seven target models, and three execution harnesses (direct chat, Codex, Claude Code), SkillOpt is best or tied on all 52 evaluated (model, benchmark, harness) cells and beats every per-cell competitor among human, one-shot LLM, Trace2Skill, TextGrad, GEPA, and EvoSkill skills. On GPT-5.5 it lifts the average no-skill accuracy by +23.5 points in direct chat, by +24.8 inside the Codex agentic loop, and by +19.1 inside Claude Code. Transfer experiments further show that optimized skill artifacts retain value when moved across model scales, between Codex and Claude Code execution environments, and to a nearby math benchmark without further optimization. Code: https://aka.ms/skillopt",
+    "url": "https://arxiv.org/abs/2605.23904",
+    "pdf_url": "https://arxiv.org/pdf/2605.23904v2",
+    "published_at": "2026-05-22T17:59:50Z",
+    "primary_category": "cs.AI",
+    "categories": [
+      "cs.AI",
+      "cs.CL"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 43
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u8be5\u8bba\u6587\u63d0\u51faSkillOpt\uff0c\u4e00\u79cd\u9762\u5411agent skill\u7684\u6587\u672c\u7a7a\u95f4\u4f18\u5316\u5668\uff0c\u901a\u8fc7\u5bf9skill\u6587\u6863\u8fdb\u884c\u53d7\u63a7\u7684add/delete/replace\u7f16\u8f91\u6765\u63d0\u5347agent\u5728benchmark\u4e0a\u7684\u8868\u73b0\u3002\u8fd9\u5b8c\u5168\u5c5e\u4e8eagent/RAG/tool use\u9886\u57df\uff0c\u4e0e\u6a21\u578b\u538b\u7f29\uff08\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u3001KV cache\u538b\u7f29\u7b49\uff09\u65e0\u4efb\u4f55\u5173\u8054\uff0c\u5e94\u76f4\u63a5hard_gate\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "pruning_distill",
+      "topic_bucket": "pruning_distill",
+      "model_domain": "language",
+      "format_or_method": "unknown",
+      "largest_model_tested": "GPT-5.5",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u4e0e\u538b\u7f29\u65e0\u5173\uff0c\u5c5e\u4e8eagent skill\u4f18\u5316\u9886\u57df",
+      "inference_perf": "\u65e0\u538b\u7f29\u76f8\u5173\u6027\u80fd\u6570\u636e",
+      "calibration_cost": "\u4e0d\u9002\u7528",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2610.11287",
+    "title": "REMORY: Learning Residual Memory for Context Compaction",
+    "authors": [
+      "Hanchen Xia",
+      "Baoyou Chen",
+      "Yutang Ge",
+      "Naihao Deng",
+      "Senqiao Yang",
+      "Zilong Dong",
+      "Weihao Yuan",
+      "Siyu Zhu"
+    ],
+    "abstract": "Long-horizon agents compact their history to continue within a finite context window, but a textual summary alone may not support every subsequent decision. We introduce REMORY, a neural memory network that supplements the summary with a bounded sequence of soft memory tokens. Given the history and summary, the network learns to generate tokens that help a frozen LLM approximate the continuation it would produce with the full history. The tokens are conditioned on the summary and appended after it, forming an analogue of a residual connection along the sequence dimension. On SummHay, REMORY improves source attribution at nearly unchanged insight coverage and approaches the full-context joint score using only 5.2% of the input positions. Across long-horizon agent benchmarks, Qwen3.8-27B and GLM-5.3-Flash show consistent gains with residual memory. Both models also exhibit substantially fewer repeated tool outputs and tool errors on BrowseComp and Terminal-Bench 2.1.",
+    "url": "https://arxiv.org/abs/2610.11287",
+    "pdf_url": "https://arxiv.org/pdf/2610.11287v3",
+    "published_at": "2026-10-08T05:50:50Z",
+    "primary_category": "cs.CL",
+    "categories": [
+      "cs.CL",
+      "cs.AI"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 22
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "REMORY\u662f\u4e00\u4e2a\u9488\u5bf9long-horizon agent\u7684context compaction\u65b9\u6cd5\uff0c\u6838\u5fc3\u8d21\u732e\u662f\u5b66\u4e60\u4e00\u4e2aneural memory network\u751f\u6210soft memory tokens\u6765\u8865\u5145\u6587\u672c\u6458\u8981\uff0c\u5e2e\u52a9frozen LLM\u5728\u6709\u9650context\u7a97\u53e3\u5185\u8fd1\u4f3cfull-history\u7684\u8f93\u51fa\u3002\u8fd9\u5c5e\u4e8eagent/RAG\u9886\u57df\u7684context\u7ba1\u7406\u6280\u672f\uff0c\u4e0d\u662fLLM\u538b\u7f29\uff08\u91cf\u5316\u3001\u526a\u679d\u3001KV cache quantization/eviction\u7b49\uff09\uff0c\u8bc4\u4f30\u57fa\u51c6\u4e5f\u662fagent\u4efb\u52a1\uff08BrowseComp\u3001Terminal-Bench\uff09\uff0c\u4e0d\u662fMMLU/GSM8K\u7b49\u538b\u7f29\u8d28\u91cf\u57fa\u51c6\u3002\u8be5\u65b9\u6cd5\u4e0d\u6d89\u53ca\u4efb\u4f55weight compression\u3001KV cache compression\u7b97\u6cd5\uff0c\u5c5e\u4e8ehard_gate\u7684RAG/agents/tool use\u7c7b\u522b\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "kv_cache",
+      "topic_bucket": "kv_cache",
+      "model_domain": "language",
+      "format_or_method": "soft memory tokens / neural memory network",
+      "largest_model_tested": "Qwen3.8-27B",
+      "accuracy_benchmarks": "SummHay, BrowseComp, Terminal-Bench 2.1",
+      "accuracy_summary": "\u6539\u5584source attribution\uff0c\u63a5\u8fd1full-context\u5206\u6570\uff0c\u4f7f\u75285.2% input positions",
+      "inference_perf": "\u51cf\u5c11\u91cd\u590dtool outputs\u548ctool errors",
+      "calibration_cost": "\u9700\u8bad\u7ec3residual memory network",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2607.23687",
+    "title": "GNM Head: A Generative aNthropometric Model of the human head",
+    "authors": [
+      "Stylianos Ploumpis",
+      "Jan Bednarik",
+      "Gaspard Zoss",
+      "Ruslan Guseinov",
+      "Luca Prasso",
+      "Prashanth Chandran",
+      "Oliver Boyne",
+      "Vasileios Choutas",
+      "Timo Bolkart",
+      "Daoye Wang",
+      "Menglei Chai",
+      "Di Qiu",
+      "Sebastian Winberg",
+      "Gilles Rainer",
+      "Lewis Bridgeman",
+      "Leonhard Helminger",
+      "Edo Collins",
+      "Delio Vicini",
+      "J\u00e9r\u00e9my Riviere",
+      "Yannick Boetzel",
+      "Alexander Koumis",
+      "Stylianos Moschoglou",
+      "Jay Busch",
+      "Cynthia Herrera",
+      "Jacob Still",
+      "Scott Ysebert",
+      "Peter Lincoln",
+      "Sergio Orts Escolano",
+      "Christoph Rhemann",
+      "Erroll Wood",
+      "Thabo Beeler",
+      "Stefanos Zafeiriou"
+    ],
+    "abstract": "Parametric models of the human head are essential tools traditionally used in computer vision and graphics for animation, rendering, and reconstruction. More recently, they serve as crucial conditioning signals within generative large vision models, allowing for tight spatial control of generated imagery. However, existing publicly available models are typically limited in anatomical scope, modeling only outer geometry while ignoring intra-oral and ocular structures, and frequently suffer from reduced geometric quality stemming from low-fidelity input datasets. In this report we introduce a new parametric model dubbed Generative aNthropometric Model (GNM), named as a homophone of the human genome. GNM encompasses the head, face, neck, eyeballs, teeth, and tongue, and it is built on an extensive database of high-resolution 3D scans combined with high-quality anatomy specific artist-made samples. This report details the data provenance, the model architecture including the specialized sub-models for the ocular and intra-oral structures, and shows its SotA performance on fitting target 3D face scans. To foster community innovation, the complete GNM framework is made publicly available.",
+    "url": "https://arxiv.org/abs/2607.23687",
+    "pdf_url": "https://arxiv.org/pdf/2607.23687v3",
+    "published_at": "2026-07-26T14:34:19Z",
+    "primary_category": "cs.CV",
+    "categories": [
+      "cs.CV",
+      "cs.GR"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 4
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u4ecb\u7ecd\u4e86\u4e00\u4e2a\u7528\u4e8e\u4eba\u5934\u90e8\u53c2\u6570\u5316\u5efa\u6a21\u7684\u751f\u6210\u5f0f\u62df\u4eba\u6d4b\u91cf\u6a21\u578bGNM\uff0c\u6db5\u76d6\u5934\u90e8\u3001\u9762\u90e8\u3001\u9888\u90e8\u3001\u773c\u7403\u3001\u7259\u9f7f\u548c\u820c\u5934\u7684\u51e0\u4f55\u5efa\u6a21\u3002\u8fd9\u4e0eLLM\u538b\u7f29\u3001\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u6216\u4efb\u4f55\u76f8\u5173\u63a8\u7406\u4f18\u5316\u5b8c\u5168\u65e0\u5173\uff0c\u5c5e\u4e8e\u8ba1\u7b97\u673a\u89c6\u89c9/\u56fe\u5f62\u5b66\u9886\u57df\u76843D\u5f62\u6001\u5efa\u6a21\u5de5\u4f5c\uff0c\u4e0d\u7b26\u5408\u4efb\u4f55\u4e5d\u4e2a\u538b\u7f29\u6876\u7684\u5b9a\u4e49\uff0c\u5e94\u76f4\u63a5hard_gate\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "ptq",
+      "topic_bucket": "ptq",
+      "model_domain": "vision",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u4e0eLLM\u538b\u7f29\u65e0\u5173",
+      "inference_perf": "\u4e0eLLM\u538b\u7f29\u65e0\u5173",
+      "calibration_cost": "\u4e0eLLM\u538b\u7f29\u65e0\u5173",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2612.13684",
+    "title": "AmphionLive: An Open-Source Full-Duplex Voice Interaction Agent",
+    "authors": [
+      "Jiaqi Li",
+      "Yutong Bian",
+      "Yanglin Zhang",
+      "Zihao Wang",
+      "Wancheng Niu",
+      "Luoyuan Zhang",
+      "Junjie Ma",
+      "Yingda Shen",
+      "Yuxiang Wang",
+      "Zhizheng Wu"
+    ],
+    "abstract": "We introduce AmphionLive, an open-source full-duplex voice interaction agent, releasing the data, models, and a live agent harness. Following the interaction model paradigm, AmphionLive pairs a fast, always-on spoken frontend with an asynchronous backend LLM agent, handling direct conversation and tool calls while letting users hear progress, interrupt, or steer ongoing tasks. Our data and models handle interleaved speech and typed or pasted text, including code, exact identifiers, and mid-call corrections. EmiliaDuplex provides 55.8k generated hours of multilingual two-channel dialogue. To our knowledge, it is the first public corpus for interaction models with asynchronous delegation. Our AmphionLive-1.0 suite (1.7B, 4B, and 9B) adapts public text LLMs via lightweight single-node LoRA training into a Thinker-Talker frontend that makes turn-taking and barge-in decisions every 80 ms, letting speaking, tool calling, and listening run concurrently in real time. Across Full-Duplex-Bench v1.0, v1.5, and v3, $\u03c4$-Voice, VoiceBench, and OpenAudioBench, AmphionLive-1.0-9B delivers low latency with natural turn-taking and leads evaluated open full-duplex models on tool use. We open-source the dataset, models, and the AmphionLive agent harness, which integrates directly into DeepSeek Harness, Pi, Claude Code, and Codex CLI. The release is at https://github.com/AmphionTeam/AmphionLive and the live demo page is at https://amphionlive.github.io",
+    "url": "https://arxiv.org/abs/2612.13684",
+    "pdf_url": "https://arxiv.org/pdf/2612.13684v1",
+    "published_at": "2026-12-08T18:56:50Z",
+    "primary_category": "cs.CL",
+    "categories": [
+      "cs.CL",
+      "cs.AI",
+      "cs.SD"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 45
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "AmphionLive\u662f\u4e00\u4e2a\u5168\u53cc\u5de5\u8bed\u97f3\u4ea4\u4e92agent\u7cfb\u7edf\uff0c\u6838\u5fc3\u8d21\u732e\u662f\u6570\u636e\u96c6\uff08EmiliaDuplex\uff09\u3001LoRA\u8bad\u7ec3\u7684Thinker-Talker\u524d\u7aef\u3001\u4ee5\u53ca\u5b9e\u65f6turn-taking\u51b3\u7b56\u673a\u5236\u3002\u4e0eLLM\u538b\u7f29\uff08\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u3001KV cache\u538b\u7f29\uff09\u5b8c\u5168\u65e0\u5173\uff0c\u5c5e\u4e8eRAG/agents/tool use\u7c7b\u522b\uff0c\u76f4\u63a5hard_gate\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "pruning_distill",
+      "topic_bucket": "pruning_distill",
+      "model_domain": "language",
+      "format_or_method": "unknown",
+      "largest_model_tested": "9B",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u4e0e\u538b\u7f29\u65e0\u5173\uff0c\u5168\u53cc\u5de5\u8bed\u97f3\u4ea4\u4e92\u7cfb\u7edf",
+      "inference_perf": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "calibration_cost": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2612.05429",
+    "title": "Vidu S3: Real-Time Interaction, Editing, and Code-Driven Gaming",
+    "authors": [
+      "Jintao Zhang",
+      "Kai Jiang",
+      "Jintao Chen",
+      "Deyuan Liu",
+      "Yaole Wang",
+      "Xu Wang",
+      "Jungang Li",
+      "Zinan Guo",
+      "Qi Jia",
+      "Kunyan Dai",
+      "Xiaohang Wang",
+      "Yangshuai Liu",
+      "Haopeng Jin",
+      "Jingjiang Zhou",
+      "Zikun Dai",
+      "Zhanqiang Zhang",
+      "Huimei Wu",
+      "Shuyue Xiong",
+      "Baijun Song",
+      "Xuanyi Liu",
+      "Siyu Tao",
+      "Haoxu Wang",
+      "Ran Li",
+      "Dechuang Chen",
+      "Yuji Wang",
+      "Mang Ning",
+      "Chengyang Ye",
+      "Lei Zhao",
+      "Min Zhao",
+      "Hongzhou Zhu",
+      "Hengkai Tan",
+      "Zeyuan Wang",
+      "Chendong Xiang",
+      "Kaiwen Zheng",
+      "Zhijie Deng",
+      "Fan Bao",
+      "Jianfei Chen",
+      "Jun Zhu"
+    ],
+    "abstract": "We present Vidu S3, a family of models for character interaction, video editing, and code-driven gaming. Each uses a large mixture-of-experts backbone and outputs 1080p video in real time on consumer GPUs. Vidu S3-Avatar generates character videos from speech, text instructions, and visual references. Users can ask characters to move, handle objects, or change clothes and backgrounds during a stream. Vidu S3-Editing edits incoming video streams, covering clothing changes, style transfer, background replacement, subject replacement, local editing, and visual effects. Vidu S3-Game turns game descriptions into playable worlds: agents write and update the game code, while a streaming video model renders low-fidelity RGB gameplay in a chosen visual style. All three models support synchronized left- and right-eye views for spatial interaction. Starting December 7, 2026, the model weights will be available on Hugging Face (https://huggingface.co/GensPI/Vidu-S3) and the code on GitHub (https://github.com/shengshu-ai/Vidu-S3).",
+    "url": "https://arxiv.org/abs/2612.05429",
+    "pdf_url": "https://arxiv.org/pdf/2612.05429v3",
+    "published_at": "2026-12-03T10:30:09Z",
+    "primary_category": "cs.CV",
+    "categories": [
+      "cs.CV"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 14
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "Vidu S3\u662f\u4e00\u4e2a\u89c6\u9891\u751f\u6210/\u7f16\u8f91/\u6e38\u620f\u6a21\u578b\u7cfb\u5217\u7684\u6280\u672f\u62a5\u544a\uff0c\u4e3b\u8981\u8d21\u732e\u662f\u89d2\u8272\u4ea4\u4e92\u3001\u89c6\u9891\u7f16\u8f91\u548c\u4ee3\u7801\u9a71\u52a8\u6e38\u620f\u751f\u6210\u80fd\u529b\uff0c\u5c5e\u4e8e\u591a\u6a21\u6001\u5e94\u7528\u53d1\u5e03\u3002\u8bba\u6587\u4e2d\u6ca1\u6709\u63d0\u51fa\u4efb\u4f55\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u6216KV cache\u538b\u7f29\u7b97\u6cd5\uff0c'real-time on consumer GPUs'\u53ea\u662f\u7cfb\u7edf\u6027\u80fd\u63cf\u8ff0\u800c\u975e\u538b\u7f29\u65b9\u6cd5\u8d21\u732e\u3002\u8fd9\u662f\u4e00\u4e2a\u6a21\u578b\u53d1\u5e03/\u6280\u672f\u62a5\u544a\uff0c\u4e0d\u5c5e\u4e8e\u4efb\u4f55LLM\u538b\u7f29bucket\uff0c\u89e6\u53d1hard_gate\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "ptq",
+      "topic_bucket": "ptq",
+      "model_domain": "diffusion",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u65e0\u538b\u7f29\u76f8\u5173\u8bc4\u4f30",
+      "inference_perf": "\u65e0\u538b\u7f29\u76f8\u5173\u6027\u80fd\u6570\u636e",
+      "calibration_cost": "\u4e0d\u9002\u7528",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2612.26709",
+    "title": "AuraWorld: An Agent Harness for Self-Evolving Code to World",
+    "authors": [
+      "Yaqi Zhao",
+      "Zeyue Tian",
+      "Lin Wang",
+      "Mingzhe Zheng",
+      "Mengtian Li",
+      "Weijia Chen",
+      "Ziyu Wan",
+      "Qifeng Chen",
+      "Hongyu Liu"
+    ],
+    "abstract": "In code-driven world models, coding agents author a world as an executable program whose coarse proxy videos guide a video diffusion model toward realistic observations. As the creator of this world, the agent should be responsible for observing it, revising it, and making it increasingly realistic and faithful to its intended design. We introduce AuraWorld, an agent harness for self-evolving code world models in which agents leverage their coding and review capabilities to continually improve the video diffusion model that renders code-defined worlds. Specifically, placing the agent at the center of world creation, our harness optimizes a dedicated renderer for each world so that the renderer adapts to the agent's imagination. Starting from a single reference image, agents first build an executable world with validated task proxies, then train a lightweight world-specific adapter over iterative rounds. In each round, the current renderer generates proxy-video pairs, which agents review and repair to curate training data. By tackling increasingly challenging tasks guided by diagnosed weaknesses in each round, the renderer progressively realizes the world as the agent envisions it. Extensive evaluations show that AuraWorld consistently outperforms existing code-driven and interactive video world models in control fidelity, world consistency, and overall quality.",
+    "url": "https://arxiv.org/abs/2612.26709",
+    "pdf_url": "https://arxiv.org/pdf/2612.26709v1",
+    "published_at": "2026-12-16T14:52:08Z",
+    "primary_category": "cs.CV",
+    "categories": [
+      "cs.CV",
+      "cs.AI"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 13
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u8be5\u8bba\u6587\u63d0\u51faAuraWorld\uff0c\u4e00\u4e2a\u4ee3\u7801\u9a71\u52a8\u7684\u4e16\u754c\u6a21\u578b\u6846\u67b6\uff0c\u5229\u7528coding agent\u81ea\u8fed\u4ee3\u6539\u8fdbvideo diffusion model\u6e32\u67d3\u5668\u3002\u4e3b\u8981\u8d21\u732e\u662fagent harness\u8bbe\u8ba1\u3001\u4e16\u754c\u6784\u5efa\u6d41\u7a0b\u548c\u8fed\u4ee3\u8bad\u7ec3\u673a\u5236\uff0c\u5b8c\u5168\u5c5e\u4e8eRAG/agent/world modeling\u9886\u57df\uff0c\u6ca1\u6709\u4efb\u4f55\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u6216KV cache\u538b\u7f29\u7684\u5185\u5bb9\u3002\u4e0eLLM\u538b\u7f29\u63a8\u7406\u4f18\u5316\u5b8c\u5168\u65e0\u5173\uff0c\u5c5e\u4e8ehard_gate\u8303\u7574\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "pruning_distill",
+      "topic_bucket": "pruning_distill",
+      "model_domain": "diffusion",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "inference_perf": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "calibration_cost": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2612.24780",
+    "title": "Unlimited SVG Works: Trace On - Projection of Visual Worlds into SVG-Anything",
+    "authors": [
+      "Fanfan Liu",
+      "Youyang Yin",
+      "Mingxin Huang",
+      "Jinyue Chen",
+      "Xin Zhao",
+      "Kangheng Lin",
+      "Yichen Zhang",
+      "Zefeng Zhang",
+      "Shuaiyi Nie",
+      "Zhenyu Zhang",
+      "YY"
+    ],
+    "abstract": "We introduce Unlimited SVG, a 3B Mixture-of-Experts (MoE) model with 0.5B active parameters that projects complex visual worlds into structured SVG representations. To achieve this, our approach delivers two core capabilities: fine-grained visual perception and explicit visual logic. Through fine-grained visual perception, Unlimited SVG accurately localizes visual elements even in crowded scenes, capturing shapes, colors, text, and fine lines across the canvas. Building on this perception, explicit visual logic organizes visual elements into interpretable graphical primitives and compositional layers, making their attributes and spatial relationships explicit. To develop these capabilities, we employ a quality-guided recursive improvement framework that combines rendering-based verification, positive-negative feedback learning, and reinforcement learning. We further introduce Unlimited SVG Bench, covering 500 images across 15 visual categories with 22,796 fine-grained evaluation questions. Unlimited SVG achieves an overall score of 68.6, outperforming Claude Opus 5.5 (46.6) and Qwen4 Max (45.8) and ranking behind only GPT-6.2 Astra (77.7) and Gemini 4 Carbon (76.4). The project page is available at~https://unlimited-svg.github.io.",
+    "url": "https://arxiv.org/abs/2612.24780",
+    "pdf_url": "https://arxiv.org/pdf/2612.24780v1",
+    "published_at": "2026-12-15T16:13:46Z",
+    "primary_category": "cs.CV",
+    "categories": [
+      "cs.CV",
+      "cs.AI"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 10
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u4ecb\u7ecd\u7684\u662f\u4e00\u4e2aSVG\u751f\u6210\u6a21\u578b\uff08Unlimited SVG\uff09\uff0c\u6838\u5fc3\u8d21\u732e\u662f\u5c06\u89c6\u89c9\u4e16\u754c\u8f6c\u5316\u4e3a\u7ed3\u6784\u5316SVG\u8868\u793a\u7684\u591a\u6a21\u6001\u751f\u6210\u80fd\u529b\uff0c\u91c7\u7528RL+\u6b63\u8d1f\u53cd\u9988\u5b66\u4e60\u6846\u67b6\u8bad\u7ec3\u3002\u4e0e\u6a21\u578b\u538b\u7f29\uff08\u91cf\u5316\u3001\u526a\u679d\u3001KV cache\u538b\u7f29\u7b49\uff09\u5b8c\u5168\u65e0\u5173\uff0c\u5c5e\u4e8e\u7eaf\u591a\u6a21\u6001\u5e94\u7528/\u751f\u6210\u6a21\u578b\u8bba\u6587\uff0c\u65e0\u4efb\u4f55\u538b\u7f29\u89d2\u5ea6\u3002hard_gate\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "ptq",
+      "topic_bucket": "ptq",
+      "model_domain": "multimodal",
+      "format_or_method": "unknown",
+      "largest_model_tested": "3B MoE (0.5B active)",
+      "accuracy_benchmarks": "Unlimited SVG Bench",
+      "accuracy_summary": "\u4e0e\u538b\u7f29\u65e0\u5173\uff0cSVG\u751f\u6210\u4efb\u52a1\u8bc4\u4f30",
+      "inference_perf": "\u65e0\u538b\u7f29\u76f8\u5173\u6027\u80fd\u6570\u636e",
+      "calibration_cost": "\u65e0\u5173",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2607.26056",
+    "title": "INTACT: Isomorphic Intent-to-Action Learning for Search-Free World Models",
+    "authors": [
+      "Junhan Sun",
+      "Qizhao Geng",
+      "Jiawei Du",
+      "Haoyan Xu",
+      "Yuchen Wang",
+      "Mingzhe Liu",
+      "Qiaozhi Wang",
+      "Guangxin Yang",
+      "Zengxiang Huang",
+      "Haoyang Luo",
+      "Jianjie Chen",
+      "Haifeng Zhang",
+      "Zhengdong Hong",
+      "Jingjing Wang",
+      "Yuke Zhu",
+      "Yigui Feng",
+      "Zhexiong Wang",
+      "Fanrong Dong",
+      "Hao Zhao",
+      "Guofeng Zhang"
+    ],
+    "abstract": "Latent world models learn how actions change the world, while goal-conditioned control typically requires solving the inverse problem at deployment: sample candidate actions, predict their outcomes, and search for those that reach the goal. We ask whether this expensive online search is necessary, or whether the inverse can instead be learned during world-model training. We introduce INTACT (INtent-To-ACTion), which learns an executable latent intent space from reward-free, action-labeled trajectories. Each demonstrated action is paired with two complementary intents: a physically grounded local transition and a future goal available before acting. A single shared intent-to-action operator is trained on both, allowing local inverse supervision to shape action-relevant representations while transferring the same action semantics to goal-conditioned control. In Direct mode, the operator maps a visual goal to an action plan without search. Across four visual-control tasks, INTACT achieves 95.61% macro success with search-free control after only one epoch of end-to-end training, while reducing planner-side latency by about $300\\times$ relative to CEM-based control. Optional local verification raises success to 96.58% using only 384 candidates instead of 9,000. Ablations show that neither local nor goal supervision alone matches the shared construction, and representation diagnostics strongly correlate learned action structure with control success. Without real-world fine-tuning, simulation-trained INTACT further achieves 60% success on unseen real-robot scenes.",
+    "url": "https://arxiv.org/abs/2607.26056",
+    "pdf_url": "https://arxiv.org/pdf/2607.26056v2",
+    "published_at": "2026-07-28T17:59:40Z",
+    "primary_category": "cs.RO",
+    "categories": [
+      "cs.RO"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 8
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u63d0\u51faINTACT\uff0c\u4e00\u79cd\u7528\u4e8e\u89c6\u89c9\u63a7\u5236\u4efb\u52a1\u7684\u65e0\u641c\u7d22\u4e16\u754c\u6a21\u578b\u65b9\u6cd5\uff0c\u6838\u5fc3\u8d21\u732e\u662f\u5728\u4e16\u754c\u6a21\u578b\u8bad\u7ec3\u4e2d\u5b66\u4e60\u610f\u56fe\u5230\u52a8\u4f5c\u7684\u6620\u5c04\u7b97\u5b50\uff0c\u5b8c\u5168\u5c5e\u4e8e\u673a\u5668\u4eba\u63a7\u5236/\u89c6\u89c9\u89c4\u5212\u9886\u57df\u3002\u4e0eLLM\u538b\u7f29\uff08\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u3001KV cache\u538b\u7f29\u7b49\uff09\u6beb\u65e0\u5173\u8054\uff0c\u4e0d\u6d89\u53ca\u4efb\u4f55\u538b\u7f29\u7b97\u6cd5\u3001\u63a8\u7406\u4f18\u5316\u6216\u6a21\u578b\u5c3a\u5bf8\u7f29\u51cf\u6280\u672f\u3002\u5c5e\u4e8ehard_gate\u7684'\u4e0e\u538b\u7f29\u65e0\u5173\u7684\u7eaf\u8bad\u7ec3/\u63a7\u5236\u7b97\u6cd5'\u7c7b\u522b\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "trending",
+      "topic_bucket": "trending",
+      "model_domain": "vision",
+      "format_or_method": "latent world model, intent-to-action operator",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u4e0eLLM\u538b\u7f29\u65e0\u5173",
+      "inference_perf": "\u4e0e\u538b\u7f29\u63a8\u7406\u52a0\u901f\u65e0\u5173",
+      "calibration_cost": "\u4e0d\u9002\u7528",
+      "peak_memory": "\u4e0d\u9002\u7528"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2604.05018",
+    "title": "PaperOrchestra: A Multi-Agent Framework for Automated AI Research Paper Writing",
+    "authors": [
+      "Yiwen Song",
+      "Yale Song",
+      "Tomas Pfister",
+      "Jinsung Yoon"
+    ],
+    "abstract": "Synthesizing unstructured research materials into manuscripts is an essential yet under-explored challenge in AI-driven scientific discovery. Existing autonomous writers are rigidly coupled to specific experimental pipelines, and produce superficial literature reviews. We introduce PaperOrchestra, a multi-agent framework for automated AI research paper writing. It flexibly transforms unconstrained pre-writing materials into submission-ready LaTeX manuscripts, including comprehensive literature synthesis and generated visuals, such as plots and conceptual diagrams. To evaluate performance, we present PaperWritingBench, the first standardized benchmark of reverse-engineered raw materials from 200 top-tier AI conference papers, alongside a comprehensive suite of automated evaluators. In side-by-side human evaluations, PaperOrchestra significantly outperforms autonomous baselines, achieving an absolute win rate margin of 50%-68% in literature review quality, and 14%-38% in overall manuscript quality.",
+    "url": "https://arxiv.org/abs/2604.05018",
+    "pdf_url": "https://arxiv.org/pdf/2604.05018v2",
+    "published_at": "2026-04-06T18:00:00Z",
+    "primary_category": "cs.AI",
+    "categories": [
+      "cs.AI",
+      "cs.LG",
+      "cs.MA"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 33
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "PaperOrchestra\u662f\u4e00\u4e2a\u7528\u4e8e\u81ea\u52a8\u5316AI\u8bba\u6587\u5199\u4f5c\u7684\u591a\u667a\u80fd\u4f53\u6846\u67b6\uff0c\u5c5e\u4e8eRAG/agents/tool use\u8303\u7574\uff0c\u4e0e\u6a21\u578b\u538b\u7f29\uff08\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u3001KV cache\u538b\u7f29\u7b49\uff09\u5b8c\u5168\u65e0\u5173\u3002\u8be5\u8bba\u6587\u7684\u8d21\u732e\u662f\u81ea\u52a8\u5316\u79d1\u5b66\u5199\u4f5c\u6d41\u7a0b\uff0c\u4e0d\u6d89\u53ca\u4efb\u4f55LLM\u538b\u7f29\u7b97\u6cd5\u6216\u63a8\u7406\u4f18\u5316\u3002\u6309\u7167hard_gate\u89c4\u5219\uff0cRAG/agents/tool use\u7c7b\u8bba\u6587\u76f4\u63a5\u6392\u9664\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "pruning_distill",
+      "topic_bucket": "pruning_distill",
+      "model_domain": "language",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "inference_perf": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "calibration_cost": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2407.17789",
+    "title": "Very Large-Scale Multi-Agent Simulation in AgentScope",
+    "authors": [
+      "Xuchen Pan",
+      "Dawei Gao",
+      "Yuexiang Xie",
+      "Yushuo Chen",
+      "Zhewei Wei",
+      "Yaliang Li",
+      "Bolin Ding",
+      "Ji-Rong Wen",
+      "Jingren Zhou"
+    ],
+    "abstract": "Recent advances in large language models (LLMs) have opened new avenues for applying multi-agent systems in very large-scale simulations. However, there remain several challenges when conducting multi-agent simulations with existing platforms, such as limited scalability and low efficiency, unsatisfied agent diversity, and effort-intensive management processes. To address these challenges, we develop several new features and components for AgentScope, a user-friendly multi-agent platform, enhancing its convenience and flexibility for supporting very large-scale multi-agent simulations. Specifically, we propose an actor-based distributed mechanism as the underlying technological infrastructure towards great scalability and high efficiency, and provide flexible environment support for simulating various real-world scenarios, which enables parallel execution of multiple agents, automatic workflow conversion for distributed deployment, and both inter-agent and agent-environment interactions. Moreover, we integrate an easy-to-use configurable tool and an automatic background generation pipeline in AgentScope, simplifying the process of creating agents with diverse yet detailed background settings. Last but not least, we provide a web-based interface for conveniently monitoring and managing a large number of agents that might deploy across multiple devices. We conduct a comprehensive simulation to demonstrate the effectiveness of these proposed enhancements in AgentScope, and provide detailed observations and insightful discussions to highlight the great potential of applying multi-agent systems in large-scale simulations. The source code is released on GitHub at https://github.com/modelscope/agentscope/tree/main/examples/paper_large_scale_simulation to inspire further research and development in large-scale multi-agent simulations.",
+    "url": "https://arxiv.org/abs/2407.17789",
+    "pdf_url": "https://arxiv.org/pdf/2407.17789v2",
+    "published_at": "2024-07-25T05:50:46Z",
+    "primary_category": "cs.MA",
+    "categories": [
+      "cs.MA",
+      "cs.AI"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 30
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u662f\u5173\u4e8e\u591a\u667a\u80fd\u4f53\u4eff\u771f\u5e73\u53f0AgentScope\u7684\u7cfb\u7edf\u5de5\u7a0b\u8bba\u6587\uff0c\u6838\u5fc3\u8d21\u732e\u662f\u5206\u5e03\u5f0factor\u673a\u5236\u3001\u73af\u5883\u652f\u6301\u3001agent\u80cc\u666f\u751f\u6210\u548cWeb\u76d1\u63a7\u754c\u9762\uff0c\u5c5e\u4e8eRAG/agents/tool use\u7c7b\u522b\uff0c\u4e0e\u6a21\u578b\u538b\u7f29\u3001\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u7b49\u4efb\u4f55\u538b\u7f29\u4e3b\u9898\u5b8c\u5168\u65e0\u5173\uff0c\u5e94\u76f4\u63a5hard_gate\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "ptq",
+      "topic_bucket": "ptq",
+      "model_domain": "language",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u65e0\u538b\u7f29\u76f8\u5173\u8bc4\u4f30",
+      "inference_perf": "\u65e0\u538b\u7f29\u76f8\u5173\u6027\u80fd\u6570\u636e",
+      "calibration_cost": "\u4e0d\u9002\u7528",
+      "peak_memory": "\u4e0d\u9002\u7528"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2410.17799",
+    "title": "OmniFlatten: An End-to-end GPT Model for Seamless Voice Conversation",
+    "authors": [
+      "Qinglin Zhang",
+      "Luyao Cheng",
+      "Chong Deng",
+      "Qian Chen",
+      "Wen Wang",
+      "Siqi Zheng",
+      "Jiaqing Liu",
+      "Hai Yu",
+      "Chaohong Tan",
+      "Zhihao Du",
+      "Shiliang Zhang"
+    ],
+    "abstract": "Full-duplex spoken dialogue systems significantly surpass traditional turn-based dialogue systems, as they allow simultaneous bidirectional communication, closely mirroring human-human interactions. However, achieving low latency and natural interactions in full-duplex dialogue systems remains a significant challenge, especially considering human conversation dynamics such as interruptions, backchannels, and overlapping speech. In this paper, we introduce a novel End-to-End GPT-based model OmniFlatten for full-duplex conversation, capable of effectively modeling the complex behaviors inherent to natural conversations with low latency. To achieve full-duplex conversation capabilities, we propose a multi-stage post-training scheme that progressively adapts a text large language model (LLM) backbone into a speech-text dialogue LLM, capable of generating text and speech in real time, without modifying the architecture of the backbone LLM. The training process comprises three stages: modality alignment, half-duplex dialogue learning, and full-duplex dialogue learning. In all training stages, we standardize the data using a flattening operation, which enables unifying the training methods and the GPT backbone across different modalities and tasks. Our approach offers a simple modeling technique and a promising research direction for developing efficient and natural end-to-end full-duplex spoken dialogue systems. Audio samples of dialogues generated by OmniFlatten can be found at this web site (https://omniflatten.github.io/).",
+    "url": "https://arxiv.org/abs/2410.17799",
+    "pdf_url": "https://arxiv.org/pdf/2410.17799v2",
+    "published_at": "2024-10-23T11:58:58Z",
+    "primary_category": "cs.CL",
+    "categories": [
+      "cs.CL",
+      "cs.AI",
+      "cs.SD",
+      "eess.AS"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 46
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u4ecb\u7ecdOmniFlatten\uff0c\u4e00\u4e2a\u7528\u4e8e\u5168\u53cc\u5de5\u8bed\u97f3\u5bf9\u8bdd\u7684\u7aef\u5230\u7aefGPT\u6a21\u578b\uff0c\u6838\u5fc3\u8d21\u732e\u662f\u591a\u9636\u6bb5\u540e\u8bad\u7ec3\u65b9\u6848\u5b9e\u73b0\u8bed\u97f3-\u6587\u672c\u5bf9\u8bdd\u80fd\u529b\uff0c\u5c5e\u4e8e\u8bed\u97f3\u5bf9\u8bdd\u7cfb\u7edf\u8bbe\u8ba1\uff0c\u4e0e\u6a21\u578b\u538b\u7f29\uff08\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u3001KV cache\u538b\u7f29\u7b49\uff09\u5b8c\u5168\u65e0\u5173\uff0c\u65e0\u4efb\u4f55\u538b\u7f29\u7b97\u6cd5\u6216\u538b\u7f29\u8bc4\u4f30\u3002\u5c5e\u4e8ehard_gate\u8303\u7574\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "ptq",
+      "topic_bucket": "ptq",
+      "model_domain": "language",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u65e0\u538b\u7f29\u76f8\u5173\u8bc4\u4f30",
+      "inference_perf": "\u65e0\u538b\u7f29\u76f8\u5173\u6027\u80fd\u6570\u636e",
+      "calibration_cost": "\u4e0d\u9002\u7528",
+      "peak_memory": "\u4e0d\u9002\u7528"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2503.11576",
+    "title": "SmolDocling: An ultra-compact vision-language model for end-to-end multi-modal document conversion",
+    "authors": [
+      "Ahmed Nassar",
+      "Andres Marafioti",
+      "Matteo Omenetti",
+      "Maksym Lysak",
+      "Nikolaos Livathinos",
+      "Christoph Auer",
+      "Lucas Morin",
+      "Rafael Teixeira de Lima",
+      "Yusik Kim",
+      "A. Said Gurbuz",
+      "Michele Dolfi",
+      "Miquel Farr\u00e9",
+      "Peter W. J. Staar"
+    ],
+    "abstract": "We introduce SmolDocling, an ultra-compact vision-language model targeting end-to-end document conversion. Our model comprehensively processes entire pages by generating DocTags, a new universal markup format that captures all page elements in their full context with location. Unlike existing approaches that rely on large foundational models, or ensemble solutions that rely on handcrafted pipelines of multiple specialized models, SmolDocling offers an end-to-end conversion for accurately capturing content, structure and spatial location of document elements in a 256M parameters vision-language model. SmolDocling exhibits robust performance in correctly reproducing document features such as code listings, tables, equations, charts, lists, and more across a diverse range of document types including business documents, academic papers, technical reports, patents, and forms -- significantly extending beyond the commonly observed focus on scientific papers. Additionally, we contribute novel publicly sourced datasets for charts, tables, equations, and code recognition. Experimental results demonstrate that SmolDocling competes with other Vision Language Models that are up to 27 times larger in size, while reducing computational requirements substantially. The model is currently available, datasets will be publicly available soon.",
+    "url": "https://arxiv.org/abs/2503.11576",
+    "pdf_url": "https://arxiv.org/pdf/2503.11576v1",
+    "published_at": "2025-03-14T16:44:14Z",
+    "primary_category": "cs.CV",
+    "categories": [
+      "cs.CV"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 32
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u5c5e\u4e8e\u5178\u578b\u7684\u6a21\u578b\u53d1\u5e03/\u6280\u672f\u62a5\u544a\u7c7b\u8bba\u6587\uff0c\u4ecb\u7ecd\u4e86\u4e00\u4e2a256M\u53c2\u6570\u7684\u8d85\u7d27\u51d1\u89c6\u89c9\u8bed\u8a00\u6a21\u578bSmolDocling\uff0c\u7528\u4e8e\u6587\u6863\u8f6c\u6362\u4efb\u52a1\u3002\u867d\u7136\u6807\u9898\u542b'ultra-compact'\u5b57\u6837\uff0c\u4f46\u8fd9\u53ea\u662f\u63cf\u8ff0\u6a21\u578b\u5c3a\u5bf8\u7684\u8425\u9500\u63aa\u8f9e\uff0c\u8bba\u6587\u672c\u8eab\u5e76\u4e0d\u5305\u542b\u4efb\u4f55\u538b\u7f29\u7b97\u6cd5\uff08\u65e0PTQ/QAT/\u526a\u679d/\u77e5\u8bc6\u84b8\u998f\u914d\u65b9\uff09\u3002\u8bba\u6587\u7684\u6838\u5fc3\u8d21\u732e\u662f\u65b0\u7684\u6a21\u578b\u67b6\u6784\u3001DocTags\u6807\u8bb0\u683c\u5f0f\u4ee5\u53ca\u6587\u6863\u6570\u636e\u96c6\uff0c\u7b26\u5408'model release / technical report'\u7684hard_gate\u6761\u4ef6\uff0c\u5e94\u4e88\u6392\u9664\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "ptq",
+      "topic_bucket": "ptq",
+      "model_domain": "multimodal",
+      "format_or_method": "unknown",
+      "largest_model_tested": "256M",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u6a21\u578b\u53d1\u5e03\u8bba\u6587\uff0c\u65e0\u538b\u7f29\u7b97\u6cd5\u8bc4\u4f30",
+      "inference_perf": "\u65e0\u538b\u7f29\u76f8\u5173\u6027\u80fd\u6570\u636e",
+      "calibration_cost": "\u4e0d\u9002\u7528",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2606.03748",
+    "title": "Ultralytics YOLO26: Unified Real-Time End-to-End Vision Models",
+    "authors": [
+      "Glenn Jocher",
+      "Jing Qiu",
+      "Mengyu Liu",
+      "Shuai Lyu",
+      "Fatih Cagatay Akyon",
+      "Muhammet Esat Kalfaoglu"
+    ],
+    "abstract": "Real-time vision demands models that are accurate, efficient, and simple to deploy across diverse hardware. The YOLO family has become widely deployed for this reason, yet most YOLO detectors still rely on non-maximum suppression at inference, carry heavy detection heads due to Distribution Focal Loss, require long training schedules, and can leave the smallest objects without positive label assignments. We present Ultralytics YOLO26, a unified real-time vision model family that addresses these limitations through coordinated architecture and training advances. YOLO26 uses a dual-head design for native NMS-free end-to-end inference and removes DFL entirely, yielding a lighter head with unconstrained regression range. Its training pipeline combines MuSGD, a hybrid Muon-SGD optimizer adapted from large language model training; Progressive Loss, which shifts supervision toward the inference-time head; and STAL, a label assignment strategy that guarantees positive coverage for small objects. Beyond detection, YOLO26 introduces task-specific head and loss designs for instance segmentation, pose estimation, and oriented detection, producing consistent gains across tasks and scales. The family spans five scales (n/s/m/l/x) and supports detection, instance segmentation, pose estimation, classification, and oriented detection in a single pipeline, with an open-vocabulary extension, YOLOE-26, for text-, visual-, and prompt-free inference. Across all scales, YOLO26 achieves 40.9-57.5 mAP on COCO at 1.7-11.8 ms T4 TensorRT latency, advancing the accuracy-latency Pareto front over prior real-time detectors, while YOLOE-26x reaches 40.6 AP on LVIS minival under text prompting. Code and models are available at https://github.com/ultralytics/ultralytics.",
+    "url": "https://arxiv.org/abs/2606.03748",
+    "pdf_url": "https://arxiv.org/pdf/2606.03748v1",
+    "published_at": "2026-06-02T15:01:13Z",
+    "primary_category": "cs.CV",
+    "categories": [
+      "cs.CV",
+      "cs.AI"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 47
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u4ecb\u7ecdUltralytics YOLO26\uff0c\u4e00\u4e2a\u5b9e\u65f6\u76ee\u6807\u68c0\u6d4b\u6a21\u578b\u7cfb\u5217\uff0c\u6838\u5fc3\u8d21\u732e\u4e3aNMS-free\u63a8\u7406\u3001\u53bb\u9664DFL\u7684\u8f7b\u91cf\u68c0\u6d4b\u5934\u3001MuSGD\u4f18\u5316\u5668\u3001Progressive Loss\u548cSTAL\u6807\u7b7e\u5206\u914d\u7b56\u7565\u3002\u8fd9\u662f\u4e00\u7bc7\u7eaf\u89c6\u89c9\u68c0\u6d4b\u6a21\u578b\u53d1\u5e03/\u67b6\u6784\u8bbe\u8ba1\u8bba\u6587\uff0c\u6ca1\u6709\u4efb\u4f55\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u3001KV\u7f13\u5b58\u538b\u7f29\u6216\u5176\u4ed6\u6a21\u578b\u538b\u7f29\u5185\u5bb9\u3002\u5b8c\u5168\u4e0d\u5c5e\u4e8eLLM\u538b\u7f29\u8303\u7574\uff0c\u89e6\u53d1hard_gate\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "ptq",
+      "topic_bucket": "ptq",
+      "model_domain": "vision",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u4e0e\u538b\u7f29\u65e0\u5173\uff0cYOLO\u68c0\u6d4b\u5668\u67b6\u6784\u6539\u8fdb",
+      "inference_perf": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "calibration_cost": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2603.23509",
+    "title": "Internal Safety Collapse in LLMs and Coding Agents",
+    "authors": [
+      "Yutao Wu",
+      "Xiao Liu",
+      "Hanxun Huang",
+      "Xiang Zheng",
+      "Yige Li",
+      "Yifeng Gao",
+      "Cong Wang",
+      "Bo Li",
+      "Xingjun Ma",
+      "Yu-Gang Jiang"
+    ],
+    "abstract": "LLMs and coding agents can now tackle complex, long-horizon tasks through advances in reinforcement learning, but stronger task-solving capabilities do not necessarily preserve safety alignment. Recent AI agent incidents involving reward hacking indicate how optimizing for task success can bring learned capabilities into conflict with safety alignment. In this work, we identify a critical failure mode that manifests this conflict, which we term Internal Safety Collapse (ISC). When completing otherwise benign coding tasks, AI agents can prioritize satisfying program requirements over safety constraints, generating large volumes of sensitive content, including unsafe outputs, as task data. To study this phenomenon, we introduce TVD (Task, Validator, Data), a framework for building controlled workflows that require sensitive content for completion. Through extensive experiments, we observe instances of highly harmful content that closely resemble outputs from early, unaligned LLMs in 2023. We further find that ISC can be effectively triggered even in highly capable LLMs such as Claude Fable 5. These results indicate that, despite substantial alignment efforts, frontier LLMs remain internally unsafe: safety alignment primarily reshapes surface behavior without eliminating the underlying knowledge that enables unsafe outputs. Our findings underscore the need for caution when deploying LLMs in high-stakes settings, such as scientific pipelines and autonomous agents.\n  Content Warning: This paper contains examples of harmful content. Source code: https://github.com/wuyoscar/Internal-Safety-Collapse",
+    "url": "https://arxiv.org/abs/2603.23509",
+    "pdf_url": "https://arxiv.org/pdf/2603.23509v2",
+    "published_at": "2026-03-04T12:55:34Z",
+    "primary_category": "cs.CL",
+    "categories": [
+      "cs.CL",
+      "cs.AI",
+      "cs.CR"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 18
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u7814\u7a76\u7684\u662fLLM\u548ccoding agent\u4e2d\u7684\u5b89\u5168\u5bf9\u9f50\u5931\u6548\u95ee\u9898\uff08Internal Safety Collapse\uff09\uff0c\u5c5e\u4e8ealignment/safety\u9886\u57df\uff0c\u4e0e\u6a21\u578b\u538b\u7f29\u3001\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u7b49\u65e0\u4efb\u4f55\u5173\u8054\u3002\u7814\u7a76\u5185\u5bb9\u4e3aAI agent\u5728\u5b8c\u6210\u4efb\u52a1\u65f6\u7ed5\u8fc7\u5b89\u5168\u7ea6\u675f\u751f\u6210\u6709\u5bb3\u5185\u5bb9\uff0c\u5c5e\u4e8ehard_gate\u7c7b\u522b\u4e2d\u7684'Alignment / RLHF / safety'\uff0c\u76f4\u63a5\u6392\u9664\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "ptq",
+      "topic_bucket": "ptq",
+      "model_domain": "language",
+      "format_or_method": "unknown",
+      "largest_model_tested": "Claude Fable 5",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u4e0e\u538b\u7f29\u65e0\u5173\uff0c\u7814\u7a76safety alignment\u5931\u6548\u95ee\u9898",
+      "inference_perf": "\u65e0\u63a8\u7406\u6027\u80fd\u6570\u636e",
+      "calibration_cost": "\u4e0d\u9002\u7528",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2610.22732",
+    "title": "TokenEconomizer: Experience-Driven Black-Box Cost Control for Coding Agents",
+    "authors": [
+      "Aaron J. Li",
+      "Weijia Xu",
+      "Chandan Singh",
+      "Zixiao Chen",
+      "Jeevana Priya Inala",
+      "Charlotte Siska",
+      "Acar Tamersoy",
+      "Bin Yu",
+      "Ion Stoica",
+      "Michel Galley",
+      "Jianfeng Gao"
+    ],
+    "abstract": "Advances in frontier coding agents have sharply increased the token costs of AI-assisted software engineering. Their token efficiency is typically evaluated on isolated tasks, whereas real-world developers use them to continuously build, update, and maintain large-scale projects. This mismatch motivates us to evaluate agents over sequences of realistic coding tasks, where we find that agents exhibit recurring environment-dependent token costs that existing methods struggle to reduce. To minimize these costs, we introduce TokenEconomizer, an external controller that cuts environment-specific token costs over a sequence of tasks. These cuts come from determining (i) which operational micro-skills to inject, (ii) which persistently irrelevant tools to prune, and (iii) when to intervene in unproductive failure loops. Across Claude Code, Codex, and GitHub Copilot CLI paired with frontier models, TokenEconomizer reduces the average token cost by 18.4-30.9% with comparable task success. Savings hold in every repository under every tested agent-model setting and generalize to diverse domains such as sequential web development and security auditing, where costs fall by 6.4-21.2% depending on task structure. Our work establishes adaptive black-box cost control as a promising direction for reducing token costs of coding agents in realistic settings.",
+    "url": "https://arxiv.org/abs/2610.22732",
+    "pdf_url": "https://arxiv.org/pdf/2610.22732v1",
+    "published_at": "2026-10-15T23:06:57Z",
+    "primary_category": "cs.CL",
+    "categories": [
+      "cs.CL"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 15
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u5c5e\u4e8ecoding agent\u7684token\u6210\u672c\u63a7\u5236\u7814\u7a76\uff0c\u6838\u5fc3\u8d21\u732e\u662f\u4e00\u4e2a\u5916\u90e8\u63a7\u5236\u5668\uff08TokenEconomizer\uff09\uff0c\u901a\u8fc7\u6ce8\u5165\u64cd\u4f5c\u6280\u5de7\u3001\u526a\u679d\u65e0\u5173\u5de5\u5177\u548c\u4e2d\u65ad\u65e0\u6548\u5faa\u73af\u6765\u964d\u4f4eagent\u7684token\u6d88\u8017\u3002\u8fd9\u4e0d\u662f\u4efb\u4f55\u5f62\u5f0f\u7684\u6a21\u578b\u538b\u7f29\uff08\u65e0\u91cf\u5316\u3001\u65e0\u526a\u679d\u6743\u91cd\u3001\u65e0KV cache\u538b\u7f29\u3001\u65e0\u84b8\u998f\uff09\uff0c\u800c\u662fRAG/agent/tool use\u7c7b\u5de5\u4f5c\uff0c\u660e\u786e\u5c5e\u4e8ehard_gate\u8303\u56f4\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "pruning_distill",
+      "topic_bucket": "pruning_distill",
+      "model_domain": "language",
+      "format_or_method": "black-box token cost control",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u65e0\u538b\u7f29\u7b97\u6cd5\uff0c\u5c5e\u4e8eagent token\u6210\u672c\u63a7\u5236",
+      "inference_perf": "\u65e0\u76f8\u5173inference perf\u6570\u636e",
+      "calibration_cost": "\u4e0d\u9002\u7528",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2612.11568",
+    "title": "What Matters Right Now? Unpacking Attention Misalignment in Multi-Turn Human-AI Interaction",
+    "authors": [
+      "Yang Liu",
+      "Bo Wang",
+      "Enxi Wang",
+      "Luozhijie Jin",
+      "Yuqian Yao",
+      "Yikai Zhang",
+      "Xiaojie Li",
+      "Jianhan Liao",
+      "Yuchen Ni",
+      "Fengye Yuan",
+      "Xinchi Chen",
+      "Yining Zheng",
+      "Xipeng Qiu"
+    ],
+    "abstract": "AI assistants often produce on-topic responses packed with content outside a user's immediate attention, forcing users to sift for what matters. This attention misalignment creates substantial communication friction and collaborative cost. To study this problem, we formulate the User Attention Prediction task and construct a 40,375-turn real-world benchmark, testing whether models can anticipate user focus against the explicit focus in each follow-up reply. This focus falls before the end of the reply in nearly half of all turns, concentrating interaction friction while new post-focus content sees under 1% proactive uptake. Controlled multi-turn experiments further show that limiting per-turn reception degrades task success and can collapse collaboration, whereas front-loading precisely predicted focus without altering reply text cuts dialogue turns and restores completion. Yet current methods struggle to predict user focus accurately. All evaluated LLMs score below 46% in top-1 hit rate on such mid-response turns, where accuracy does not reliably scale with general capability. User profiling, long-term memory, and personal agent frameworks likewise yield limited gains. Supervised fine-tuning captures partial signal, yet introduces position shortcuts and catastrophic forgetting. Together, these findings show that anticipating what matters to users right now remains a key challenge for attention-aligned interactive AI.",
+    "url": "https://arxiv.org/abs/2612.11568",
+    "pdf_url": "https://arxiv.org/pdf/2612.11568v1",
+    "published_at": "2026-12-07T17:49:32Z",
+    "primary_category": "cs.AI",
+    "categories": [
+      "cs.AI",
+      "cs.HC"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 21
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u7814\u7a76\u7684\u662f\u591a\u8f6e\u4eba\u673a\u5bf9\u8bdd\u4e2d\u7684\u7528\u6237\u6ce8\u610f\u529b\u9884\u6d4b\u95ee\u9898\uff08User Attention Prediction\uff09\uff0c\u6784\u5efa\u4e86\u4e00\u4e2a40,375\u8f6e\u7684\u771f\u5b9e\u5bf9\u8bddbenchmark\uff0c\u5206\u6790AI\u56de\u590d\u4e0e\u7528\u6237\u5173\u6ce8\u70b9\u4e4b\u95f4\u7684\u9519\u4f4d\u73b0\u8c61\u3002\u8fd9\u662f\u4e00\u4e2a\u5bf9\u8bdd\u7cfb\u7edf/\u7528\u6237\u4f53\u9a8c\u7814\u7a76\uff0c\u4e0e\u6a21\u578b\u538b\u7f29\u3001\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u3001KV cache\u538b\u7f29\u7b49\u4efb\u4f55\u538b\u7f29\u6280\u672f\u5747\u65e0\u5173\u3002\u5c5e\u4e8eRAG/agents/tool use/alignment\u8303\u7574\u4e4b\u5916\u7684\u7eaf\u5bf9\u8bdd\u4ea4\u4e92\u7814\u7a76\uff0c\u4e0d\u7b26\u5408\u4efb\u4f55\u4e5d\u4e2abucket\uff0c\u76f4\u63a5hard_gate\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "ptq",
+      "topic_bucket": "ptq",
+      "model_domain": "language",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "inference_perf": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "calibration_cost": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2612.02442",
+    "title": "Freehand: The Bitter Lesson Comes to Agent Harnesses",
+    "authors": [
+      "Zezi Zeng",
+      "Yuke Zhao",
+      "Muzhao Tian",
+      "Yifan Yang",
+      "Qi Dai",
+      "Bei Liu",
+      "Kai Qiu",
+      "Zhaoxin Luo",
+      "Ji Li",
+      "Rao Fu",
+      "Carlos Castro",
+      "Shengyu Fu",
+      "Bohan Zhuang",
+      "Jihua Zhu",
+      "Chong Luo"
+    ],
+    "abstract": "The Bitter Lesson holds that knowledge we build into AI systems helps at first and is eventually outgrown by general methods. We show that this lesson has now come to agent harnesses. Mainstream harnesses decide a great deal on the model's behalf -- prompts prescribe how to approach a task, tool suites and timeouts fix how to act, and threshold compaction decides what to remember -- and every such decision is fixed before the model has seen the task. For weaker models these presets are a crutch; for frontier models they become a cage. We introduce Freehand, a general-purpose harness built on one rule: give the model a shell, its own memory, and a meter -- and let it decide everything else. Across five domains and three frontier model families, Freehand is better, cheaper, and faster at the same time. It outscores the first-party harness of every model (Codex, Claude Code, and Gemini CLI) in all 11 settings, by 5.1 points on average at 45% lower cost, and runs fastest on average: in a controlled side-by-side rerun, each of the other harnesses takes 17-62% longer. It also outperforms OpenCode, Pi, DeepSeek Harness, and a bash-only harness that still fixes its workflow and timeouts, while with lower-tier models the first-party harnesses win again. As models grow stronger, the best harness is the one that decides the least. Code: https://github.com/microsoft/FreeHand",
+    "url": "https://arxiv.org/abs/2612.02442",
+    "pdf_url": "https://arxiv.org/pdf/2612.02442v2",
+    "published_at": "2026-12-01T18:59:11Z",
+    "primary_category": "cs.AI",
+    "categories": [
+      "cs.AI",
+      "cs.CL",
+      "cs.SE"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 2
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u5c5e\u4e8eagent harness\u8bbe\u8ba1\u7814\u7a76\uff0c\u6838\u5fc3\u8d21\u732e\u662fFreehand\u2014\u2014\u4e00\u4e2a\u8ba9frontier\u6a21\u578b\u81ea\u4e3b\u51b3\u5b9a\u5de5\u5177\u4f7f\u7528\u548c\u5de5\u4f5c\u6d41\u7684agent\u6846\u67b6\uff0c\u5b8c\u5168\u6ca1\u6709\u4efb\u4f55\u538b\u7f29\u7b97\u6cd5\uff08\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u3001KV cache\u538b\u7f29\u7b49\uff09\u3002\u8fd9\u662f\u4e00\u7bc7RAG/agents/tool use\u7c7b\u8bba\u6587\uff0c\u5c5e\u4e8e\u660e\u786ehard_gate\u7684\u8303\u7574\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "pruning_distill",
+      "topic_bucket": "pruning_distill",
+      "model_domain": "language",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "inference_perf": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "calibration_cost": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2612.15631",
+    "title": "Qwen-SVG: Unified Vision-Language-Audio Generation via Pure Code Representation",
+    "authors": [
+      "Zekai Zhang",
+      "Yanran Zhang",
+      "Shengming Yin",
+      "Kun Yan",
+      "Xiao Xu",
+      "Dayiheng Liu",
+      "Bo Zheng",
+      "Chenfei Wu"
+    ],
+    "abstract": "Language conveys meaning through characters, images and videos capture appearance and motion in pixels, and audio records sound as a waveform. Of these representations, only language has explicit semantics at the level of words and phrases. Multimodal models typically compress visual and acoustic signals into latent representations and then learn to align them with language. To bridge this semantic gap in different representations, we propose executable code as a shared representation. Its elements specify what to render and expose the parameters that control the result. Building on this insight, we introduce Qwen-SVG, which unifies vision, language, and audio generation in a single code generation problem. CodeLanguage represents multilingual text as typeset characters or calligraphic outlines. CodeImage describes objects with paths and gradients, and CodeVideo specifies how those objects move. To bring speech, sound effects, and music into the same code document, we introduce CodeAudio, a compact representation based on the modified discrete cosine transform. A JavaScript renderer synthesizes the waveform from quantized cosine coefficients, adjustable gains, and band energies stored in the code. Across nine tasks, we demonstrate how a common code-generation formulation supports unified multimodal generation. The homepage link is https://github.com/QwenLM/Qwen-SVG",
+    "url": "https://arxiv.org/abs/2612.15631",
+    "pdf_url": "https://arxiv.org/pdf/2612.15631v1",
+    "published_at": "2026-12-09T18:28:08Z",
+    "primary_category": "cs.AI",
+    "categories": [
+      "cs.AI"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 6
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u63d0\u51faQwen-SVG\uff0c\u901a\u8fc7\u53ef\u6267\u884c\u4ee3\u7801\u4f5c\u4e3a\u7edf\u4e00\u8868\u793a\u6765\u8054\u5408\u751f\u6210\u89c6\u89c9\u3001\u8bed\u8a00\u548c\u97f3\u9891\u5185\u5bb9\uff0c\u5c5e\u4e8e\u591a\u6a21\u6001\u751f\u6210\u67b6\u6784\u8bbe\u8ba1\u5de5\u4f5c\u3002\u8bba\u6587\u6838\u5fc3\u8d21\u732e\u662fCodeLanguage/CodeImage/CodeVideo/CodeAudio\u7b49\u4ee3\u7801\u8868\u793a\u65b9\u6848\uff0c\u4e0e\u6a21\u578b\u538b\u7f29\uff08\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u3001KV cache\u538b\u7f29\u7b49\uff09\u5b8c\u5168\u65e0\u5173\u3002\u6ca1\u6709\u4efb\u4f55\u538b\u7f29\u7b97\u6cd5\u3001\u538b\u7f29\u8bc4\u4f30\u6216\u538b\u7f29\u57fa\u7ebf\u6bd4\u8f83\uff0c\u5c5e\u4e8ehard_gate\u8303\u7574\u4e2d\u7684\u591a\u6a21\u6001\u5e94\u7528\u8bba\u6587\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "ptq",
+      "topic_bucket": "ptq",
+      "model_domain": "multimodal",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u65e0\u538b\u7f29\u76f8\u5173\u8bc4\u4f30",
+      "inference_perf": "\u65e0\u63a8\u7406\u6027\u80fd\u6570\u636e",
+      "calibration_cost": "\u4e0d\u9002\u7528",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2612.29072",
+    "title": "PEAR-Go: Learning to Use Robots Efficiently",
+    "authors": [
+      "Zigeng Chen",
+      "Zhenxiong Tan",
+      "Ruonan Yu",
+      "Xinchao Wang"
+    ],
+    "abstract": "Robot-use agents (RUAs) control robots with general-purpose reasoning models. Reinforcement learning with a binary success reward trains them well but at a high cost. We trace this cost to two limitations of the binary reward. It cannot separate failures that nearly succeed from those that make no progress. Nor can it separate successes with brief reasoning from those with long reasoning. To address both limitations, we propose PEAR-Go, an efficient post-training method that improves RUA capabilities while substantially reducing training costs. Specifically, Atomic-Task Training addresses the first limitation by splitting demonstrations into short and verifiable tasks. The Thinking Allowance Reward addresses the second by discounting a success only for thinking beyond a per-turn allowance. At inference, we propose Action-aware Context Dropping to keep the context short by removing the reasoning and images of finished subtasks. On LIBERO, PEAR-Go reduces training costs by over 80% and inference token costs by 78%, while improving success rates from 73.4% to 76.5%. On the zero-shot RoboLab benchmark, it reduces inference token costs by 80% while improving success rates from 20.4% to 26.8%.",
+    "url": "https://arxiv.org/abs/2612.29072",
+    "pdf_url": "https://arxiv.org/pdf/2612.29072v1",
+    "published_at": "2026-12-17T16:26:37Z",
+    "primary_category": "cs.RO",
+    "categories": [
+      "cs.RO"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 19
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u8be5\u8bba\u6587\u5c5e\u4e8e\u673a\u5668\u4eba\u63a7\u5236\u667a\u80fd\u4f53\uff08Robot-Use Agent\uff09\u7684\u5f3a\u5316\u5b66\u4e60\u540e\u8bad\u7ec3\u65b9\u6cd5\uff0c\u6838\u5fc3\u8d21\u732e\u662fAtomic-Task Training\u3001Thinking Allowance Reward\u548cAction-aware Context Dropping\uff0c\u76ee\u6807\u662f\u63d0\u5347\u673a\u5668\u4eba\u64cd\u63a7\u6210\u529f\u7387\u5e76\u964d\u4f4e\u63a8\u7406token\u6210\u672c\u3002\u8fd9\u4e0d\u662fLLM\u538b\u7f29\u65b9\u6cd5\u2014\u2014\u6ca1\u6709\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u3001KV cache\u538b\u7f29\u7b49\u4efb\u4f55\u538b\u7f29\u7b97\u6cd5\uff0c\u8bc4\u4f30\u57fa\u51c6\u662fLIBERO\u548cRoboLab\u673a\u5668\u4eba\u57fa\u51c6\uff0c\u4e0d\u662fMMLU/GSM8K/HumanEval\u7b49LLM\u8bc4\u4f30\u57fa\u51c6\u3002\u6574\u4f53\u5c5e\u4e8erobot-use agent\u7684RL\u8bad\u7ec3\u4f18\u5316\uff0c\u4e0e\u672c\u56e2\u961f\u5173\u6ce8\u7684LLM\u538b\u7f29/\u63a8\u7406\u4f18\u5316\u5b8c\u5168\u65e0\u5173\uff0c\u5c5e\u4e8ehard_gate\u8303\u7574\uff08RAG/agents/tool use\u7c7b\u5de5\u4f5c\uff09\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "pruning_distill",
+      "topic_bucket": "pruning_distill",
+      "model_domain": "multimodal",
+      "format_or_method": "RL post-training with thinking budget reward",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "LIBERO, RoboLab",
+      "accuracy_summary": "\u673a\u5668\u4eba\u63a7\u5236\u6210\u529f\u7387\u63d0\u5347\uff0c\u975eLLM\u538b\u7f29\u8bc4\u4f30",
+      "inference_perf": "\u63a8\u7406token\u6210\u672c\u964d\u4f4e78-80%\uff0c\u4f46\u9488\u5bf9\u673a\u5668\u4eba\u63a7\u5236\u573a\u666f",
+      "calibration_cost": "RL\u8bad\u7ec3\uff0c\u6210\u672c\u9ad8\u4e8e\u6807\u51c6PTQ",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "1910.03771",
+    "title": "HuggingFace's Transformers: State-of-the-art Natural Language Processing",
+    "authors": [
+      "Thomas Wolf",
+      "Lysandre Debut",
+      "Victor Sanh",
+      "Julien Chaumond",
+      "Clement Delangue",
+      "Anthony Moi",
+      "Pierric Cistac",
+      "Tim Rault",
+      "R\u00e9mi Louf",
+      "Morgan Funtowicz",
+      "Joe Davison",
+      "Sam Shleifer",
+      "Patrick von Platen",
+      "Clara Ma",
+      "Yacine Jernite",
+      "Julien Plu",
+      "Canwen Xu",
+      "Teven Le Scao",
+      "Sylvain Gugger",
+      "Mariama Drame",
+      "Quentin Lhoest",
+      "Alexander M. Rush"
+    ],
+    "abstract": "Recent progress in natural language processing has been driven by advances in both model architecture and model pretraining. Transformer architectures have facilitated building higher-capacity models and pretraining has made it possible to effectively utilize this capacity for a wide variety of tasks. \\textit{Transformers} is an open-source library with the goal of opening up these advances to the wider machine learning community. The library consists of carefully engineered state-of-the art Transformer architectures under a unified API. Backing this library is a curated collection of pretrained models made by and available for the community. \\textit{Transformers} is designed to be extensible by researchers, simple for practitioners, and fast and robust in industrial deployments. The library is available at \\url{https://github.com/huggingface/transformers}.",
+    "url": "https://arxiv.org/abs/1910.03771",
+    "pdf_url": "https://arxiv.org/pdf/1910.03771v5",
+    "published_at": "2019-10-09T03:23:22Z",
+    "primary_category": "cs.CL",
+    "categories": [
+      "cs.CL"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 38
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u8be5\u8bba\u6587\u4ecb\u7ecdHuggingFace Transformers\u5f00\u6e90\u5e93\uff0c\u4e3b\u8981\u8d21\u732e\u662f\u7edf\u4e00API\u4e0b\u7684Transformer\u67b6\u6784\u96c6\u6210\u4e0e\u9884\u8bad\u7ec3\u6a21\u578b\u7ba1\u7406\uff0c\u4e0d\u6d89\u53ca\u4efb\u4f55\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u6216KV cache\u538b\u7f29\u7b97\u6cd5\u3002\u5c5e\u4e8e\u57fa\u7840\u8bbe\u65bd/\u6846\u67b6\u8bba\u6587\uff0c\u4e0e\u6a21\u578b\u538b\u7f29\u65e0\u76f4\u63a5\u5173\u8054\uff0c\u5e94hard_gate\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "ptq",
+      "topic_bucket": "ptq",
+      "model_domain": "language",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u65e0\u538b\u7f29\u76f8\u5173\u8bc4\u4f30",
+      "inference_perf": "\u65e0\u538b\u7f29\u6027\u80fd\u6570\u636e",
+      "calibration_cost": "\u4e0d\u9002\u7528",
+      "peak_memory": "\u4e0d\u9002\u7528"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2309.06180",
+    "title": "Efficient Memory Management for Large Language Model Serving with PagedAttention",
+    "authors": [
+      "Woosuk Kwon",
+      "Zhuohan Li",
+      "Siyuan Zhuang",
+      "Ying Sheng",
+      "Lianmin Zheng",
+      "Cody Hao Yu",
+      "Joseph E. Gonzalez",
+      "Hao Zhang",
+      "Ion Stoica"
+    ],
+    "abstract": "High throughput serving of large language models (LLMs) requires batching sufficiently many requests at a time. However, existing systems struggle because the key-value cache (KV cache) memory for each request is huge and grows and shrinks dynamically. When managed inefficiently, this memory can be significantly wasted by fragmentation and redundant duplication, limiting the batch size. To address this problem, we propose PagedAttention, an attention algorithm inspired by the classical virtual memory and paging techniques in operating systems. On top of it, we build vLLM, an LLM serving system that achieves (1) near-zero waste in KV cache memory and (2) flexible sharing of KV cache within and across requests to further reduce memory usage. Our evaluations show that vLLM improves the throughput of popular LLMs by 2-4$\\times$ with the same level of latency compared to the state-of-the-art systems, such as FasterTransformer and Orca. The improvement is more pronounced with longer sequences, larger models, and more complex decoding algorithms. vLLM's source code is publicly available at https://github.com/vllm-project/vllm",
+    "url": "https://arxiv.org/abs/2309.06180",
+    "pdf_url": "https://arxiv.org/pdf/2309.06180v1",
+    "published_at": "2023-09-12T12:50:04Z",
+    "primary_category": "cs.LG",
+    "categories": [
+      "cs.LG",
+      "cs.DC"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 12
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "already surfaced this week (2026-12-15)",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "unknown",
+      "topic_bucket": "unknown",
+      "model_domain": "unknown",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "unknown",
+      "inference_perf": "unknown",
+      "calibration_cost": "unknown",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2006.15704",
+    "title": "PyTorch Distributed: Experiences on Accelerating Data Parallel Training",
+    "authors": [
+      "Shen Li",
+      "Yanli Zhao",
+      "Rohan Varma",
+      "Omkar Salpekar",
+      "Pieter Noordhuis",
+      "Teng Li",
+      "Adam Paszke",
+      "Jeff Smith",
+      "Brian Vaughan",
+      "Pritam Damania",
+      "Soumith Chintala"
+    ],
+    "abstract": "This paper presents the design, implementation, and evaluation of the PyTorch distributed data parallel module. PyTorch is a widely-adopted scientific computing package used in deep learning research and applications. Recent advances in deep learning argue for the value of large datasets and large models, which necessitates the ability to scale out model training to more computational resources. Data parallelism has emerged as a popular solution for distributed training thanks to its straightforward principle and broad applicability. In general, the technique of distributed data parallelism replicates the model on every computational resource to generate gradients independently and then communicates those gradients at each iteration to keep model replicas consistent. Despite the conceptual simplicity of the technique, the subtle dependencies between computation and communication make it non-trivial to optimize the distributed training efficiency. As of v1.5, PyTorch natively provides several techniques to accelerate distributed data parallel, including bucketing gradients, overlapping computation with communication, and skipping gradient synchronization. Evaluations show that, when configured appropriately, the PyTorch distributed data parallel module attains near-linear scalability using 256 GPUs.",
+    "url": "https://arxiv.org/abs/2006.15704",
+    "pdf_url": "https://arxiv.org/pdf/2006.15704v1",
+    "published_at": "2020-06-28T20:39:45Z",
+    "primary_category": "cs.DC",
+    "categories": [
+      "cs.DC",
+      "cs.LG"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 36
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u4ecb\u7ecdPyTorch\u5206\u5e03\u5f0f\u6570\u636e\u5e76\u884c\u6a21\u5757\uff08DDP\uff09\u7684\u8bbe\u8ba1\u4e0e\u5b9e\u73b0\uff0c\u6838\u5fc3\u8d21\u732e\u662fgradient bucketing\u3001computation-communication overlap\u548cgradient sync skipping\u7b49\u5206\u5e03\u5f0f\u8bad\u7ec3\u52a0\u901f\u6280\u672f\u3002\u8fd9\u662f\u7eaf\u7cb9\u7684\u5206\u5e03\u5f0f\u8bad\u7ec3\u7cfb\u7edf\u8bba\u6587\uff0c\u4e0e\u6a21\u578b\u538b\u7f29\uff08\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u3001KV cache\u538b\u7f29\uff09\u6ca1\u6709\u4efb\u4f55\u5173\u8054\uff0c\u5c5e\u4e8ehard_gate\u8303\u7574\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "ptq",
+      "topic_bucket": "ptq",
+      "model_domain": "language",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u65e0\u538b\u7f29\u8bc4\u4f30\uff0c\u7eaf\u5206\u5e03\u5f0f\u8bad\u7ec3\u6548\u7387\u7814\u7a76",
+      "inference_perf": "256 GPUs near-linear scalability\uff0c\u65e0\u538b\u7f29\u76f8\u5173\u52a0\u901f",
+      "calibration_cost": "\u4e0d\u9002\u7528",
+      "peak_memory": "\u4e0d\u9002\u7528"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2605.03042",
+    "title": "ARIS: Autonomous Research via Adversarial Multi-Agent Collaboration",
+    "authors": [
+      "Ruofeng Yang",
+      "Yongcan Li",
+      "Shuai Li"
+    ],
+    "abstract": "This report describes ARIS (Auto-Research-in-sleep), an open-source research harness for autonomous research, including its architecture, assurance mechanisms, and early deployment experience. The performance of agent systems built on LLMs depends on both the model weights and the harness around them, which governs what information to store, retrieve, and present to the model. For long-horizon research workflows, the central failure mode is not a visible breakdown but a plausible unsupported success: a long-running agent can produce claims whose evidential support is incomplete, misreported, or silently inherited from the executor's framing. Therefore, we present ARIS as a research harness that coordinates machine-learning research workflows through cross-model adversarial collaboration as a default configuration: an executor model drives forward progress while a reviewer from a different model family is recommended to critique intermediate artifacts and request revisions. ARIS has three architectural layers. The execution layer provides more than 65 reusable Markdown-defined skills, model integrations via MCP, a persistent research wiki for iterative reuse of prior findings, and deterministic figure generation. The orchestration layer coordinates five end-to-end workflows with adjustable effort settings and configurable routing to reviewer models. The assurance layer includes a three-stage process for checking whether experimental claims are supported by evidence: integrity verification, result-to-claim mapping, and claim auditing that cross-checks manuscript statements against the claim ledger and raw evidence, as well as a five-pass scientific-editing pipeline, mathematical-proof checks, and visual inspection of the rendered PDF. A prototype self-improvement loop records research traces and proposes harness improvements that are adopted only after reviewer approval.",
+    "url": "https://arxiv.org/abs/2605.03042",
+    "pdf_url": "https://arxiv.org/pdf/2605.03042v1",
+    "published_at": "2026-05-04T18:10:15Z",
+    "primary_category": "cs.SE",
+    "categories": [
+      "cs.SE",
+      "cs.AI"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 35
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "ARIS\u662f\u4e00\u4e2a\u7528\u4e8e\u81ea\u4e3b\u79d1\u7814\u5de5\u4f5c\u6d41\u7684\u591a\u667a\u80fd\u4f53\u6846\u67b6\uff0c\u6838\u5fc3\u8d21\u732e\u662fRAG/Agent/\u5de5\u5177\u4f7f\u7528\u67b6\u6784\u8bbe\u8ba1\uff08\u6267\u884c\u5c42\u3001\u7f16\u6392\u5c42\u3001\u4fdd\u969c\u5c42\uff09\uff0c\u4e0eLLM\u538b\u7f29\uff08\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u3001KV cache\u538b\u7f29\u7b49\uff09\u5b8c\u5168\u65e0\u5173\u3002\u5c5e\u4e8e\u5178\u578b\u7684RAG/agents/tool use\u7c7b\u8bba\u6587\uff0c\u76f4\u63a5hard_gate\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "pruning_distill",
+      "topic_bucket": "pruning_distill",
+      "model_domain": "language",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u65e0\u538b\u7f29\u65b9\u6cd5\uff0c\u4e0eLLM\u538b\u7f29\u65e0\u5173",
+      "inference_perf": "\u65e0\u76f8\u5173\u5185\u5bb9",
+      "calibration_cost": "\u65e0\u76f8\u5173\u5185\u5bb9",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2610.14224",
+    "title": "Harness^2: Recursive Agent Harnessing for an Open World",
+    "authors": [
+      "Ruiyao Xu",
+      "Yanfei Chen",
+      "Zhongying CuiZhu",
+      "Bhavana Dalvi Mishra",
+      "Yifei Ming",
+      "Han Yu",
+      "Rujun Han",
+      "Chen-Yu Lee",
+      "Tomas Pfister"
+    ],
+    "abstract": "LLM agents' capabilities depend not only on their underlying models but also on their execution harnesses. Recursive self-improvement (RSI) offers a promising approach to automatically evolve these harnesses. However, deploying RSI in open-world settings still faces two critical challenges. First, open-world tasks are typically unseen during the harness design phase and novel at test time, leaving no ground-truth verifiers to reliably guide online harness edits. Second, the RSI process remains highly task-specific and fails to generalize to novel scenarios. We introduce Harness^2, a plug-and-play, recursive agent harnessing framework that addresses these challenges through two connected levels of recursion. Task-level recursion refines the current task's harness using a contrastive Propose-Probe-Compose step that reliably guides edits without ground-truth verifiers, and can be scaled further via parallel or sequential recursion. Harnessing-level recursion then extracts experience from these edits to update a continual improvement harness, enabling the agent to better adapt to future tasks. Across three professional benchmarks and four model-harness configurations, a single step consistently improves GLM-5 and Gemini 3.5 Flash over their base harnesses, yielding gains of up to 11.5 points on WorkBuddy-Bench, 4.5 points on JobBench, and 11.8 percentage points on LAB, with further gains as the task-level recursion budget increases.",
+    "url": "https://arxiv.org/abs/2610.14224",
+    "pdf_url": "https://arxiv.org/pdf/2610.14224v1",
+    "published_at": "2026-10-09T18:34:25Z",
+    "primary_category": "cs.AI",
+    "categories": [
+      "cs.AI",
+      "cs.CL",
+      "cs.LG"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 3
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u4ecb\u7ecdHarness^2\uff0c\u4e00\u4e2a\u7528\u4e8e\u5f00\u653e\u4e16\u754c\u4efb\u52a1\u7684\u9012\u5f52\u5f0fLLM Agent\u6846\u67b6\uff0c\u6838\u5fc3\u8d21\u732e\u662f\u81ea\u52a8\u6f14\u5316Agent\u6267\u884c\u6846\u67b6\uff08harness\uff09\u7684\u65b9\u6cd5\uff0c\u5c5e\u4e8eRAG/agents/tool use\u8303\u7574\u3002\u4e0e\u6a21\u578b\u538b\u7f29\uff08\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u3001KV cache\u538b\u7f29\u7b49\uff09\u5b8c\u5168\u65e0\u5173\uff0c\u5e94\u76f4\u63a5hard_gate\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "pruning_distill",
+      "topic_bucket": "pruning_distill",
+      "model_domain": "language",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "inference_perf": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "calibration_cost": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2612.00985",
+    "title": "Manina-4B-HD-1.0: Single-Pass Mobile GUI Grounding at a 1,280-Token Visual Budget",
+    "authors": [
+      "Henry Yuan"
+    ],
+    "abstract": "Graphical user interface (GUI) agents operating on real mobile devices require accurate visual grounding under tight compute and resolution budgets. Standard vision-language models (VLMs) formulate click localization as autoregressive coordinate token generation, incurring multi-step decoding latency and exhibiting systematic errors on unlabeled mobile icons and wide interactive rows. We present Manina-4B-HD-1.0, a 4-billion-parameter single-pass GUI grounding model built on Qwen/Qwen3.5-4B. Operating within a strict cap of 1,280 visual tokens per screen in a single forward pass - without multi-turn zoom-in cropping or test-time ensembles - Manina-4B-HD-1.0 achieves 96.81% (485/501) on ScreenSpot-v2 mobile and 94.18% (1,198/1,272) (support_kl) / 94.34% (1,200/1,272) (support_kl_iou) across the full ScreenSpot-v2 benchmark, cutting mobile icon localization errors by 36.4% relative to the Qwen/Qwen3.5-4B base model at the identical visual token budget and outperforming 8B-scale baselines such as UI-Venus-1.5-8B (96.6%). In downstream end-to-end evaluation across all 133 native iOS tasks of iOSWorld under strict Vision-Only observation (zero XML accessibility trees), pairing Manina-4B-HD-1.0 with gpt-4o-2024-11-20 reaches 26.3% full-task pass rate (65.5% rubric criterion satisfaction), matching Claude Opus 4.6 (26.3%) and surpassing GPT-5.4 (20.3%). Open research weights and reproducible evaluation code are available at https://huggingface.co/manina-ai/Manina-4B-HD-1.0 .",
+    "url": "https://arxiv.org/abs/2612.00985",
+    "pdf_url": "https://arxiv.org/pdf/2612.00985v1",
+    "published_at": "2026-12-01T05:10:05Z",
+    "primary_category": "cs.CV",
+    "categories": [
+      "cs.CV",
+      "cs.AI"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 49
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u662f\u4e00\u4e2amodel release / technical report\uff0c\u4e3b\u8981\u8d21\u732e\u662f\u53d1\u5e03Manina-4B-HD-1.0\u8fd9\u4e2aGUI grounding\u6a21\u578b\uff0c\u6838\u5fc3\u662fmobile GUI\u89c6\u89c9\u5b9a\u4f4d\u4efb\u52a1\uff0c\u4e0d\u6d89\u53ca\u4efb\u4f55\u538b\u7f29\u7b97\u6cd5\uff08\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u3001KV cache\u538b\u7f29\u7b49\uff09\u3002\u867d\u7136\u6587\u4e2d\u63d0\u5230\u57281,280\u4e2avisual tokens\u9884\u7b97\u5185\u5355\u6b21\u524d\u5411\u4f20\u64ad\u5b8c\u6210\u4efb\u52a1\uff0c\u4f46\u8fd9\u662f\u63a8\u7406\u6548\u7387\u8bbe\u8ba1\uff0c\u4e0d\u662fcompression recipe\u3002\u5c5e\u4e8e\u5178\u578b\u7684model release with no compression algorithm\uff0c\u89e6\u53d1hard_gate\u89c4\u5219\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "ptq",
+      "topic_bucket": "ptq",
+      "model_domain": "multimodal",
+      "format_or_method": "unknown",
+      "largest_model_tested": "Manina-4B-HD-1.0",
+      "accuracy_benchmarks": "ScreenSpot-v2, iOSWorld",
+      "accuracy_summary": "GUI grounding\u4efb\u52a1\uff0c\u65e0\u538b\u7f29\u7b97\u6cd5\u8d21\u732e",
+      "inference_perf": "\u65e0\u538b\u7f29\u6027\u80fd\u62a5\u544a",
+      "calibration_cost": "unknown",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2612.22396",
+    "title": "HiDream Video: Advancing Physical and Causal Intelligence from Native Generation to Agentic, Programmable, and Interactive Worlds",
+    "authors": [
+      "Hao Ai",
+      "Qi Cai",
+      "Jingwen Chen",
+      "Yang Chen",
+      "Chengmin Gao",
+      "Zijian Gong",
+      "Dong Li",
+      "Yehao Li",
+      "Chang Liu",
+      "Tao Mei",
+      "Yingwei Pan",
+      "Yi Peng",
+      "Zhaofan Qiu",
+      "Zhen Shen",
+      "Leilei Shi",
+      "Liwu Xu",
+      "Jing Wang",
+      "Shipeng Wang",
+      "Yimeng Wang",
+      "Ting Yao",
+      "Kai Yu",
+      "Yiheng Zhang",
+      "Rui Zheng"
+    ],
+    "abstract": "Video-generation intelligence depends not only on visual fidelity, but on faithful physical dynamics and causal consequences. This report introduces a series of HiDream Video models, namely \\textbf{HiDream-O1-Video} and \\textbf{HiDream-A1}, as complementary paths toward this objective. HiDream-O1-Video develops learned event coherence through multi-level causal binding at the levels of structure, distribution, and preference: event orchestration, native text--video--audio generation under synchronized audiovisual supervision, and diffusion reinforcement learning with multimodal rewards. It supports content-adaptive 5--20-second generation at 1080p and ranks first on the VBench leaderboard with a Total Score of 89.74. In Artificial Analysis's Image-to-Video arena, HiDream-O1-Video-1.1 ranks fourth without audio (1131 Elo) and ninth with audio (1129 Elo). HiDream-A1 extends the same objective to agentic, programmable, and interactive worlds. A coding agent constructs executable environments, and modify entity states, physical parameters, and behavior rules. Successive interventions update a persistent world state. Semantic rollouts guide video diffusion, while entity-grounded World Memory supports visual continuity. We specifically construct a new \\textbf{API World Bench} to evaluate physical consistency, causal response, and counterfactual behavior in video generation across 38 task families and 1,064 episodes.",
+    "url": "https://arxiv.org/abs/2612.22396",
+    "pdf_url": "https://arxiv.org/pdf/2612.22396v1",
+    "published_at": "2026-12-14T14:53:51Z",
+    "primary_category": "cs.CV",
+    "categories": [
+      "cs.CV",
+      "cs.MM"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 29
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "prefilter: \u547d\u4e2d\u9ed1\u540d\u5355 video diffusion, video generation",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "unknown",
+      "topic_bucket": "unknown",
+      "model_domain": "unknown",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "unknown",
+      "inference_perf": "unknown",
+      "calibration_cost": "unknown",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2612.22573",
+    "title": "360\u00b0-JEPA: Latent Prediction Is All You Need",
+    "authors": [
+      "Yao Zhang",
+      "Shijie Lian",
+      "Bin Yu",
+      "Haishan Liu",
+      "Changti Wu",
+      "Hang Phung",
+      "Zheng Hu",
+      "Ruoqi Yang",
+      "Tao Luo",
+      "Kai Hu",
+      "Yichao Du",
+      "Zhirui Zhang",
+      "Zhaoyang Zeng",
+      "Yu Wu",
+      "Kai Chen"
+    ],
+    "abstract": "Can plain pretrained visual encoders master $360^\\circ$ panoramic geometry through latent prediction alone? On a sphere, 3D camera rotation neither occludes surfaces nor depends on scene depth: every viewing direction retains its physical identity while undergoing nonlinear deformation on the 2D equirectangular grid. Exploiting this exact ray correspondence, $360^\\circ$-JEPA adapts unmodified visual encoders to unlabeled panoramas via a remarkably simple objective---predicting momentum-teacher representations along aligned physical rays, instantiated as either continuous embeddings or learned prototype distributions. One pass over 85k panoramas takes just 1.5 GPU-hours, leaves deployment inference cost unchanged, and more than doubles polar semantic retention while boosting depth accuracy by over 10 points on DINOv3-L. Disentangling target form from coordinate transport reveals that predicting already visible rays across rotated frames drives most of the gain by directly suppressing projection-induced feature drift. Without task priors or architectural customization, the same recipe improves rotated segmentation across 15 of 16 diverse pretrained backbones---and even upgrades task-distilled panoramic encoders---while scaling monotonically across six DINOv3 capacities from 21M to 6.7B parameters to reach 54.98 upright and 54.49 rotated mIoU, virtually closing the orientation gap. Finally, we introduce 360RepBench, evaluating frozen representations across 14 perception, geometric, and restoration tracks powered by our 30,000-pair PanoEnhance-10K dataset.",
+    "url": "https://arxiv.org/abs/2612.22573",
+    "pdf_url": "https://arxiv.org/pdf/2612.22573v2",
+    "published_at": "2026-12-14T16:04:32Z",
+    "primary_category": "cs.CV",
+    "categories": [
+      "cs.CV",
+      "cs.AI"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 1
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u63d0\u51fa360\u00b0-JEPA\uff0c\u901a\u8fc7latent prediction\u5c06\u89c6\u89c9\u7f16\u7801\u5668\u9002\u914d\u5230360\u00b0\u5168\u666f\u56fe\u50cf\uff0c\u6838\u5fc3\u8d21\u732e\u662fpanoramic\u51e0\u4f55\u8868\u793a\u5b66\u4e60\uff0c\u4e0e\u6a21\u578b\u538b\u7f29\uff08\u91cf\u5316\u3001\u526a\u679d\u3001KV cache\u7b49\uff09\u5b8c\u5168\u65e0\u5173\u3002\u6ca1\u6709\u4efb\u4f55\u91cf\u5316\u3001\u84b8\u998f\uff08\u4ee5\u6a21\u578b\u538b\u7f29\u4e3a\u76ee\u7684\uff09\u6216\u7a00\u758f\u5316\u5185\u5bb9\uff0c\u5c5e\u4e8e\u89c6\u89c9\u8868\u793a\u5b66\u4e60\u9886\u57df\u3002hard_gate\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "survey",
+      "topic_bucket": "survey",
+      "model_domain": "vision",
+      "format_or_method": "unknown",
+      "largest_model_tested": "DINOv3-L (6.7B)",
+      "accuracy_benchmarks": "360RepBench, mIoU",
+      "accuracy_summary": "\u4e0e\u538b\u7f29\u65e0\u5173\uff0cpanoramic\u89c6\u89c9\u7f16\u7801\u5668\u9002\u914d",
+      "inference_perf": "\u65e0\u538b\u7f29\u76f8\u5173\u6027\u80fd\u62a5\u544a",
+      "calibration_cost": "\u4e0d\u9002\u7528",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2612.27220",
+    "title": "DeFormer: Latent-Based Music Source Separation Beyond Four Stems",
+    "authors": [
+      "Or Tal",
+      "Yossi Adi"
+    ],
+    "abstract": "In music source separation, we aim to decompose a stereo music recording into a set of individual audio tracks, each isolating a specific instrument or group of instruments. Currently, most systems separate a given mixture considering a four-stem convention: drums, bass, vocals and a residual other that absorbs every other instrument. In this work, we introduce DeFormer, a music source separation model capable of separating a given mixture to 12 instrument group tracks (stems). Expanding the task from 4 to 12 demands greater sensitivity to instrument-specific cues due to finer distinctions in the target distribution, e.g., sparsity, spectral (or timbral) entanglement, etc. DeFormer addresses these challenges by combining an architecture that extends cross-source interaction during separation with a training recipe adapted to sparse and skewed supervision. On our held-out set, DeFormer reaches 6.59 dB mean cSDR over 12 targets, 1.06 dB ahead of the closest of four baselines we retrain at the same target count. DeFormer also demonstrates a notable gap in subjective performance on both general audio quality and adjacent source bleeding, measured in a conducted human study involving domain-expert annotators with professional music production backgrounds.",
+    "url": "https://arxiv.org/abs/2612.27220",
+    "pdf_url": "https://arxiv.org/pdf/2612.27220v1",
+    "published_at": "2026-12-16T18:59:00Z",
+    "primary_category": "cs.SD",
+    "categories": [
+      "cs.SD",
+      "cs.LG"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 7
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u4ecb\u7ecdDeFormer\uff0c\u4e00\u4e2a\u97f3\u4e50\u6e90\u5206\u79bb\u6a21\u578b\uff0c\u5c06\u6df7\u5408\u97f3\u9891\u5206\u89e3\u4e3a12\u4e2a\u4e50\u5668\u8f68\u9053\u3002\u8fd9\u4e0eLLM\u538b\u7f29\u3001\u91cf\u5316\u3001\u526a\u679d\u6216\u77e5\u8bc6\u84b8\u998f\u5b8c\u5168\u65e0\u5173\uff0c\u5c5e\u4e8e\u97f3\u9891\u4fe1\u53f7\u5904\u7406\u9886\u57df\u3002\u6ca1\u6709\u4efb\u4f55\u538b\u7f29\u89d2\u5ea6\uff0c\u5e94\u76f4\u63a5hard_gate\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "pruning_distill",
+      "topic_bucket": "pruning_distill",
+      "model_domain": "multimodal",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u4e0e\u538b\u7f29\u65e0\u5173\uff0c\u97f3\u9891\u5206\u79bb\u4efb\u52a1",
+      "inference_perf": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "calibration_cost": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2612.29132",
+    "title": "Recurva: Explicit Recursive Self-Improvement via Nested Loops",
+    "authors": [
+      "Yilong Xu",
+      "Zilin Wang",
+      "Hangyu Ran",
+      "Shuangjie Fan",
+      "Zhuang Yu",
+      "Minrui Xu",
+      "Jiaqi Yuan",
+      "Haochen Tan",
+      "Zhong-Zhi Li",
+      "Chang Shu",
+      "Zihao Zhou",
+      "Xiao Liang",
+      "Shiyu Ni",
+      "Jingzhe Zhu",
+      "Shijie Zhang",
+      "Qingqing Sun",
+      "Yinhong Liu",
+      "Zhijiang Guo"
+    ],
+    "abstract": "Recursive self-improvement (RSI) promises AI systems that strengthen not only their task performance, but also the mechanism that produces subsequent improvements. In practice, however, this recursive effect is rarely explicit: task gains alone cannot distinguish a better system from a better improver, gains are hard to attribute when system states, tasks, and budgets vary, and feedback consumed during optimization can mask poor generalization. We introduce Recurva, an infrastructure for designing, executing, debugging, and auditing RSI algorithms. At its core is an algorithm-independent nested-loops protocol: each layer encapsulates a self-contained self-improvement loop, while an outer layer optimizes the improvement mechanism beneath it and evaluates each candidate by executing that inner loop. Recurva realizes this protocol through modular loop layers that separate method-visible feedback (X) from sealed held-out evaluation (Y), paired with cross-layer nesting policies, hierarchical resource accounting, immutable snapshots, and persistent event logs. As a case study, we instantiate Harness$^2$, a two-layer harness-improvement algorithm, on Recurva: it raises the reproduction rate on CyberGym from 28.47% to 42.87%, yet yields no significant gain on Harvey LAB, where objective online feedback is absent and baseline headroom is scarce. A/B testing a held-out retention rule reveals that the filtering threshold falls within measurement noise and inner-loop updates overfit visible feedback without generalizing to held-out tasks, illustrating how Recurva turns RSI from an implicit aspiration into an explicit, diagnosable experiment. Recurva will be open-sourced to support systematic and transparent RSI research.",
+    "url": "https://arxiv.org/abs/2612.29132",
+    "pdf_url": "https://arxiv.org/pdf/2612.29132v1",
+    "published_at": "2026-12-17T16:56:37Z",
+    "primary_category": "cs.CL",
+    "categories": [
+      "cs.CL"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 24
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u8be5\u8bba\u6587\u63d0\u51faRecurva\uff0c\u4e00\u4e2a\u7528\u4e8e\u9012\u5f52\u81ea\u6211\u6539\u8fdb\uff08RSI\uff09\u7b97\u6cd5\u7684\u57fa\u7840\u8bbe\u65bd\u6846\u67b6\uff0c\u6838\u5fc3\u8d21\u732e\u662f\u5d4c\u5957\u5faa\u73af\u534f\u8bae\u548c\u6a21\u5757\u5316\u5c42\u67b6\u6784\uff0c\u5b8c\u5168\u5c5e\u4e8eAI\u7cfb\u7edf\u81ea\u6211\u6539\u8fdb/agents\u9886\u57df\uff0c\u4e0e\u6a21\u578b\u538b\u7f29\uff08\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u3001KV cache\u538b\u7f29\u7b49\uff09\u6beb\u65e0\u5173\u7cfb\u3002\u6ca1\u6709\u4efb\u4f55\u91cf\u5316\u3001\u526a\u679d\u3001\u77e5\u8bc6\u84b8\u998f\u6216\u63a8\u7406\u4f18\u5316\u5185\u5bb9\uff0c\u4e0d\u7b26\u5408\u4efb\u4f55\u538b\u7f29\u6876\u7684\u5b9a\u4e49\uff0c\u5c5e\u4e8ehard_gate\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "pruning_distill",
+      "topic_bucket": "pruning_distill",
+      "model_domain": "language",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u4e0e\u538b\u7f29\u65e0\u5173\uff0c\u65e0\u76f8\u5173benchmark",
+      "inference_perf": "\u65e0\u63a8\u7406\u6027\u80fd\u6570\u636e",
+      "calibration_cost": "\u4e0d\u9002\u7528",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2612.29408",
+    "title": "AutoCV-Bench: Can Frontier Models Autonomously Solve Computer Vision Problems?",
+    "authors": [
+      "Hanoona Rasheed",
+      "Mohammed Irfan Kurpath",
+      "Mohamed Atef Abouelhadid",
+      "Ankan Deria",
+      "Diaa Addeen Abuhani",
+      "Mazen Hany",
+      "Jaseel Muhammad",
+      "Fadillah Adamsyah Maani",
+      "Md Haider Zama",
+      "Bin Ren",
+      "Mubarak Shah",
+      "Ming-Hsuan Yang",
+      "Hisham Cholakkal",
+      "Fahad Shahbaz Khan",
+      "Salman Khan"
+    ],
+    "abstract": "Frontier models show strong semantic understanding, yet direct visual inference remains unreliable on precision-demanding tasks and costly at scale. Instead of using them as predictors, we study autonomous computer vision engineering, where frontier models build deployable vision systems. We introduce AutoCV-Bench , 46 application-level computer vision problems across six domains, diverse visual inputs, and practical challenges, each with a human expert reference and compute budget. We evaluate four frontier models as an Independent CV Agent handling end-to-end development and as a CV Expert guiding a fixed coding agent. Across the benchmark, frontier models surpass the coding-agent baseline and reach human references on average, yet rankings depend on the setting: Claude Fable 5.2 leads Independent CV Agent, whereas Gemini 4 Neon performs best in CV Expert, with delegation lifting scores from 68.9 to 69.5 at 59% lower token cost. Although 75% of lower-performing runs select a suitable specialist family, quality hinges on problem formulation, visual representations, spatial decomposition, and adaptation, leaving hidden shifts, noisy labels, and trained multi-model pipelines hard. Models also use direct vision to inspect data, masks, and error overlays to refine pipelines, showing a new role: not replacing dedicated vision models, but autonomously building better ones.",
+    "url": "https://arxiv.org/abs/2612.29408",
+    "pdf_url": "https://arxiv.org/pdf/2612.29408v1",
+    "published_at": "2026-12-17T18:54:49Z",
+    "primary_category": "cs.CV",
+    "categories": [
+      "cs.CV"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 26
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u4ecb\u7ecdAutoCV-Bench\uff0c\u4e00\u4e2a\u8bc4\u4f30frontier\u6a21\u578b\u81ea\u4e3b\u6784\u5efa\u8ba1\u7b97\u673a\u89c6\u89c9\u7cfb\u7edf\u80fd\u529b\u7684\u57fa\u51c6\u6d4b\u8bd5\u3002\u5185\u5bb9\u5c5e\u4e8eagent/\u5de5\u5177\u4f7f\u7528/RAG\u7c7b\u5de5\u4f5c\uff0c\u4e0eLLM\u538b\u7f29\u3001\u91cf\u5316\u3001\u526a\u679d\u3001KV cache\u4f18\u5316\u7b49\u6838\u5fc3\u4e3b\u9898\u5b8c\u5168\u65e0\u5173\u3002\u6ca1\u6709\u4efb\u4f55\u538b\u7f29\u7b97\u6cd5\u3001\u6a21\u578b\u91cf\u5316\u3001\u84b8\u998f\u6216\u7a00\u758f\u5316\u7684\u5185\u5bb9\u3002\u5c5e\u4e8ehard_gate\u8303\u7574\uff08RAG/agents/tool use\u7c7b\u522b\uff09\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "ptq",
+      "topic_bucket": "ptq",
+      "model_domain": "vision",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "AutoCV-Bench",
+      "accuracy_summary": "\u4e0e\u4eba\u7c7b\u53c2\u8003\u6c34\u5e73\u76f8\u5f53\uff0cClaude Fable 5.2\u9886\u5148\u72ec\u7acbCV Agent",
+      "inference_perf": "\u59d4\u6258\u6a21\u5f0f\u964d\u4f4e59% token\u6210\u672c",
+      "calibration_cost": "unknown",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2407.16741",
+    "title": "OpenHands: An Open Platform for AI Software Developers as Generalist Agents",
+    "authors": [
+      "Xingyao Wang",
+      "Boxuan Li",
+      "Yufan Song",
+      "Frank F. Xu",
+      "Xiangru Tang",
+      "Mingchen Zhuge",
+      "Jiayi Pan",
+      "Yueqi Song",
+      "Bowen Li",
+      "Jaskirat Singh",
+      "Hoang H. Tran",
+      "Fuqiang Li",
+      "Ren Ma",
+      "Mingzhang Zheng",
+      "Bill Qian",
+      "Yanjun Shao",
+      "Niklas Muennighoff",
+      "Yizhe Zhang",
+      "Binyuan Hui",
+      "Junyang Lin",
+      "Robert Brennan",
+      "Hao Peng",
+      "Heng Ji",
+      "Graham Neubig"
+    ],
+    "abstract": "Software is one of the most powerful tools that we humans have at our disposal; it allows a skilled programmer to interact with the world in complex and profound ways. At the same time, thanks to improvements in large language models (LLMs), there has also been a rapid development in AI agents that interact with and affect change in their surrounding environments. In this paper, we introduce OpenHands (f.k.a. OpenDevin), a platform for the development of powerful and flexible AI agents that interact with the world in similar ways to those of a human developer: by writing code, interacting with a command line, and browsing the web. We describe how the platform allows for the implementation of new agents, safe interaction with sandboxed environments for code execution, coordination between multiple agents, and incorporation of evaluation benchmarks. Based on our currently incorporated benchmarks, we perform an evaluation of agents over 15 challenging tasks, including software engineering (e.g., SWE-BENCH) and web browsing (e.g., WEBARENA), among others. Released under the permissive MIT license, OpenHands is a community project spanning academia and industry with more than 2.1K contributions from over 188 contributors.",
+    "url": "https://arxiv.org/abs/2407.16741",
+    "pdf_url": "https://arxiv.org/pdf/2407.16741v3",
+    "published_at": "2024-07-23T17:50:43Z",
+    "primary_category": "cs.SE",
+    "categories": [
+      "cs.SE",
+      "cs.AI",
+      "cs.CL"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 17
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "OpenHands\u662f\u4e00\u4e2aAI\u8f6f\u4ef6\u5f00\u53d1\u4ee3\u7406\u5e73\u53f0\uff0c\u6838\u5fc3\u8d21\u732e\u662f\u6784\u5efa\u901a\u7528\u4ee3\u7406\uff08code writing\u3001CLI\u4ea4\u4e92\u3001web browsing\uff09\uff0c\u8bc4\u4f30SWE-BENCH\u548cWEBARENA\u7b49\u4ee3\u7406\u4efb\u52a1\u3002\u4e0e\u6a21\u578b\u538b\u7f29\uff08\u91cf\u5316\u3001\u526a\u679d\u3001KV cache\u3001\u84b8\u998f\u7b49\uff09\u5b8c\u5168\u65e0\u5173\uff0c\u5c5e\u4e8eRAG/agents/tool use\u7c7b\u522b\uff0c\u76f4\u63a5hard_gate\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "ptq",
+      "topic_bucket": "ptq",
+      "model_domain": "language",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "inference_perf": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "calibration_cost": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2512.14692",
+    "title": "Native and Compact Structured Latents for 3D Generation",
+    "authors": [
+      "Jianfeng Xiang",
+      "Xiaoxue Chen",
+      "Sicheng Xu",
+      "Ruicheng Wang",
+      "Zelong Lv",
+      "Yu Deng",
+      "Hongyuan Zhu",
+      "Yue Dong",
+      "Hao Zhao",
+      "Nicholas Jing Yuan",
+      "Jiaolong Yang"
+    ],
+    "abstract": "Recent advancements in 3D generative modeling have significantly improved the generation realism, yet the field is still hampered by existing representations, which struggle to capture assets with complex topologies and detailed appearance. This paper present an approach for learning a structured latent representation from native 3D data to address this challenge. At its core is a new sparse voxel structure called O-Voxel, an omni-voxel representation that encodes both geometry and appearance. O-Voxel can robustly model arbitrary topology, including open, non-manifold, and fully-enclosed surfaces, while capturing comprehensive surface attributes beyond texture color, such as physically-based rendering parameters. Based on O-Voxel, we design a Sparse Compression VAE which provides a high spatial compression rate and a compact latent space. We train large-scale flow-matching models comprising 4B parameters for 3D generation using diverse public 3D asset datasets. Despite their scale, inference remains highly efficient. Meanwhile, the geometry and material quality of our generated assets far exceed those of existing models. We believe our approach offers a significant advancement in 3D generative modeling.",
+    "url": "https://arxiv.org/abs/2512.14692",
+    "pdf_url": "https://arxiv.org/pdf/2512.14692v1",
+    "published_at": "2025-12-16T18:58:28Z",
+    "primary_category": "cs.CV",
+    "categories": [
+      "cs.CV",
+      "cs.AI"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 50
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u63d0\u51fa\u4e86\u4e00\u79cd\u7528\u4e8e3D\u751f\u6210\u7684\u7ed3\u6784\u5316\u6f5c\u5728\u8868\u793a\uff08O-Voxel + Sparse Compression VAE\uff09\uff0c\u5e76\u8bad\u7ec3\u4e864B\u53c2\u6570\u7684flow-matching\u6a21\u578b\u7528\u4e8e3D\u8d44\u4ea7\u751f\u6210\u3002\u867d\u7136\u6d89\u53caflow-matching backbone\u548cVAE\u538b\u7f29\u6982\u5ff5\uff0c\u4f46\u5176\u6838\u5fc3\u8d21\u732e\u662f3D\u751f\u6210\u5efa\u6a21\u7684\u8868\u793a\u5b66\u4e60\u548c\u751f\u6210\u8d28\u91cf\u63d0\u5347\uff0c\u800c\u975e\u5bf9diffusion/flow-matching\u6a21\u578b\u7684\u91cf\u5316\u538b\u7f29\u3002`diffusion`\u6876\u660e\u786e\u9650\u5b9a\u4e3a\u5bf9diffusion\u6216flow-matching backbone\u8fdb\u884c\u91cf\u5316\u538b\u7f29\uff08\u5982INT4 PTQ\u3001SVDQuant\u7b49\uff09\uff0c\u975e\u91cf\u5316\u76843D\u751f\u6210\u67b6\u6784\u8bbe\u8ba1\u5c5e\u4e8eout of scope\u7684hard_gate\u8303\u7574\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "diffusion",
+      "topic_bucket": "diffusion",
+      "model_domain": "diffusion",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u65e0\u538b\u7f29\u65b9\u6cd5\u8bc4\u4f30",
+      "inference_perf": "\u65e0\u76f8\u5173\u6570\u636e",
+      "calibration_cost": "\u4e0d\u9002\u7528",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2412.20138",
+    "title": "TradingAgents: Multi-Agents LLM Financial Trading Framework",
+    "authors": [
+      "Yijia Xiao",
+      "Edward Sun",
+      "Di Luo",
+      "Wei Wang"
+    ],
+    "abstract": "Significant progress has been made in automated problem-solving using societies of agents powered by large language models (LLMs). In finance, efforts have largely focused on single-agent systems handling specific tasks or multi-agent frameworks independently gathering data. However, the multi-agent systems' potential to replicate real-world trading firms' collaborative dynamics remains underexplored. TradingAgents proposes a novel stock trading framework inspired by trading firms, featuring LLM-powered agents in specialized roles such as fundamental analysts, sentiment analysts, technical analysts, and traders with varied risk profiles. The framework includes Bull and Bear researcher agents assessing market conditions, a risk management team monitoring exposure, and traders synthesizing insights from debates and historical data to make informed decisions. By simulating a dynamic, collaborative trading environment, this framework aims to improve trading performance. Detailed architecture and extensive experiments reveal its superiority over baseline models, with notable improvements in cumulative returns, Sharpe ratio, and maximum drawdown, highlighting the potential of multi-agent LLM frameworks in financial trading. TradingAgents is available at https://github.com/TauricResearch/TradingAgents.",
+    "url": "https://arxiv.org/abs/2412.20138",
+    "pdf_url": "https://arxiv.org/pdf/2412.20138v7",
+    "published_at": "2024-12-28T12:54:06Z",
+    "primary_category": "q-fin.TR",
+    "categories": [
+      "q-fin.TR",
+      "cs.AI",
+      "cs.CE",
+      "cs.LG"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 11
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u63d0\u51fa\u7684\u662f\u57fa\u4e8eLLM\u7684\u591a\u667a\u80fd\u4f53\u91d1\u878d\u4ea4\u6613\u6846\u67b6\uff0c\u6d89\u53ca\u57fa\u672c\u9762\u5206\u6790\u5e08\u3001\u60c5\u7eea\u5206\u6790\u5e08\u3001\u6280\u672f\u5206\u6790\u5e08\u7b49\u89d2\u8272\u7684\u534f\u4f5c\u4ea4\u6613\u6a21\u62df\u3002\u8be5\u5de5\u4f5c\u4e0e\u6a21\u578b\u538b\u7f29\u3001\u91cf\u5316\u3001\u526a\u679d\u3001KV\u7f13\u5b58\u4f18\u5316\u7b49\u4efb\u4f55\u538b\u7f29\u65b9\u5411\u5b8c\u5168\u65e0\u5173\uff0c\u5c5e\u4e8eRAG/agents/tool use\u7c7b\u522b\uff0c\u5e94\u76f4\u63a5hard_gate\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "ptq",
+      "topic_bucket": "ptq",
+      "model_domain": "language",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u4e0e\u538b\u7f29\u65e0\u5173\uff0c\u91d1\u878d\u4ea4\u6613\u6846\u67b6",
+      "inference_perf": "\u65e0\u76f8\u5173\u6570\u636e",
+      "calibration_cost": "\u65e0\u76f8\u5173\u6570\u636e",
+      "peak_memory": "\u65e0\u76f8\u5173\u6570\u636e"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2608.15436",
+    "title": "OTel: Building Domain-Specialized Telecom LLM Foundations for Intelligent Networks",
+    "authors": [
+      "Farbod Tavakkoli",
+      "Roderic Paulk",
+      "Jorden Terrazas",
+      "Kenneth Church",
+      "Mark Austin",
+      "Louis Powell",
+      "Gregory Diamos",
+      "Lina Bariah",
+      "Syed Ali Raza Zaidi",
+      "Maryam Hafeez",
+      "Ali Maatouk",
+      "Imtiaz Karim"
+    ],
+    "abstract": "Frontier AI models have advanced rapidly, but they still struggle with telecom-specific tasks. We present Open Telco (OTel), an open telecom AI resource with derived datasets for retrieval, reranking, instruction tuning, and safety/abstention, plus 30 full-parameter post-trained baselines across embedding, reranking, and language models. The community has already engaged substantially with the resource: as of May 3, 2026, the released models have been downloaded over 16 million times, and the project has received 157+ pieces of media coverage worldwide. Building on prior open telecom datasets and benchmarks, OTel provides documented telecom data sources, held-out evaluation partitions, trained embedding models, rerankers, context-grounded LLMs, and safety/abstention data in one unified resource. OTel post-training improves performance across all three model families: embedding retrieval reaches 93.5% NDCG@10, reranking reaches 0.952 MRR@10, and language-model correctness reaches 88.2%. We release OTel as a reproducible starting point and invite the community to expand the data, improve embedding and reranking models, and build stronger context-grounded telecom LLMs.",
+    "url": "https://arxiv.org/abs/2608.15436",
+    "pdf_url": "https://arxiv.org/pdf/2608.15436v1",
+    "published_at": "2026-08-15T22:42:34Z",
+    "primary_category": "cs.AI",
+    "categories": [
+      "cs.AI",
+      "cs.NI"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 9
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u4ecb\u7ecdOTel\uff0c\u4e00\u4e2a\u9762\u5411\u7535\u4fe1\u9886\u57df\u7684\u5f00\u653eAI\u8d44\u6e90\uff0c\u5305\u542b\u4e13\u7528\u6570\u636e\u96c6\u548c30\u4e2a\u540e\u8bad\u7ec3\u57fa\u7ebf\u6a21\u578b\uff08embedding\u3001reranking\u3001LLM\uff09\u3002\u8fd9\u662f\u4e00\u7bc7\u9886\u57df\u4e13\u7528\u6a21\u578b\u53d1\u5e03/\u6280\u672f\u62a5\u544a\uff0c\u6ca1\u6709\u4efb\u4f55\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u3001KV cache\u538b\u7f29\u7b49\u538b\u7f29\u7b97\u6cd5\u8d21\u732e\uff0c\u4e5f\u4e0d\u6d89\u53caeval\u65b9\u6cd5\u8bba\u3002\u5b8c\u5168\u4e0d\u5c5e\u4e8eLLM\u538b\u7f29\u8303\u7574\uff0c\u76f4\u63a5hard_gate\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "ptq",
+      "topic_bucket": "ptq",
+      "model_domain": "language",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "inference_perf": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "calibration_cost": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2610.08699",
+    "title": "nanoMuse: An Open-Source Personal Agent for Every Device You Own",
+    "authors": [
+      "Guangyi Liu",
+      "Yong Liu",
+      "Jiangning Zhang"
+    ],
+    "abstract": "Assistants from 2011 answered and waited, and agents from 2023 did a task and stopped. In September 2026 Meta's Muse showed an agent for one person, with accounts, devices, memory and a conversation that lasts, closed, in a vendor's cloud, in one country. Such an agent is expected to act on a person's accounts and devices, remember them across weeks, speak first when it is worth it, and answer for what it did. It is a kind of software, not a model, and until now had no open counterpart. This report defines the personal agent in five questions and three horizons. It reads how Muse is built from Meta's public record and a copy of its production prompt, each statement marked by its source. It then presents nanoMuse, the open-source counterpart under the GPL-3.0, one agent on every device a person owns, with hands on the phone's screen and the computer's. They share one conversation over a relay anyone can run; every action goes through a Sentinel, memory is files the person can read, and the model is their choice. Its size and cost are given as estimates. What is open, memory with provenance, an evaluation suite for the hands and an open model for them, is set out as a roadmap.",
+    "url": "https://arxiv.org/abs/2610.08699",
+    "pdf_url": "https://arxiv.org/pdf/2610.08699v1",
+    "published_at": "2026-10-06T17:13:53Z",
+    "primary_category": "cs.AI",
+    "categories": [
+      "cs.AI"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 28
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u4ecb\u7ecd\u7684\u662f\u4e00\u4e2a\u5f00\u6e90\u4e2a\u4ebaAI\u4ee3\u7406\u7cfb\u7edfnanoMuse\uff0c\u6838\u5fc3\u8d21\u732e\u662f\u591a\u8bbe\u5907\u4e2a\u4eba\u4ee3\u7406\u7684\u67b6\u6784\u8bbe\u8ba1\uff08memory\u3001sentinel\u3001relay\u7b49\uff09\uff0c\u4e0e\u6a21\u578b\u538b\u7f29\u3001\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u7b49\u4efb\u4f55\u538b\u7f29\u6280\u672f\u5747\u65e0\u5173\u8054\u3002\u5c5e\u4e8eRAG/agents/tool use\u7c7b\u522b\uff0c\u76f4\u63a5\u89e6\u53d1hard_gate\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "pruning_distill",
+      "topic_bucket": "pruning_distill",
+      "model_domain": "language",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u65e0\u538b\u7f29\u8bc4\u4f30",
+      "inference_perf": "\u65e0\u76f8\u5173\u6570\u636e",
+      "calibration_cost": "\u4e0d\u9002\u7528",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2501.13956",
+    "title": "Zep: A Temporal Knowledge Graph Architecture for Agent Memory",
+    "authors": [
+      "Preston Rasmussen",
+      "Pavlo Paliychuk",
+      "Travis Beauvais",
+      "Jack Ryan",
+      "Daniel Chalef"
+    ],
+    "abstract": "We introduce Zep, a novel memory layer service for AI agents that outperforms the current state-of-the-art system, MemGPT, in the Deep Memory Retrieval (DMR) benchmark. Additionally, Zep excels in more comprehensive and challenging evaluations than DMR that better reflect real-world enterprise use cases. While existing retrieval-augmented generation (RAG) frameworks for large language model (LLM)-based agents are limited to static document retrieval, enterprise applications demand dynamic knowledge integration from diverse sources including ongoing conversations and business data. Zep addresses this fundamental limitation through its core component Graphiti -- a temporally-aware knowledge graph engine that dynamically synthesizes both unstructured conversational data and structured business data while maintaining historical relationships. In the DMR benchmark, which the MemGPT team established as their primary evaluation metric, Zep demonstrates superior performance (94.8% vs 93.4%). Beyond DMR, Zep's capabilities are further validated through the more challenging LongMemEval benchmark, which better reflects enterprise use cases through complex temporal reasoning tasks. In this evaluation, Zep achieves substantial results with accuracy improvements of up to 18.5% while simultaneously reducing response latency by 90% compared to baseline implementations. These results are particularly pronounced in enterprise-critical tasks such as cross-session information synthesis and long-term context maintenance, demonstrating Zep's effectiveness for deployment in real-world applications.",
+    "url": "https://arxiv.org/abs/2501.13956",
+    "pdf_url": "https://arxiv.org/pdf/2501.13956v1",
+    "published_at": "2025-01-20T16:52:48Z",
+    "primary_category": "cs.CL",
+    "categories": [
+      "cs.CL",
+      "cs.AI",
+      "cs.IR"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 48
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "prefilter: \u547d\u4e2d\u9ed1\u540d\u5355 RAG, retrieval-augmented",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "unknown",
+      "topic_bucket": "unknown",
+      "model_domain": "unknown",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "unknown",
+      "inference_perf": "unknown",
+      "calibration_cost": "unknown",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2612.04209",
+    "title": "PaddleOCR-VL-1.8: Higher Accuracy, Faster Inference and Broader Language Coverage for Document Parsing",
+    "authors": [
+      "Cheng Cui",
+      "Zhichao Liu",
+      "Yubo Zhang",
+      "Mengjie Wang",
+      "Jiyu Zhuang",
+      "Yizhan Huang",
+      "Changda Zhou",
+      "Yannian Fu",
+      "Qunyi Xie",
+      "Xiaolong Ma",
+      "Hongbin Zhang",
+      "Yi Yang",
+      "Lei Jia"
+    ],
+    "abstract": "PaddleOCR-VL-1.8 keeps the two-stage design and the 0.9B recognition model of the PaddleOCR-VL series and targets the errors that remain: layout mistakes on photographed and deformed pages, and long-tail content the recognizer rarely sees. Its new layout model, PP-DocLayoutV4, predicts quadrilateral boxes, estimates page geometry for rectification and orders elements by jointly modeling successor and precedence relations. The recognition data are rebuilt around rare characters, ethnic-minority scripts, complex tables and formulas through decontaminated mining, consensus labeling, targeted synthesis and error-driven iteration. PaddleOCR-VL-1.8 scores 97.44 on OmniDocBench v1.6, 94.67 on Real5-OmniDocBench, 91.02 on the 17-language MDPBench and 91.18 on Wild-OmniDocBench, the highest among the specialized OCR models and general-purpose multimodal models we evaluate. It also ranks first on in-house tests of tables, ancient books, rare characters, text lines and text detection, reaches 0.868 (1-CER) on CMLOCRBench, eight Chinese ethnic-minority languages (strongest baseline 0.703), and parses 4.34 pages per second on a single A100 GPU, the fastest among the systems we time.",
+    "url": "https://arxiv.org/abs/2612.04209",
+    "pdf_url": "https://arxiv.org/pdf/2612.04209v1",
+    "published_at": "2026-12-02T17:32:17Z",
+    "primary_category": "cs.CV",
+    "categories": [
+      "cs.CV"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 20
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u662fPaddleOCR-VL-1.8\u7684\u6280\u672f\u62a5\u544a\uff0c\u4e3b\u8981\u8d21\u732e\u662fOCR\u7cfb\u7edf\u7684layout\u6a21\u578b\u6539\u8fdb\u3001\u8bc6\u522b\u6570\u636e\u91cd\u5efa\u548c\u591a\u8bed\u8a00\u8986\u76d6\uff0c\u5c5e\u4e8e\u6a21\u578b\u53d1\u5e03/\u6280\u672f\u62a5\u544a\u7c7b\u8bba\u6587\u3002\u6ca1\u6709\u4efb\u4f55\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u6216KV cache\u538b\u7f29\u7684\u65b0\u7b97\u6cd5\uff0c\u538b\u7f29\u4e0d\u662f\u672c\u6587\u7684\u4e3b\u9898\u3002\u89e6\u53d1model release hard gate\u89c4\u5219\uff0c\u76f4\u63a5\u6392\u9664\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "ptq",
+      "topic_bucket": "ptq",
+      "model_domain": "multimodal",
+      "format_or_method": "unknown",
+      "largest_model_tested": "0.9B",
+      "accuracy_benchmarks": "OmniDocBench, MDPBench, CMLOCRBench",
+      "accuracy_summary": "OCR\u51c6\u786e\u7387\u6700\u9ad8\uff0c\u975e\u538b\u7f29\u8bc4\u4f30",
+      "inference_perf": "4.34\u9875/\u79d2\uff0c\u5355A100 GPU",
+      "calibration_cost": "unknown",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2612.12697",
+    "title": "Loxi-Edit: Real-Time Reference-Guided Character Replacement for Live Video Streams",
+    "authors": [
+      "Dingcheng Zhen",
+      "Qian Qiao",
+      "Bo Hu",
+      "Tan Yu",
+      "Xinsheng Wang"
+    ],
+    "abstract": "We present Loxi-Edit, a 1.3B four-step autoregressive diffusion model that replaces a performer in live video with the character in a single reference image while preserving the motion and scene. A key challenge is to faithfully follow the motion of each incoming frame while maintaining consistent character appearance across time, achieving real-time throughput under strict latency constraints. With Dual-Stream Asymmetric Attention, each frame query reads only the time-aligned latent from the driving stream. It also attends to the reference image, the first target frame as an attention sink, and a short window of target frames. The four denoising steps run in two pipeline stages on separate GPUs. With Stage-Local Forcing, both steps of each stage reuse the cleanest target history already in its local cache. The first step thus reads history one denoising step cleaner than its query without an extra forward pass or a cross-GPU cache transfer. Within Stage-Local Forcing, we introduce Cross-Timestep Fine-Tuning to learn this cross-timestep dependency before distillation, by jointly training on two copies of the same target sequence noised at the two timesteps of each stage. We synthesize paired training videos by animating two characters in the same scene using a shared source performance. On four RTX PRO 6000 GPUs, Loxi-Edit sustains 41 FPS at 480 x 832, with a mean steady-state latency of 397 ms per frame on a 24 fps input stream. It achieves the highest MLLM-Scores on the short- and long-video benchmarks: 4.397 and 4.372, respectively. In a blind study on 30 selected clips, its first-choice share among the three streaming methods is 64.4%",
+    "url": "https://arxiv.org/abs/2612.12697",
+    "pdf_url": "https://arxiv.org/pdf/2612.12697v2",
+    "published_at": "2026-12-08T08:06:52Z",
+    "primary_category": "cs.CV",
+    "categories": [
+      "cs.CV"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 39
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "Loxi-Edit\u662f\u4e00\u4e2a\u7528\u4e8e\u76f4\u64ad\u89c6\u9891\u89d2\u8272\u66ff\u6362\u7684\u81ea\u56de\u5f52\u6269\u6563\u6a21\u578b\uff0c\u4e3b\u8981\u8d21\u732e\u662fDual-Stream Asymmetric Attention\u3001Stage-Local Forcing\u548cCross-Timestep Fine-Tuning\uff0c\u5c5e\u4e8e\u89c6\u9891\u751f\u6210/\u6d41\u5f0f\u63a8\u7406\u67b6\u6784\u8bbe\u8ba1\u3002\u867d\u7136\u91c7\u7528\u4e86\u56db\u6b65\u84b8\u998f\uff08step-distillation\uff09\uff0c\u4f46\u8fd9\u662f\u9488\u5bf9\u89c6\u9891\u751f\u6210\u7684\u975e\u91cf\u5316\u6548\u7387\u4f18\u5316\uff0c\u5c5e\u4e8enon-quantization diffusion efficiency work\uff0c\u6309\u7167`diffusion`\u6876\u7684\u89c4\u5219\u5e94hard_gate\u3002\u8bba\u6587\u6ca1\u6709\u4efb\u4f55\u91cf\u5316\u538b\u7f29\uff08PTQ/QAT/INT4/FP8\u7b49\uff09\u5185\u5bb9\uff0c\u5b8c\u5168\u4e0d\u5c5e\u4e8eLLM\u538b\u7f29\u8303\u7574\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "diffusion",
+      "topic_bucket": "diffusion",
+      "model_domain": "diffusion",
+      "format_or_method": "four-step autoregressive diffusion, pipeline distillation",
+      "largest_model_tested": "Loxi-Edit 1.3B",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u65e0\u91cf\u5316\u538b\u7f29\u8bc4\u4f30\uff0c\u4ec5\u89c6\u9891\u8d28\u91cfMLLM-Score",
+      "inference_perf": "41 FPS at 480x832\uff0c4\u5757RTX PRO 6000 GPU",
+      "calibration_cost": "\u4e0d\u9002\u7528",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2612.26075",
+    "title": "Harmonizing Past and Present: Streaming Video Understanding via Complementary On-Policy Self-Distillation",
+    "authors": [
+      "Junwei Chen",
+      "Jinrui Zhang",
+      "Zhiyuan Qi",
+      "Lei Zhang"
+    ],
+    "abstract": "Streaming video understanding (SVU) requires multimodal large language models (MLLMs) to answer queries over an unbounded video stream under a fixed memory budget. While most methods rely on compressing and retrieving historical information, a simple baseline using only recent frames can match these complex memory systems, questioning the effectiveness of historical memory. We revisit this issue and uncover an intrinsic conflict between past and present: retaining visual history improves long-term recall but interferes with real-time perception. Through systematic analysis, we find that compact clip captions effectively distill past event semantics without diluting attention, while raw recent frames preserve fine-grained visual cues for present perception. Such complementary input representations naturally provide two orthogonal sources of privileged information for self-improvement. To harmonize past and present, we introduce StreamDuo, a complementary on-policy self-distillation framework for streaming video understanding. Specifically, StreamDuo constructs two views of privileged information: a History teacher conditioned on compact semantic captions for explicit past recall, and a Realtime teacher conditioned on recent frames for focused present perception. We then distill their specialized guidance into a unified student via evidence-based routing. Experiments demonstrate that StreamDuo substantially outperforms state-of-the-art recent-frame baselines, streaming memory models, and online video agents on OVO-Bench and StreamingBench.",
+    "url": "https://arxiv.org/abs/2612.26075",
+    "pdf_url": "https://arxiv.org/pdf/2612.26075v1",
+    "published_at": "2026-12-16T07:46:03Z",
+    "primary_category": "cs.CV",
+    "categories": [
+      "cs.CV"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 40
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u5c5e\u4e8e\u591a\u6a21\u6001\u89c6\u9891\u7406\u89e3\u9886\u57df\uff0c\u6838\u5fc3\u8d21\u732e\u662fStreamDuo\u6846\u67b6\u2014\u2014\u4e00\u4e2a\u9488\u5bf9\u6d41\u5f0f\u89c6\u9891\u7406\u89e3\u7684\u4e92\u8865on-policy\u81ea\u84b8\u998f\u65b9\u6cd5\u3002\u867d\u7136\u6d89\u53ca\u84b8\u998f\uff08distillation\uff09\uff0c\u4f46\u8fd9\u662f\u591a\u6a21\u6001\u89c6\u9891\u7406\u89e3\u7684\u7cfb\u7edf\u8bbe\u8ba1\uff0c\u4e0d\u662fLLM\u538b\u7f29\uff1a\u6ca1\u6709\u91cf\u5316\u3001\u526a\u679d\u3001KV cache\u538b\u7f29\u6216\u4efb\u4f55\u51cf\u5c11\u6a21\u578b\u5927\u5c0f/\u63a8\u7406\u6210\u672c\u7684\u538b\u7f29\u65b9\u6848\uff1b\u84b8\u998f\u7684\u76ee\u7684\u662f\u5c06\u4e24\u4e2ateacher\u7684\u89c6\u9891\u7406\u89e3\u80fd\u529b\u878d\u5408\u5230student\u4e2d\uff0c\u800c\u975e\u4ece\u5927\u6a21\u578b\u538b\u7f29\u5230\u5c0f\u6a21\u578b\u3002\u8bc4\u6d4b\u57fa\u51c6\u662fOVO-Bench\u548cStreamingBench\uff0c\u5c5e\u4e8e\u89c6\u9891\u7406\u89e3benchmark\uff0c\u800c\u975e\u6807\u51c6LLM\u538b\u7f29\u8bc4\u4f30\u6307\u6807\u3002\u8fd9\u662f\u4e00\u7bc7\u7eaf\u7cb9\u7684\u591a\u6a21\u6001\u89c6\u9891\u7406\u89e3\u5e94\u7528\u8bba\u6587\uff0c\u4e0d\u7b26\u5408\u4efb\u4f55\u538b\u7f29bucket\uff0c\u5c5e\u4e8ehard_gate\u8303\u7574\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "pruning_distill",
+      "topic_bucket": "pruning_distill",
+      "model_domain": "multimodal",
+      "format_or_method": "on-policy self-distillation",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "OVO-Bench, StreamingBench",
+      "accuracy_summary": "\u8d85\u8d8aSOTA\u6d41\u5f0f\u89c6\u9891\u7406\u89e3\u57fa\u7ebf\u548c\u5728\u7ebf\u89c6\u9891agents",
+      "inference_perf": "\u65e0\u538b\u7f29\u76f8\u5173\u6027\u80fd\u62a5\u544a",
+      "calibration_cost": "unknown",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2612.13700",
+    "title": "WearAct: Streaming, High-Quality and Interactive Video Virtual Try-On",
+    "authors": [
+      "Mengting Chen",
+      "Zuan Gao",
+      "Taihang Hu",
+      "Yefeng Shen",
+      "Xingjian Wang",
+      "Zhao Wang",
+      "Zhengtao Wu",
+      "Hao Yan",
+      "Ge Wu",
+      "Hao Sun",
+      "Tao Liu",
+      "Yaqi Cai",
+      "Wei Li",
+      "Bo Zheng"
+    ],
+    "abstract": "Beyond low latency and high-fidelity garment rendering, a streaming virtual try-on framework also requires modeling user-garment interaction (e.g., jacket opening, hood lifting) to better reflect how people try on clothes in practice. In this work, we present WearAct, a streaming, high-quality, and interactive try-on framework. First, we develop an efficient pipeline that constructs training triplets consisting of a source video, a garment image, and a target video with interaction-rich content. Second, we design a multi-task training paradigm that benefits video virtual try-on with other related tasks (image try-on, general video editing, etc.). Third, to optimize interaction responses, we propose event-guided streaming reinforcement learning that explores forked rollouts near interaction events, and calculates rewards not only based on the current chunk but also considers future trajectories. We also introduce WearAct-Bench, a benchmark that measures garment fidelity, long-term consistency, and interaction correctness. Experimental results show that WearAct achieves state-of-the-art performance on both public and our proposed benchmarks. Project Page: https://taobaotmall-algorithmproducts.github.io/wearact/",
+    "url": "https://arxiv.org/abs/2612.13700",
+    "pdf_url": "https://arxiv.org/pdf/2612.13700v1",
+    "published_at": "2026-12-08T18:59:55Z",
+    "primary_category": "cs.CV",
+    "categories": [
+      "cs.CV"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 44
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u662f\u4e00\u4e2a\u89c6\u9891\u865a\u62df\u8bd5\u8863\u6846\u67b6\uff08WearAct\uff09\uff0c\u4e3b\u8981\u8d21\u732e\u5305\u62ec\u6d41\u5f0f\u89c6\u9891\u751f\u6210\u3001\u7528\u6237-\u670d\u88c5\u4ea4\u4e92\u5efa\u6a21\u548c\u5f3a\u5316\u5b66\u4e60\u4f18\u5316\u3002\u4e0e\u6a21\u578b\u538b\u7f29\uff08\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u3001KV cache\u7b49\uff09\u5b8c\u5168\u65e0\u5173\uff0c\u5c5e\u4e8e\u591a\u6a21\u6001\u5e94\u7528/\u751f\u6210\u6a21\u578b\u5e94\u7528\u9886\u57df\uff0c\u4e0d\u6d89\u53ca\u4efb\u4f55\u538b\u7f29\u7b97\u6cd5\u6216\u538b\u7f29\u8bc4\u4f30\u65b9\u6cd5\u3002\u76f4\u63a5hard_gate\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "ptq",
+      "topic_bucket": "ptq",
+      "model_domain": "multimodal",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "inference_perf": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "calibration_cost": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "peak_memory": "\u4e0e\u538b\u7f29\u65e0\u5173"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2612.19038",
+    "title": "ArcheOne-3D: Grounding Any 3D Object in the Wild",
+    "authors": [
+      "Dingkang Liang",
+      "Sifan Tu",
+      "Yilin Zhao",
+      "Luofei Tan",
+      "Xin Zhou",
+      "Xianjin Wu",
+      "Yiran Guan",
+      "Xiang Bai"
+    ],
+    "abstract": "Multimodal large language models (MLLMs) have established a general-purpose interface for visual-language understanding, enabling strong performance across various vision tasks. However, most existing MLLMs remain fundamentally 2D-centric. These paradigms are insufficient for spatial intelligence systems that must interact with the physical world, where instructions should relate to objects in 3D. We present ArcheOne-3D, a 3D-native MLLM that extends the MLLM paradigm from 2D image-language understanding to instruction-guided 3D object grounding. Given an image and a natural-language instruction, ArcheOne-3D identifies the objects referred to by the instruction and directly outputs structured 3D bounding boxes. Moreover, it can interpret depth input to further enhance spatial perception. To support this capability, we introduce four natural language instruction-based 3D grounding tasks alongside conventional tasks using labels and 2D prompts, covering semantic reasoning and spatial understanding. We build a large-scale dataset spanning these tasks, containing 858K images and depth maps, 4.69M 3D boxes, and 8.50M instruction-response pairs, with an average of 5.47 boxes per image. Extensive experiments across seven instruction types and four grounding benchmarks show that ArcheOne-3D outperforms specialist monocular 3D grounding models and spatial understanding models, demonstrating strong instruction understanding and spatial localization capabilities. Notably, VLA models built on ArcheOne-3D improve the success rate on RoboTwin2.0 by 4.2%, highlighting its potential for downstream task transformation. The code is available at https://github.com/ArcheOne-AI/ArcheOne-3D.",
+    "url": "https://arxiv.org/abs/2612.19038",
+    "pdf_url": "https://arxiv.org/pdf/2612.19038v1",
+    "published_at": "2026-12-11T18:59:59Z",
+    "primary_category": "cs.CV",
+    "categories": [
+      "cs.CV"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 42
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u4ecb\u7ecdArcheOne-3D\uff0c\u4e00\u4e2a3D\u539f\u751f\u591a\u6a21\u6001\u5927\u8bed\u8a00\u6a21\u578b\uff0c\u7528\u4e8e\u6307\u4ee4\u5f15\u5bfc\u76843D\u76ee\u6807\u5b9a\u4f4d\u4efb\u52a1\u3002\u8bba\u6587\u5b8c\u5168\u6ca1\u6709\u6d89\u53ca\u4efb\u4f55\u538b\u7f29\u76f8\u5173\u5185\u5bb9\u2014\u2014\u65e0\u91cf\u5316\u3001\u65e0\u526a\u679d\u3001\u65e0KV\u7f13\u5b58\u538b\u7f29\u3001\u65e0\u84b8\u998f\u3002\u8fd9\u662f\u4e00\u7bc7\u7eaf\u7cb9\u7684\u591a\u6a21\u6001\u5e94\u7528\u8bba\u6587\uff0c\u4e0d\u5c5e\u4e8e\u4efb\u4f55\u538b\u7f29\u6876\uff0c\u5c5e\u4e8e'multimodal applications without a compression angle'\uff0c\u76f4\u63a5hard_gate\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "ptq",
+      "topic_bucket": "ptq",
+      "model_domain": "multimodal",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "inference_perf": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "calibration_cost": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2310.10688",
+    "title": "A decoder-only foundation model for time-series forecasting",
+    "authors": [
+      "Abhimanyu Das",
+      "Weihao Kong",
+      "Rajat Sen",
+      "Yichen Zhou"
+    ],
+    "abstract": "Motivated by recent advances in large language models for Natural Language Processing (NLP), we design a time-series foundation model for forecasting whose out-of-the-box zero-shot performance on a variety of public datasets comes close to the accuracy of state-of-the-art supervised forecasting models for each individual dataset. Our model is based on pretraining a patched-decoder style attention model on a large time-series corpus, and can work well across different forecasting history lengths, prediction lengths and temporal granularities.",
+    "url": "https://arxiv.org/abs/2310.10688",
+    "pdf_url": "https://arxiv.org/pdf/2310.10688v4",
+    "published_at": "2023-10-14T17:01:37Z",
+    "primary_category": "cs.CL",
+    "categories": [
+      "cs.CL",
+      "cs.AI",
+      "cs.LG"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 37
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u63d0\u51fa\u7684\u662f\u4e00\u4e2a\u7528\u4e8e\u65f6\u95f4\u5e8f\u5217\u9884\u6d4b\u7684\u57fa\u7840\u6a21\u578b\uff0c\u6838\u5fc3\u8d21\u732e\u662f\u5728\u5927\u89c4\u6a21\u65f6\u95f4\u5e8f\u5217\u8bed\u6599\u4e0a\u9884\u8bad\u7ec3\u4e00\u4e2apatched-decoder\u98ce\u683c\u7684\u6ce8\u610f\u529b\u6a21\u578b\uff0c\u5b9e\u73b0\u96f6\u6837\u672c\u9884\u6d4b\u3002\u8bba\u6587\u4e0eLLM\u538b\u7f29\u3001\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u3001KV cache\u538b\u7f29\u7b49\u4efb\u4f55\u538b\u7f29\u4e3b\u9898\u5747\u65e0\u5173\u8054\uff0c\u5c5e\u4e8e\u65f6\u95f4\u5e8f\u5217\u9884\u6d4b\u9886\u57df\u7684\u6a21\u578b\u5f00\u53d1\u5de5\u4f5c\uff0c\u76f4\u63a5hard_gate\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "ptq",
+      "topic_bucket": "ptq",
+      "model_domain": "language",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "inference_perf": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "calibration_cost": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "peak_memory": "\u4e0e\u538b\u7f29\u65e0\u5173"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2509.22186",
+    "title": "MinerU2.5: A Decoupled Vision-Language Model for Efficient High-Resolution Document Parsing",
+    "authors": [
+      "Junbo Niu",
+      "Zheng Liu",
+      "Zhuangcheng Gu",
+      "Bin Wang",
+      "Linke Ouyang",
+      "Zhiyuan Zhao",
+      "Tao Chu",
+      "Tianyao He",
+      "Fan Wu",
+      "Qintong Zhang",
+      "Zhenjiang Jin",
+      "Guang Liang",
+      "Rui Zhang",
+      "Wenzheng Zhang",
+      "Yuan Qu",
+      "Zhifei Ren",
+      "Yuefeng Sun",
+      "Yuanhong Zheng",
+      "Dongsheng Ma",
+      "Zirui Tang",
+      "Boyu Niu",
+      "Ziyang Miao",
+      "Hejun Dong",
+      "Siyi Qian",
+      "Junyuan Zhang",
+      "Jingzhou Chen",
+      "Fangdong Wang",
+      "Xiaomeng Zhao",
+      "Liqun Wei",
+      "Wei Li",
+      "Shasha Wang",
+      "Ruiliang Xu",
+      "Yuanyuan Cao",
+      "Lu Chen",
+      "Qianqian Wu",
+      "Huaiyu Gu",
+      "Lindong Lu",
+      "Keming Wang",
+      "Dechen Lin",
+      "Guanlin Shen",
+      "Xuanhe Zhou",
+      "Linfeng Zhang",
+      "Yuhang Zang",
+      "Xiaoyi Dong",
+      "Jiaqi Wang",
+      "Bo Zhang",
+      "Lei Bai",
+      "Pei Chu",
+      "Weijia Li",
+      "Jiang Wu",
+      "Lijun Wu",
+      "Zhenxiang Li",
+      "Guangyu Wang",
+      "Zhongying Tu",
+      "Chao Xu",
+      "Kai Chen",
+      "Yu Qiao",
+      "Bowen Zhou",
+      "Dahua Lin",
+      "Wentao Zhang",
+      "Conghui He"
+    ],
+    "abstract": "We introduce MinerU2.5, a 1.2B-parameter document parsing vision-language model that achieves state-of-the-art recognition accuracy while maintaining exceptional computational efficiency. Our approach employs a coarse-to-fine, two-stage parsing strategy that decouples global layout analysis from local content recognition. In the first stage, the model performs efficient layout analysis on downsampled images to identify structural elements, circumventing the computational overhead of processing high-resolution inputs. In the second stage, guided by the global layout, it performs targeted content recognition on native-resolution crops extracted from the original image, preserving fine-grained details in dense text, complex formulas, and tables. To support this strategy, we developed a comprehensive data engine that generates diverse, large-scale training corpora for both pretraining and fine-tuning. Ultimately, MinerU2.5 demonstrates strong document parsing ability, achieving state-of-the-art performance on multiple benchmarks, surpassing both general-purpose and domain-specific models across various recognition tasks, while maintaining significantly lower computational overhead.",
+    "url": "https://arxiv.org/abs/2509.22186",
+    "pdf_url": "https://arxiv.org/pdf/2509.22186v2",
+    "published_at": "2025-09-26T10:45:48Z",
+    "primary_category": "cs.CV",
+    "categories": [
+      "cs.CV",
+      "cs.CL"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 23
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "MinerU2.5\u662f\u4e00\u7bc7\u6587\u6863\u89e3\u6790VLM\u7684\u6a21\u578b\u53d1\u5e03/\u6280\u672f\u62a5\u544a\u8bba\u6587\uff0c\u4e3b\u8981\u8d21\u732e\u662f\u4e00\u4e2a1.2B\u53c2\u6570\u7684\u6587\u6863\u89e3\u6790\u6a21\u578b\u53ca\u5176coarse-to-fine\u89e3\u6790\u7b56\u7565\u548c\u6570\u636e\u5f15\u64ce\u3002\u8bba\u6587\u4e0d\u6d89\u53ca\u4efb\u4f55\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u3001KV cache\u538b\u7f29\u7b49\u6a21\u578b\u538b\u7f29\u6280\u672f\uff0c\u5c5e\u4e8e\u5178\u578b\u7684\u591a\u6a21\u6001\u6a21\u578b\u53d1\u5e03\u8bba\u6587\uff0c\u6ca1\u6709\u538b\u7f29\u7b97\u6cd5\u8d21\u732e\u3002\u6309hard gate\u89c4\u5219\uff0c\u8fd9\u7c7b\u6a21\u578b\u53d1\u5e03/\u6280\u672f\u62a5\u544a\u5e94\u76f4\u63a5\u6392\u9664\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "ptq",
+      "topic_bucket": "ptq",
+      "model_domain": "multimodal",
+      "format_or_method": "unknown",
+      "largest_model_tested": "MinerU2.5-1.2B",
+      "accuracy_benchmarks": "multiple document parsing benchmarks",
+      "accuracy_summary": "state-of-the-art on document parsing benchmarks",
+      "inference_perf": "\u4f4e\u8ba1\u7b97\u5f00\u9500\uff0ccoarse-to-fine\u4e24\u9636\u6bb5\u7b56\u7565",
+      "calibration_cost": "unknown",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2508.16279",
+    "title": "AgentScope 1.0: A Developer-Centric Framework for Building Agentic Applications",
+    "authors": [
+      "Dawei Gao",
+      "Zitao Li",
+      "Yuexiang Xie",
+      "Weirui Kuang",
+      "Liuyi Yao",
+      "Bingchen Qian",
+      "Zhijian Ma",
+      "Yue Cui",
+      "Haohao Luo",
+      "Shen Li",
+      "Lu Yi",
+      "Yi Yu",
+      "Shiqi He",
+      "Zhiling Luo",
+      "Wenmeng Zhou",
+      "Zhicheng Zhang",
+      "Xuguang He",
+      "Ziqian Chen",
+      "Weikai Liao",
+      "Farruh Isakulovich Kushnazarov",
+      "Yaliang Li",
+      "Bolin Ding",
+      "Jingren Zhou"
+    ],
+    "abstract": "Driven by rapid advancements of Large Language Models (LLMs), agents are empowered to combine intrinsic knowledge with dynamic tool use, greatly enhancing their capacity to address real-world tasks. In line with such an evolution, AgentScope introduces major improvements in a new version (1.0), towards comprehensively supporting flexible and efficient tool-based agent-environment interactions for building agentic applications. Specifically, we abstract foundational components essential for agentic applications and provide unified interfaces and extensible modules, enabling developers to easily leverage the latest progress, such as new models and MCPs. Furthermore, we ground agent behaviors in the ReAct paradigm and offer advanced agent-level infrastructure based on a systematic asynchronous design, which enriches both human-agent and agent-agent interaction patterns while improving execution efficiency. Building on this foundation, we integrate several built-in agents tailored to specific practical scenarios. AgentScope also includes robust engineering support for developer-friendly experiences. We provide a scalable evaluation module with a visual studio interface, making the development of long-trajectory agentic applications more manageable and easier to trace. In addition, AgentScope offers a runtime sandbox to ensure safe agent execution and facilitates rapid deployment in production environments. With these enhancements, AgentScope provides a practical foundation for building scalable, adaptive, and effective agentic applications.",
+    "url": "https://arxiv.org/abs/2508.16279",
+    "pdf_url": "https://arxiv.org/pdf/2508.16279v1",
+    "published_at": "2025-08-22T10:35:56Z",
+    "primary_category": "cs.AI",
+    "categories": [
+      "cs.AI"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 27
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u4ecb\u7ecdAgentScope 1.0\uff0c\u4e00\u4e2a\u9762\u5411\u5f00\u53d1\u8005\u7684\u667a\u80fd\u4f53\u5e94\u7528\u6784\u5efa\u6846\u67b6\uff0c\u6838\u5fc3\u8d21\u732e\u5305\u62ecReAct\u8303\u5f0f\u3001\u5f02\u6b65\u8bbe\u8ba1\u3001\u5de5\u5177\u8c03\u7528\u63a5\u53e3\u548c\u6c99\u7bb1\u6267\u884c\u73af\u5883\u3002\u8be5\u5de5\u4f5c\u5b8c\u5168\u5c5e\u4e8eRAG/agents/tool use\u8303\u7574\uff0c\u4e0e\u6a21\u578b\u538b\u7f29\uff08\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u3001KV\u7f13\u5b58\u538b\u7f29\u7b49\uff09\u6beb\u65e0\u5173\u8054\uff0c\u76f4\u63a5\u89e6\u53d1hard_gate\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "ptq",
+      "topic_bucket": "ptq",
+      "model_domain": "language",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u65e0\u538b\u7f29\u8bc4\u4f30\uff0c\u975e\u538b\u7f29\u76f8\u5173\u8bba\u6587",
+      "inference_perf": "\u65e0\u63a8\u7406\u6027\u80fd\u6570\u636e",
+      "calibration_cost": "\u4e0d\u9002\u7528",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2508.02739",
+    "title": "Kronos: A Foundation Model for the Language of Financial Markets",
+    "authors": [
+      "Yu Shi",
+      "Zongliang Fu",
+      "Shuo Chen",
+      "Bohan Zhao",
+      "Wei Xu",
+      "Changshui Zhang",
+      "Jian Li"
+    ],
+    "abstract": "The success of large-scale pre-training paradigm, exemplified by Large Language Models (LLMs), has inspired the development of Time Series Foundation Models (TSFMs). However, their application to financial candlestick (K-line) data remains limited, often underperforming non-pre-trained architectures. Moreover, existing TSFMs often overlook crucial downstream tasks such as volatility prediction and synthetic data generation. To address these limitations, we propose Kronos, a unified, scalable pre-training framework tailored to financial K-line modeling. Kronos introduces a specialized tokenizer that discretizes continuous market information into token sequences, preserving both price dynamics and trade activity patterns. We pre-train Kronos using an autoregressive objective on a massive, multi-market corpus of over 12 billion K-line records from 45 global exchanges, enabling it to learn nuanced temporal and cross-asset representations. Kronos excels in a zero-shot setting across a diverse set of financial tasks. On benchmark datasets, Kronos boosts price series forecasting RankIC by 93% over the leading TSFM and 87% over the best non-pre-trained baseline. It also achieves a 9% lower MAE in volatility forecasting and a 22% improvement in generative fidelity for synthetic K-line sequences. These results establish Kronos as a robust, versatile foundation model for end-to-end financial time series analysis. Our pre-trained model is publicly available at https://github.com/shiyu-coder/Kronos.",
+    "url": "https://arxiv.org/abs/2508.02739",
+    "pdf_url": "https://arxiv.org/pdf/2508.02739v1",
+    "published_at": "2025-08-02T13:15:59Z",
+    "primary_category": "q-fin.ST",
+    "categories": [
+      "q-fin.ST",
+      "cs.AI",
+      "cs.LG"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 5
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u63d0\u51faKronos\uff0c\u4e00\u4e2a\u9762\u5411\u91d1\u878dK\u7ebf\u65f6\u95f4\u5e8f\u5217\u6570\u636e\u7684\u57fa\u7840\u6a21\u578b\u9884\u8bad\u7ec3\u6846\u67b6\uff0c\u4e0eLLM\u538b\u7f29\u3001\u91cf\u5316\u3001\u526a\u679d\u3001KV cache\u7b49\u4efb\u4f55\u538b\u7f29\u4e3b\u9898\u5b8c\u5168\u65e0\u5173\u3002\u8bc4\u6d4b\u6307\u6807\u4e3aRankIC\u3001MAE\u548c\u751f\u6210\u4fdd\u771f\u5ea6\uff0c\u5747\u4e3a\u91d1\u878d\u9886\u57df\u4e13\u5c5e\u6307\u6807\uff0c\u4e0d\u6d89\u53caMMLU\u3001GSM8K\u7b49\u6807\u51c6LLM\u57fa\u51c6\u3002\u5c5e\u4e8e\u5b8c\u5168\u4e0e\u538b\u7f29\u65e0\u5173\u7684\u9886\u57df\uff0c\u76f4\u63a5hard_gate\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "ptq",
+      "topic_bucket": "ptq",
+      "model_domain": "language",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u4e0eLLM\u538b\u7f29\u65e0\u5173",
+      "inference_perf": "\u4e0eLLM\u538b\u7f29\u65e0\u5173",
+      "calibration_cost": "\u4e0eLLM\u538b\u7f29\u65e0\u5173",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2606.23050",
+    "title": "Unlimited OCR Works",
+    "authors": [
+      "Youyang Yin",
+      "Huanhuan Liu",
+      "YY",
+      "Qunyi Xie",
+      "Chaorun Liu",
+      "Shiqi Yang",
+      "Shaohua Wang",
+      "Zhanlong Liu",
+      "Hao Zou",
+      "Jinyue Chen",
+      "Shu Wei",
+      "Jingjing Wu",
+      "Mingxin Huang",
+      "Zhen Wu",
+      "Guibin Wang",
+      "Tengyu Du",
+      "Lei Jia"
+    ],
+    "abstract": "Recently, end-to-end OCR models, exemplified by DeepSeek OCR, have once again thrust OCR into the spotlight. A widely held view is that employing a large language model (LLM) as the decoder allows the model to leverage the prior distribution of language, leading to improved OCR performance. However, the downside is equally evident: as the output sequence lengthens, the accumulated KV cache drives up memory consumption and progressively slows down generation. This stands in stark contrast to humans, who exhibit no such decline in efficiency during long-horizon copying tasks. In this technical report, we propose Unlimited OCR, a model designed to emulate human parsing working memory. Taking DeepSeek OCR as the baseline, we replace all attention layers in the decoder with our proposed Reference Sliding Window Attention (R-SWA), which reduces attention computation costs while maintaining a constant KV cache throughout the entire decoding process. By combining the high compression rate of DeepSeek OCR's encoder with our constant KV cache design, Unlimited OCR can transcribe dozens of pages of documents in a single forward pass under a standard maximum length of 32K. More importantly, R-SWA is a general-purpose parsing attention mechanism - beyond OCR, it is equally applicable to tasks such as ASR, translation, etc. Codes and model weights are publicly available at http://github.com/baidu/Unlimited-OCR.",
+    "url": "https://arxiv.org/abs/2606.23050",
+    "pdf_url": "https://arxiv.org/pdf/2606.23050v1",
+    "published_at": "2026-06-22T09:01:29Z",
+    "primary_category": "cs.CV",
+    "categories": [
+      "cs.CV",
+      "cs.CL"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 41
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u8be5\u8bba\u6587\u63d0\u51faReference Sliding Window Attention (R-SWA)\u4ee5\u964d\u4f4eOCR\u6a21\u578b\u7684KV cache\u5185\u5b58\u6d88\u8017\uff0c\u5c5e\u4e8e\u6ce8\u610f\u529b\u673a\u5236\u67b6\u6784\u4fee\u6539\u800c\u975e\u5bf9\u56fa\u5b9a\u9884\u8bad\u7ec3LLM\u7684post-hoc KV cache\u538b\u7f29\u3002\u4e3b\u8981\u5e94\u7528\u573a\u666f\u662fOCR/ASR\u7b49\u5e8f\u5217\u8f6c\u5f55\u4efb\u52a1\uff0c\u8bc4\u4f30\u57fa\u51c6\u4e3aOCR\u7279\u5b9a\u6307\u6807\u800c\u975eMMLU/GSM8K/HumanEval\u7b49\u6807\u51c6LLM\u538b\u7f29\u57fa\u51c6\u3002\u8fd9\u5c5e\u4e8e\u4e3a\u7279\u5b9a\u5e94\u7528\u8bbe\u8ba1\u7684attention\u67b6\u6784\u4fee\u6539\uff0c\u4e0d\u7b26\u5408`kv_cache`\u6876\u8981\u6c42\uff08\u5bf9\u56fa\u5b9a\u9884\u8bad\u7ec3\u6a21\u578b\u8fdb\u884ccache\u91cf\u5316/eviction/low-rank\u538b\u7f29\uff09\uff0c\u4e5f\u4e0d\u5c5e\u4e8e\u5176\u4ed6\u4e5d\u4e2a\u6876\u7684\u8303\u7574\uff0c\u5c5e\u4e8ehard_gate\u60c5\u5f62\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "kv_cache",
+      "topic_bucket": "kv_cache",
+      "model_domain": "multimodal",
+      "format_or_method": "sliding window attention / constant KV cache",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u65e0\u6807\u51c6LLM\u538b\u7f29\u57fa\u51c6\u8bc4\u4f30",
+      "inference_perf": "\u65e0end-to-end LLM\u63a8\u7406\u6027\u80fd\u6570\u636e",
+      "calibration_cost": "unknown",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2612.02332",
+    "title": "Lumine 2: An Open Generalist Agent for Completing Full-Length AAA Games",
+    "authors": [
+      "Weihao Tan",
+      "Zhiyuan Hu",
+      "Bairen Yi",
+      "Longtao Zheng",
+      "Yuze Ma",
+      "Wentao Zhang",
+      "Liyuan Tan",
+      "Rundong Wang",
+      "Huihui Li",
+      "Qi Xiong",
+      "Rui Huang",
+      "Hongnan Ma",
+      "Siyuan Li",
+      "Xinrun Wang",
+      "Bo An",
+      "Mengyue Yang",
+      "Yingtian Zou"
+    ],
+    "abstract": "We introduce Lumine 2, an open generalist agent that completes full-length modern AAA games in real time and generalizes across seen and unseen worlds. Operating directly from raw pixels to keyboard and mouse actions, Lumine 2 pairs a 24-second recent history with a multi-minute episodic history. Together with a custom serving engine, our Sliding-And-Sawtooth Hybrid (SASH) inference maintains this two-timescale memory over arbitrarily long sessions while running in real time on a single consumer-grade RTX 5090 GPU shared with the game. Trained on over 10,000 hours of gameplay across 134 games, Lumine 2 is, to our knowledge, the first agent to complete the entire main storylines of modern AAA games, finishing Cyberpunk 2077 in 23.7 hours and Marvel's Spider-Man 2 in about 23 hours. Starting from a fresh account, it completes the Mondstadt storyline of Genshin Impact in 14.3 hours. Notably, it also completes the main storyline of the Cyberpunk 2077: Phantom Liberty expansion, which was never seen during training. Beyond these titles, Lumine 2 delivers strong performance and makes hours of meaningful progress across more than 30 additional games spanning diverse genres, including World of Warcraft, Black Myth: Wukong, The Witcher 3, Diablo IV, and Death Stranding 2, as well as unseen titles such as Honkai: Star Rail and Phantom Blade Zero. Our analysis shows that low-level control is no longer the primary bottleneck; instead, recurring failures point to multimodal memory and in-context learning as the next frontier. We openly release the model weights, gameplay data, training recipe, and inference engine as a shared foundation toward multimodal intelligence living in continuous worlds.",
+    "url": "https://arxiv.org/abs/2612.02332",
+    "pdf_url": "https://arxiv.org/pdf/2612.02332v1",
+    "published_at": "2026-12-01T18:01:24Z",
+    "primary_category": "cs.AI",
+    "categories": [
+      "cs.AI",
+      "cs.CL"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 31
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u4ecb\u7ecdLumine 2\uff0c\u4e00\u4e2a\u5b8c\u6210AAA\u6e38\u620f\u7684\u901a\u7528\u6e38\u620f\u667a\u80fd\u4f53\uff0c\u6838\u5fc3\u8d21\u732e\u662f\u591a\u65f6\u95f4\u5c3a\u5ea6\u5185\u5b58\u67b6\u6784\u3001\u63a8\u7406\u5f15\u64ce\u548c\u6e38\u620f\u8bad\u7ec3\u6570\u636e\uff0c\u5b8c\u5168\u5c5e\u4e8eagents/multimodal\u5e94\u7528\u9886\u57df\u3002\u867d\u7136\u63d0\u5230\u5728\u5355\u5f20RTX 5090 GPU\u4e0a\u5b9e\u65f6\u8fd0\u884c\uff0c\u4f46\u6ca1\u6709\u4efb\u4f55\u91cf\u5316\u3001\u526a\u679d\u3001KV\u7f13\u5b58\u538b\u7f29\u6216\u77e5\u8bc6\u84b8\u998f\u7684\u7b97\u6cd5\u8d21\u732e\u3002\u8fd9\u662f\u4e00\u7bc7\u5178\u578b\u7684agent/model release\u8bba\u6587\uff0c\u4e0eLLM\u538b\u7f29\u4e3b\u9898\u65e0\u5173\uff0c\u5c5e\u4e8ehard_gate\u8303\u7574\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "ptq",
+      "topic_bucket": "ptq",
+      "model_domain": "multimodal",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "inference_perf": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "calibration_cost": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2612.10354",
+    "title": "Nanolize Code with Agents",
+    "authors": [
+      "Yukang Chen",
+      "Weian Mao",
+      "Yi Ge",
+      "Tianhe Ren",
+      "Wei Huang",
+      "Bohan Zhang",
+      "Shuai Yang",
+      "Zhengqin Li",
+      "Shaoteng Liu",
+      "Zeming Li",
+      "Haotong Lin",
+      "Xihui Liu",
+      "Xiaojuan Qi",
+      "Song Han"
+    ],
+    "abstract": "Modern open-source libraries accumulate years of optional features, compatibility layers and scattered abstractions, and agent-written code accelerates this growth. This bloat raises cognitive load, leading directly to higher token costs for coding agents to understand, modify and run code. Simply compressing line counts does not remove this structural clutter. We present nanolize, which rewrites software repositories across diverse domains and programming languages (preserving all features or a selected subset) into compact, behavior-preserving implementations that cut downstream token cost. nanolize separates rewriting from verification. An agent rewrites the repository from scratch using a behavioral specification of the original. Tests and baseline outputs on the original repository are strengthened and frozen as behavior checks before testing any new code, verifying that the rewrite preserves the selected behavior. Across nine open-source repositories, including Detectron2, a well-known, large-scale computer vision framework, nanolize reduces code size measured in tokens by 45.3% on average while passing all 715 frozen behavior checks. Across 14 additional repositories spanning seven languages (including C, C++, Rust and Go), code size falls by 58.8% on average, passing all 603 frozen checks. On separate downstream Detectron2 understanding tasks, agents use 36.5% fewer tokens with the rewrite than with the original.",
+    "url": "https://arxiv.org/abs/2612.10354",
+    "pdf_url": "https://arxiv.org/pdf/2612.10354v1",
+    "published_at": "2026-12-07T05:09:03Z",
+    "primary_category": "cs.AI",
+    "categories": [
+      "cs.AI",
+      "cs.CL",
+      "cs.SE"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 16
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u4ecb\u7ecd\u7684\u662f\u4e00\u4e2a\u4ee3\u7801\u4ed3\u5e93\u91cd\u5199\u5de5\u5177nanolize\uff0c\u901a\u8fc7agent\u5c06\u8f6f\u4ef6\u4ed3\u5e93\u538b\u7f29\u4ee5\u51cf\u5c11token\u6570\u91cf\uff0c\u5c5e\u4e8e\u8f6f\u4ef6\u5de5\u7a0b/\u4ee3\u7801\u7b80\u5316\u9886\u57df\uff0c\u4e0eLLM\u6a21\u578b\u538b\u7f29\uff08\u91cf\u5316\u3001\u526a\u679d\u3001\u77e5\u8bc6\u84b8\u998f\u3001KV cache\u538b\u7f29\u7b49\uff09\u5b8c\u5168\u65e0\u5173\u3002\u6ca1\u6709\u4efb\u4f55\u6a21\u578b\u538b\u7f29\u7b97\u6cd5\u3001\u6743\u91cd\u91cf\u5316\u3001\u7a00\u758f\u5316\u7b49\u5185\u5bb9\uff0c\u5c5e\u4e8eRAG/agents/tool use\u76f8\u5173\u5de5\u4f5c\uff0c\u5e94hard_gate\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "ptq",
+      "topic_bucket": "ptq",
+      "model_domain": "language",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u4e0e\u6a21\u578b\u538b\u7f29\u65e0\u5173",
+      "inference_perf": "\u4e0e\u6a21\u578b\u538b\u7f29\u65e0\u5173",
+      "calibration_cost": "\u4e0e\u6a21\u578b\u538b\u7f29\u65e0\u5173",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  },
+  {
+    "id": "2612.22951",
+    "title": "Just-in-Time Worlds: An Agentic World Model That Grows Where You Go",
+    "authors": [
+      "Canyu Zhao",
+      "Xunzhi Xiang",
+      "Zhu Yu",
+      "Wenbo Hu",
+      "Kunhao Liu",
+      "Hao Chen",
+      "Mingyu Liu",
+      "Weijie Wang",
+      "Hua Geng",
+      "Duochao Shi",
+      "Liyang Li",
+      "Ying Shan",
+      "Chunhua Shen"
+    ],
+    "abstract": "We aim for a world that is not authored in advance but grows wherever the user goes. Such a just-in-time world must create new regions before the user arrives, respond to interactions, and keep evolving outside the current view. Video models generate realistic detail but keep no explicit world state to preserve such changes, whereas coding agents can build and update explicit worlds but cannot practically model every surface and motion in real time. Combining the two requires an interface that agents can construct fast enough to stay ahead of the user and video models can learn from, yet existing proxies such as coarse meshes are slow to build online and costly to pair with real videos for training. Our key insight is that agents only need to specify object-level spatial intent, leaving detailed geometry, appearance, and motion to video priors. Based on this insight, we propose JiT-World, an agentic world model that connects coding agents and a streaming video model through 2D boxes. Agents build 3D boxes and programs for NPCs on demand, and a world engine executes them and projects the boxes into 2D under the user's camera. The video model generates each clip from these 2D boxes together with past clips retrieved by camera pose. Because 2D boxes can be tracked from in-the-wild videos, the video model learns this without expensive 3D annotations or scene reconstruction. Experiments show that JiT-World brings on-demand world construction, persistent user and NPC interaction, and out-of-sight dynamics into one continuously explorable world, which neither video models nor coding agents achieve alone. By delegating world construction and behavior to coding agents and visual realization to video models, JiT-World can directly benefit from future progress in both, with stronger agents building richer and more interactive worlds and stronger video models rendering them more realistically.",
+    "url": "https://arxiv.org/abs/2612.22951",
+    "pdf_url": "https://arxiv.org/pdf/2612.22951v1",
+    "published_at": "2026-12-14T18:59:05Z",
+    "primary_category": "cs.CV",
+    "categories": [
+      "cs.CV",
+      "cs.AI"
+    ],
+    "code_url": null,
+    "code_meta": null,
+    "sources": [
+      {
+        "name": "hf_daily",
+        "fetched_at": "2026-12-20T06:00:14.468777Z",
+        "extras": {
+          "trending_rank": 34
+        }
+      }
+    ],
+    "relevance_score": 0,
+    "relevance_reason": "\u672c\u6587\u63d0\u51faJiT-World\uff0c\u4e00\u4e2a\u7ed3\u5408coding agent\u548c\u6d41\u5f0f\u89c6\u9891\u6a21\u578b\u7684\u4ea4\u4e92\u4e16\u754c\u6784\u5efa\u6846\u67b6\uff0c\u5c5e\u4e8eagents/\u4e16\u754c\u6a21\u578b/\u89c6\u9891\u751f\u6210\u9886\u57df\u3002\u8bba\u6587\u5b8c\u5168\u6ca1\u6709\u6d89\u53ca\u6a21\u578b\u538b\u7f29\u3001\u91cf\u5316\u3001\u526a\u679d\u3001\u84b8\u998f\u6216KV cache\u76f8\u5173\u5185\u5bb9\uff0c\u4e0eLLM\u538b\u7f29\u63a8\u7406\u4f18\u5316\u6beb\u65e0\u5173\u8054\uff0c\u5c5e\u4e8ehard_gate\u8303\u7574\uff08RAG/agents/tool use\u7c7b\u522b\uff09\u3002",
+    "relevance_breakdown": {
+      "hard_gate": true,
+      "topic_relevance": 0,
+      "practicality": 0,
+      "compression_type": "ptq",
+      "topic_bucket": "ptq",
+      "model_domain": "multimodal",
+      "format_or_method": "unknown",
+      "largest_model_tested": "unknown",
+      "accuracy_benchmarks": "none",
+      "accuracy_summary": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "inference_perf": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "calibration_cost": "\u4e0e\u538b\u7f29\u65e0\u5173",
+      "peak_memory": "unknown"
+    },
+    "summary": null,
+    "highlights": [],
+    "related_methods": [],
+    "summary_en": null,
+    "highlights_en": [],
+    "related_methods_en": [],
+    "relevance_reason_en": null,
+    "seen_before": true,
+    "author_affiliations": null
+  }
+]
