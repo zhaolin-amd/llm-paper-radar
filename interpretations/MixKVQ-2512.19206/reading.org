@@ -1,0 +1,527 @@
+#+title:      伴读：MixKVQ — 让 query 来决定哪些 key channel 值得多给几位
+#+date:       [2026-12-21 Mon 02:39]
+#+filetags:   :reading:
+#+identifier: 20261221T023940
+#+source:     https://arxiv.org/abs/2512.19206 (v1, 2025-12-22)；正文未给代码链接
+
+注：本次为非交互伴读。"碰撞"环节里读者的回应由 Agent 自问自答代笔，读者可整段覆盖。
+符号约定：Q 为 L_q x D 的 query 矩阵，K 为 L_k x D 的 key 矩阵，D 为（单个 head 的）通道数；
+d 是通道下标，j 是 key token 下标；epsilon_{j,d} = K_{j,d} - K~_{j,d} 是 key 的量化误差；
+I_d = query 通道 d 的平均绝对值（importance），S_d = key 通道 d 的量化步长 scale（sensitivity），
+A_d = I_d * S_d（salience）；R 为全精度 residual buffer 长度，G 为量化 group size。
+作者 Tao Zhang、Ziqian Zeng（通讯）、Hao Peng、Huiping Zhuang、Cen Chen（华南理工 / 北航 / 琶洲实验室），CC BY 4.0。
+
+* 全局地图
+
+** 一句话摘要
+
+KV cache 压到 2 bit 左右时，长 CoT 推理掉点严重；作者认为原因在 key cache：固定精度方法（KIVI、KVQuant、
+SKVQ、RotateKV）扛不住 key 的 outlier channel，而已有混合精度方法（KVTuner 按层、按 scale 分配的
+channel 级启发式）只看"这个 channel 的量化误差有多大"，没看"这个误差会不会被 query 放大进 attention
+logit"。MixKVQ 用 A_d = (query 通道 d 的平均幅值) x (key 通道 d 的量化 scale) 给每个 key channel 打分，
+两个阈值把通道分成 BF16 / UINT4 / UINT2 三档，value 一律 2 bit per-token；在 R1-Distill 8B/14B/32B 上，
+平均 2.3-2.7 bit 的 key 达到接近 BF16 的推理精度，并优于 4 bit 的 KIVI / KVQuant / RotateKV。
+
+** 结构地图
+
+#+begin_example
+  中心主张：key channel 该不该保精度 = 量化难度 x query 相关性，而不是只看量化难度
+     |
+     +-- [动机]   1    长 CoT -> KV cache 巨大（32B, bs64, 32K -> ~512 GB, 8.59x 权重）
+     |                 2 bit 下现有方法大幅掉点（图 1）
+     |
+     +-- [背景]   3    attention 公式；非对称量化，误差 <= s/2（附录 A）
+     |
+     +-- [诊断]   4.1  误差沿层与沿 token 累积（表 1 数学题案例）
+     |                 key 比 value 重要（图 2，表 2：K4V2 6.81 vs K2V4 8.13 PPL）
+     |                 固定精度扛不住 key outlier；混合精度分配不准
+     |                 图 3：query 幅值与 key scale 相关系数仅 0.16；S 分布扎堆
+     |
+     +-- [方法]   4.2  E_attn = Q (K - K~)^T -> 单项 Q_{i,d} * eps_{j,d}
+     |                 E|Q eps| ~ E|Q| * E|eps| -> A_d = I_d * S_d
+     |                 两阈值三档：BF16 / UINT4 / UINT2；V 统一 2 bit per-token
+     |                 residual buffer R，每 R 个 token 更新一次 I_d、S_d
+     |
+     +-- [证据]   5    表 3（推理四件套）/ 表 4（LongBench）/ 图 5（吞吐、显存）
+     |
+     +-- [附录]   B KVTuner 失败分析；C 阈值搜索（Optuna, GSM8K, 30 trials）
+                  D 实现（GQA 聚合、稀疏 outlier 存储、lazy update、running accumulator、post-RoPE）
+                  E 消融（G、R、去掉 I_d）；F 开销（channel selection 占 2.17%）；G R1-Qwen-7B
+#+end_example
+
+** 段落分类概览
+
+- [骨] 摘要；引言第三段（"误差最小化不等于 attention 保真"）；4.1 的三个诊断小节；4.2 的式 4-8 与三档分配；
+  附录 C（阈值怎么来的——它决定了"tuning-free"能不能成立）；附录 D（运行时到底做什么）
+- [肌] 表 1-4、图 5；附录 E、F、G
+- [筋] 第 2 节相关工作（eviction、management 只是划界）；结语
+- 以上为 Agent 判断。
+
+** 读之前的五维扫描（内部判断，这里只留结论）
+
+- 语言密度低：数学只有一个误差展开和一个乘积近似，难点不在符号而在"统计量取自哪段 token"
+- 文本性质：经验驱动的启发式论文，论证靠两张统计图（图 2、图 3）撑起
+- 论证张力：(1) 用历史 query 的幅值代表未来 query；(2) E|Q eps| ~ E|Q| E|eps| 的独立性假设；
+  (3) 阈值靠在 GSM8K 上逐模型搜，和"plug-and-play / without any tuning"的说法有冲突；
+  (4) 有效位宽的口径（是否含 V、是否含 scale/zero-point/稀疏索引/residual buffer）没写清
+- 类比潜力：A_d 的形状与权重量化里 AWQ 的"激活幅值 x 权重"显著性同构——这次是把 query 当激活、key 当权重
+
+* 逐段伴读记录
+
+** 第 1 段：摘要 [骨]
+
+*** 翻译
+
+直译（信）：
+#+begin_quote
+原文："Fixed-precision quantization struggles to handle outlier channels in the key cache, while
+current mixed-precision strategies fail to accurately identify components requiring high-precision
+representation." —— 固定精度量化难以处理 key cache 中的离群通道（outlier channel），而现有的混合精度
+策略无法准确识别出需要高精度表示的分量。
+
+原文："We find that an effective low-bit KV cache quantization strategy must consider two factors:
+a key channel's intrinsic quantization difficulty and its relevance to the query." —— 我们发现，
+有效的低比特 KV cache 量化策略必须同时考虑两个因素：key 通道自身的量化难度，以及它与 query 的相关性。
+
+原文："...a lightweight, query-aware algorithm to identify and preserve critical key channels that
+need higher precision, while applying per-token quantization for value cache." —— 一个轻量的、
+感知 query 的算法，用来识别并保留需要更高精度的关键 key 通道；value cache 则采用逐 token 量化。
+#+end_quote
+
+意译（达）：KV cache 压到很低位宽时，推理模型会算错题。固定位宽的办法被 key 里少数"数值特别大的通道"
+拖垮；混合位宽的办法知道要给某些部分多分位，却挑错了对象。作者说挑对的标准有两条：这个 key 通道
+本身难不难量化，以及 query 会不会真的"用"到这个通道。
+
+*** 点睛
+
+"per-channel key / per-token value"是 KIVI 以来的行话：key 的 outlier 沿通道（列）分布，所以
+按通道各算一个 scale；value 的误差没有明显通道结构、又直接按 attention 权重加权求和，所以按 token
+（行）量化。MixKVQ 完全继承这套布局，只在 key 的"每个通道给几位"上做文章。
+
+*** 结构标注
+
+全文中心论点，两个主张：二因素选通道；接近 FP 精度。
+
+*** 碰撞
+
+问：作者最想让你接受的一点是什么？你接受吗？
+—— "只看量化误差会分错位"。方向上很难反对：误差要乘上 query 才进 logit，这是 attention 的定义。
+真正要追问的是"query 相关性"怎么估：解码时 key 一旦被量化就定了型，而将来哪些 query 会来，
+现在不知道——第 6 段要盯这一点。
+
+** 第 2 段：引言——问题有多大 [肌]（流读）
+
+- 推理模型（o1、R1、Gemini 2.5 Pro）可生成到 128K token；KV cache 随长度线性增长。
+- 例：Qwen2.5-32B，batch 64、序列 32,768（prefill+decode），KV cache 约 512 GB，是权重显存的 8.59 倍。
+  （核算：64 层 x 8 KV head x 128 维 x K/V 两份 x 2 字节 = 256 KB/token，x 32768 x 64 = 512 GiB，对得上。）
+- 每步解码都要把整个 cache 读一遍，形成带宽瓶颈。
+- KIVI / KVQuant / "Quantization hurts reasoning?"（Liu 2025a）使"key 按通道、value 按 token 的非对称量化"成为主流，
+  因为准且免调参。
+
+以上在支持第 3 段"为什么要压到极低位宽"。
+
+** 第 3 段：引言——两条旧路为什么撞墙 [骨]
+
+*** 翻译
+
+直译（信）：
+#+begin_quote
+原文："First, fixed-precision methods (Hooper et al., 2024; Liu et al., 2024; Duanmu et al., 2024;
+Su et al., 2025a) apply a uniform bit-width across the entire KV cache. This approach fails to
+accommodate channels with extreme outliers..." —— 第一，固定精度方法（KVQuant、KIVI、SKVQ、
+OTT/Su 2025a）对整个 KV cache 用同一位宽，无法容纳带极端离群值的通道。
+
+原文："Second, existing mixed-precision methods (Li et al., 2025; Chen et al., 2024; Liu et al.,
+2025b) typically allocate bit-widths based on quantization errors in the key or value caches. Under
+strict memory constraints, such heuristics allocate higher bit-widths to KV cache segments with larger
+quantization errors but over-compress those with smaller ones. Yet, these low-error segments may still
+demand higher precision..." —— 第二，现有混合精度方法（KVTuner、MixQ、PM-KVQ）通常按 key 或 value
+的量化误差分配位宽。在严格显存约束下，这类启发式把高位宽给了误差大的片段、过度压缩误差小的片段；
+然而这些低误差片段可能仍需要更高精度。
+
+原文："Our analysis shows that a key channel with large-magnitude activations may not be influential
+if its corresponding query activations are small." —— 我们的分析表明：一个激活幅值很大的 key 通道，
+如果对应的 query 激活很小，它可能并不重要。
+#+end_quote
+
+意译（达）：KV cache 量化的真目标是"attention 算得准"，不是"K、V 存得准"。前者是后者乘上 query 的结果。
+把"存得准"当代理，会把位宽浪费在"误差大但 query 不看"的通道上，同时饿死"误差不大但 query 很看重"的通道。
+
+*** 点睛
+
+"fidelity of attention computations"（attention 计算保真度）是全文真正的优化对象。注意作者在式 4
+只落到 pre-softmax logit 的误差 Q(K-K~)^T，没有再往 softmax 和后面的 V 加权走——这是一个刻意的简化。
+
+*** 结构标注
+
+问题定义 + 旧路诊断，给出全文"二因素"的动机句。
+
+*** 注疏（同构·侧光）
+
+这和权重量化里 AWQ 的论证是同一个形状：AWQ 说"权重是否重要要看乘上它的激活有多大"，
+于是按激活幅值挑 1% 的 salient 权重通道。MixKVQ 把 attention 的 Q K^T 看成一次矩阵乘：
+key cache 是"权重"，query 是"激活"，于是"key 通道是否重要看 query 通道有多大"。论文没有引 AWQ，
+但两者的显著性度量都是"另一侧幅值 x 本侧误差尺度"。
+
+*** 碰撞
+
+问：你接受"低误差片段可能仍需要高精度"吗？
+—— 接受，但要注意这句话在引言里是断言，证据在第 5 段的图 3。还要注意一个细节：作者批评的
+"channel-wise 按 scale 分配"具体指谁，引言列的是 KVTuner（按层）、MixQ（其实是权重/激活混合精度）、
+PM-KVQ（按层/渐进）；真正"按 scale 给 key channel 分位"的对手在实验里是以 error-only 消融出现的，
+而非某个具名的 baseline。
+
+** 第 4 段：3.2 非对称量化与 s/2 误差界 [筋]
+
+作者从 B bit 非对称量化（z = min, s = (max - min)/(2^B - 1)）过渡到"scale 就是量化难度的代理"：
+单元素误差不超过 s/2（附录 A 给了五行推导，就是"四舍五入误差 <= 0.5 个格"）。一个 outlier 会撑大 s，
+拖累同组所有元素。这为第 6 段把 S_d 当作 E|eps| 的估计铺路。
+
+** 第 5 段：4.1 误差分析——三个诊断 [骨]
+
+*** 翻译
+
+直译（信）：
+#+begin_quote
+原文："In autoregressive LLMs, KV cache quantization error accumulates across two dimensions: model
+depth (layer-to-layer) and sequence length (token-to-token)." —— 在自回归 LLM 中，KV cache 量化误差
+沿两个维度累积：模型深度（层到层）和序列长度（token 到 token）。
+
+原文："Key Cache is Generally More Important." —— key cache 通常更重要。
+
+原文："However, Figure 3(a) shows that the magnitude of Query activations exhibits little correlation
+with Key scales, with a Pearson correlation coefficient of merely 0.16." —— 然而图 3(a) 显示，
+query 激活幅值与 key scale 几乎不相关，皮尔逊相关系数仅 0.16。
+
+原文："the distribution of S is highly concentrated, with 80% of values in Head 0 clustered within
+the narrow range [2.80, 4.46], making it difficult to differentiate truly critical channels." ——
+S 的分布高度集中，Head 0 中 80% 的值挤在 [2.80, 4.46] 的窄区间，难以区分真正关键的通道。
+#+end_quote
+
+意译（达）：三步诊断。(1) 误差会累积：表 1 给了一道 AIME 题，KIVI-2bit 和 KVTuner 都在中间一步把
+(40/13)y 算成 (30/13)y，最后答 429 而非 468；KIVI-4bit 和 MixKVQ 答对。(2) key 比 value 要紧：
+Qwen2.5-7B-Instruct 上 KIVI 的 K4V2 困惑度（WikiText2 / C4）6.81 / 2.77，K2V4 8.13 / 3.15，
+KV2 8.87 / 3.24，BF16 6.46 / 2.51。(3) 只看 scale 选错通道：query 幅值和 key scale 不相关（r = 0.16），
+所以"scale 大就给高位"会选中 query 不看的通道；而且 scale 本身挤在一起，区分度差。
+
+*** 点睛
+
+表 2 的标题写着"simulated KV cache quantization"——这是伪量化（量化再反量化）的模拟结果，不是
+真实低比特 kernel 的结果。C4 的 BF16 困惑度 2.51 偏低得不寻常，可能是评测口径（如 instruct 模型 +
+特定上下文长度）造成的，论文没说明。
+
+*** 结构标注
+
+全文的证据核心：图 2 立"key 是战场"，图 3 立"S 不够，要乘 I"。
+
+*** 碰撞
+
+问：r = 0.16 能推出"需要乘上 query"吗？
+—— 能推出"S 与 I 是两个不同的信号"，推不出"它们的乘积是对的组合方式"。乘积的合理性来自第 6 段的
+误差展开，不来自这张散点图。另外，图 3 只给了 Qwen-2.5-14B-Instruct 的 layer 0（以及 head 0/4）——
+layer 0 的统计常与深层不同，这个 0.16 是否普遍，文中没有给更多层或模型的数字。
+（顺带：图 3 说明文字说"traditional methods 选中的是蓝点"，正文说"红点"；(b) 子图标注 Head 4，
+正文说 Head 0。是排版不一致，不影响论证。）
+
+** 第 6 段：4.2 Salience 分数——从 logit 误差到 A_d = I_d * S_d [骨]
+
+*** 翻译
+
+直译（信）：
+#+begin_quote
+原文："When K is quantized to K~, the error in the pre-softmax attention scores ... E_attn = Q(K - K~)^T."
+—— 当 K 被量化为 K~ 时，softmax 之前的 attention 分数误差为 E_attn = Q(K - K~)^T。（式 4）
+
+原文："E_{i,j} = sum_{d=1}^{D} Q_{i,d} * eps_{j,d}." —— 第 i 个 query 与第 j 个 key 之间的 logit 误差，
+是各通道"query 分量 x key 量化噪声"之和。（式 5）
+
+原文："we aim to identify and preserve channels with the highest expected magnitude of error contribution,
+E[|Q_{i,d} * eps_{j,d}|]. We approximate this expectation as the product of their individual expected
+magnitudes: E[|Q_{i,d}|] * E[|eps_{j,d}|]." —— 我们要找出并保留"误差贡献期望幅值"最大的通道。
+我们把这个期望近似为两者各自期望幅值的乘积。
+
+原文：Importance：I_d = (1/L_q) sum_i |Q_{i,d}|（式 6）；Sensitivity：S_d = (max(k_d) - min(k_d)) / (2^B - 1)（式 7），
+"where k_d represents the vector of key values in channel d across the current tokens"；
+Salience：A_d = I_d * S_d（式 8）。
+#+end_quote
+
+意译（达）：logit 误差是 D 个小项的和，每项是"query 在这个通道上有多大"乘"key 在这个通道上错了多少"。
+要保护的就是期望贡献最大的那些项。后者不知道，但有上界 s/2，于是用 scale S_d 代替；前者用最近一段
+query 的平均绝对值 I_d 代替。两者相乘得 A_d。
+
+*** 点睛
+
+把这一步"变形"一下就看清它在做什么：如果所有通道的 query 幅值都一样（I_d 为常数），A_d 退化成 S_d，
+MixKVQ 就变回"按 scale 分位"的旧方法——也就是附录 E 的 error-only 消融。所以 I_d 是唯一的新东西，
+它的作用是给 S_d 重新加权。
+
+另外，式 7 里的 B 是哪个位宽？对所有通道同一个 B 的话，(2^B - 1) 只是一个全局常数，不影响排序，
+但会影响阈值的绝对数值。论文没写清 S_d 是用 2 bit 还是 4 bit 算的，也没写 S_d 是按整个 R 块还是按
+group G = 32 算的。
+
+*** 结构标注
+
+全文唯一的"推导"；它决定了方法的全部数学内容。
+
+*** 注疏（对手·逆光）
+
+最强的反对来自两处近似：
+(1) *独立性*：E|Q eps| ~ E|Q| E|eps| 要求 query 幅值与 key 误差统计独立。RoPE 后的 query 和 key 在
+同一对旋转维度上同频变化，未必独立；论文没检验。
+(2) *用过去的 query 代表将来的 query*：key 块一旦被量化，位宽就定了。之后的 query 如果开始看重别的通道，
+已丢失的精度回不来。附录 D.1 承认"channel salience 常因局部注意力而短暂波动"，用 R 个 token 的延迟窗口
+做"稳定化"，但没有量化这种漂移有多大。
+另外，误差只算到 softmax 之前：softmax 对大 logit 的差更敏感，且 E_{i,j} 中各通道误差可正可负、相互抵消，
+"期望绝对值之和"是一个偏保守的代理。
+
+*** 碰撞
+
+问：作者这段最想让你接受的点是什么？
+—— "I_d * S_d 比 S_d 更能挑出该保的通道"。经验上有消融支持（第 10 段：AIME 上 +6.67 分）；
+理论上只是一个一阶、独立性假设下的启发式，作者自己也称之为"heuristic metric"，这是诚实的。
+
+** 第 7 段：4.2 三档位宽与阈值 [骨]
+
+*** 翻译
+
+直译（信）：
+#+begin_quote
+原文："the most critical channels are retained in full precision (BF16). Simultaneously, to maximize
+compression, we quantize moderately critical channels to UINT4 and aggressively compress non-critical
+channels to UINT2. Formally, we introduce two thresholds, tau_BF16 and tau_UINT4..." —— 最关键的通道
+保留全精度（BF16）；同时为了最大化压缩，中等关键的通道量化到 UINT4，非关键通道激进地压到 UINT2。
+形式上我们引入两个阈值 tau_BF16 与 tau_UINT4。
+
+规则：A_d > tau_BF16 -> BF16；tau_UINT4 < A_d <= tau_BF16 -> UINT4；A_d <= tau_UINT4 -> UINT2。
+（HTML 版里 UINT4 那一条被截断，按上下文补全。）
+#+end_quote
+
+意译（达）：分数最高的通道不量化，次一档给 4 位，其余 2 位。阈值是*绝对值*，不是"前 k% 通道"——所以
+每层、每个 head、每个 R 块里落进各档的通道数会变，平均位宽是结果而不是硬约束。
+
+*** 点睛：阈值从哪来（附录 C）
+
+- 用 Optuna 的 TPE 采样器，在 [0.1, 2.0] 里对 (tau_BF16, tau_INT4) 联合搜索，跑 30 个 trial；
+  两个目标：GSM8K 准确率最大、有效位宽 B_eff = (1/N) sum b_i（b_i in {16, 4, 2}）最小；
+  从 Pareto 前沿上挑"位宽低于某上限时准确率最高"的点。
+- 选出的阈值：
+#+begin_example
+  模型            tau_BF16   tau_INT4   有效位宽
+  R1-Llama-8B     1.44       0.79       2.7
+  R1-Qwen-7B      0.63       0.41       3.4
+  R1-Qwen-14B     1.52       1.60       2.3
+  R1-Qwen-32B     1.85       1.58       2.3
+#+end_example
+- 注意 R1-Qwen-14B 的 tau_BF16 (1.52) < tau_INT4 (1.60)：按第 7 段的规则，UINT4 那档的区间是空的，
+  14B 实际只有 BF16 / UINT2 两档（除非实现里另有处理，论文未说明）。
+- "位宽低于某上限"的上限具体是多少，论文没给。
+
+用有效位宽反推一下（我的估算，不是论文的数字）：若 2.7 bit 只算 key 通道，则 16 p16 + 4 p4 + 2 p2 = 2.7，
+在没有 UINT4 时 BF16 通道约占 5%；全部多出的预算给 UINT4 时约 35% 通道为 4 bit。若 2.7 是 K、V 平均且 V 固定 2 bit，
+则 key 平均约 3.4 bit。论文式 17 的 N 是"channels"，似乎只指 key；但附录 F 又把 R1-Qwen-7B 的 3.4 bit
+说成"KV cache 从 16 bit 压到 3.4 bit、节省 79% 以上"（1 - 3.4/16 = 78.75%，对不太上"超过 79%"），
+像是把它当整个 KV 的位宽。*口径不清*，而且 scale / zero-point、稀疏 BF16 通道的索引、R 个 token 的 BF16 buffer
+是否计入，论文都没说。
+
+*** 结构标注
+
+方法的第二半：分数 -> 位宽的映射，以及一个隐藏的逐模型调参步骤。
+
+*** 碰撞
+
+问：这和结语里"plug-and-play ... without the need for any tuning"矛盾吗？
+—— 部分矛盾。不需要训练、不需要梯度，这一点成立；但每个模型要在 GSM8K 上跑 30 次带推理的评测来定阈值，
+这是一次标定（calibration），而且标定集（GSM8K）与评测集（AIME、MATH 等数学题）同属数学推理，
+存在领域贴近的嫌疑。要说"免调参"，至少要说清这 30 个 trial 的成本和对标定集的敏感性——论文都没给。
+
+** 第 8 段：4.2 工作流 + 附录 D——解码时到底做什么 [骨]
+
+*** 翻译
+
+直译（信）：
+#+begin_quote
+原文："A buffer of size R stores tokens in full precision until the buffer size is reached, after which
+they are group quantized. For the Key cache, the parameters I_d and S_d are updated periodically (every
+R tokens). During this update, I_d is derived by averaging the absolute magnitudes of Query activations
+within the current window." —— 一个大小为 R 的缓冲区以全精度存放 token，满了之后再做分组量化。
+对 key cache，I_d 和 S_d 周期性更新（每 R 个 token 一次）；更新时 I_d 取当前窗口内 query 激活绝对值的平均。
+
+原文（附录 D.2）："we maintain a running accumulator of query magnitudes within the cache. At each
+decoding step, the magnitude of the current query token is added to this accumulator." —— 我们在 cache
+中维护一个 query 幅值的累加器，每个解码步把当前 query token 的幅值加进去。
+
+原文（附录 D）："For models employing Grouped Query Attention (GQA), importance scores are computed at
+the KV head group level ... we aggregate query magnitudes from all query heads corresponding to a shared
+KV head." —— 对 GQA 模型，importance 在 KV head 组的粒度上计算：把共享同一个 KV head 的所有 query head
+的幅值聚合起来。
+
+原文（附录 D.2）："importance scores are calculated after applying rotary embeddings to the query and key
+states." —— importance 分数在对 query 和 key 施加旋转位置编码（RoPE）之后计算。
+#+end_quote
+
+意译（达）：把它当成一条流水线读：
+
+#+begin_example
+  每个解码步:
+    新 token 的 K, V  --> 追加到 BF16 residual buffer (长度 < R)
+    新 token 的 |Q|   --> 加进 query 幅值累加器 (按 KV head 组聚合, post-RoPE)
+    attention = Q x [ 已量化 K (UINT2/UINT4 反量化) + 稀疏 BF16 outlier 通道 + buffer 里的 BF16 K ]
+
+  buffer 满 R 个 token 时 (lazy update):
+    S_d  = 这 R 个 key 在通道 d 上的 (max - min)/(2^B - 1)
+    I_d  = 累加器给出的 query 通道 d 平均幅值
+    A_d  = I_d * S_d  -> 两阈值 -> 每个通道 BF16 / UINT4 / UINT2
+    K 块: 逐通道、按 group G 打包; BF16 通道放入稀疏 outlier 存储
+    V 块: 逐 token 2 bit
+    buffer 清空
+#+end_example
+
+*** 点睛
+
+"lazy update"有两个作用，作者都写了：把 channel selection、outlier 抽取、bit packing 的开销摊到 R 步上；
+同时让刚生成的 token 在 buffer 里多待一会儿，等它们的 query 统计稳定了再定位宽。实验统一 G = 32、R = 128。
+
+两处不清楚：(1) I_d 是"当前窗口内平均"（4.2 节）还是"全历史累加"（附录 D.2），两处说法不一致；
+(2) prefill 阶段的长 prompt 怎么分块、I_d 用哪些 query，正文说放在附录 D，但附录 D 没有专门讲 prefill。
+消融里还出现了"sink length 32"（保留前 32 个 attention sink token 不量化？），方法描述里没交代。
+
+*** 结构标注
+
+运行时设计；决定开销和"query-aware"在时间上的含义。
+
+*** 碰撞
+
+问：每个 R 块的位宽是各自独立定的，这意味着什么？
+—— 同一个通道在不同的 token 块里可以有不同位宽，所以 key cache 是"块 x 通道"的混合精度拼图。
+好处是能跟上分布漂移；代价是 attention kernel 要能在一个 head 里同时处理三种格式加一个稀疏 BF16 结构。
+论文没有描述这个 kernel（是否自定义 CUDA / Triton，是否融合反量化），这直接关系到第 11 段吞吐数字的可解释性。
+
+** 第 9 段：5.1-5.2 主实验（表 3）[肌]（流读）
+
+设置：DeepSeek-R1-Distill-Llama-8B、-Qwen-14B、-Qwen-32B（附录 G 另有 -Qwen-7B）；单卡 A800 80GB；
+温度 0.6、top-p 0.95；pass@1；所有方法统一 G = 32、R = 128。基线：KIVI（KV4 / KV2）、KVQuant（KV4 / KV2）、
+RotateKV（KV4）、KVTuner（混合精度，C 后为平均位宽）。主表未写最大生成长度（附录表 8 为 32,768）；
+每题采样次数未写。
+
+#+begin_example
+  模型 (平均分)            BF16   KIVI-4  KIVI-2  KVQ-4  KVQ-2  Rot-4  KVTuner        MixKVQ
+  R1-Llama-8B             53.77  49.16   43.11   49.12  9.64   49.45  49.02 (C3.25)  51.89 (C2.7)
+  R1-Qwen-14B             64.73  61.39   55.41   60.02  11.88  61.73  55.40 (C2.90)  63.10 (C2.3)
+  R1-Qwen-32B             67.84  63.83   58.89   63.66  23.48  64.51  61.11 (C2.91)  66.04 (C2.3)
+  R1-Qwen-7B (附录 G)     52.06  47.37   41.61   45.40  17.68  45.25  44.20 (C3.92)  48.49 (C3.4)
+#+end_example
+
+要点：
+- MixKVQ 在 2.3-3.4 bit 下的平均分，四个模型都高于所有 4 bit 基线；离 BF16 差 1.6-3.6 分（32B 差 1.80，14B 差 1.63，
+  8B 差 1.88，7B 差 3.57）。
+- KVQuant-KV2 在推理上崩掉（AIME 全为 0）。
+- 单项几乎处处最好，例外：R1-Qwen-14B 的 MATH 500 与 R1-Qwen-32B 的 GPQA 与 RotateKV-KV4 打平
+  （92.40、60.10）；R1-Qwen-7B 的 LiveCodeBench MixKVQ 20.33 低于 KIVI-KV4 的 20.88。
+- AIME 2024-2025 共 60 题，1 题 = 1.67 分；R1-Llama-8B 上 MixKVQ 40.00 vs KIVI-4 35.00 是 3 题之差。
+  论文没有报告多次采样的方差。
+
+以上在支持第 1 段"接近 BF16、优于现有低比特方法"。
+
+** 第 10 段：5.3 LongBench（表 4）+ 附录 E 消融 [肌]（流读）
+
+LongBench（9 个子任务），Mistral-7B-Instruct-v0.3 与 Llama-3.1-8B-Instruct，MixKVQ 用 C2.7：
+
+#+begin_example
+  模型          BF16   KVQuant-4/2   KIVI-4/2      SKVQ-4/2      RotateKV-4/2    MixKVQ C2.7
+  Mistral-7B    53.84  52.43/49.94   52.75/51.10   52.37/49.95   49.73/28.85     53.68
+  Llama-3.1-8B  54.00  52.30/47.90   52.68/50.72   52.54/49.95   52.89/18.89     53.71
+#+end_example
+
+- 这里的基线换成了 SKVQ，没有 KVTuner；RotateKV 在 2 bit 下崩掉（18.89 / 28.85）。
+- 这两个模型的阈值没有在附录 C 中给出，不知道是否也做了 Optuna 搜索。
+
+附录 E 消融（表 5、表 6）：
+- group size（Llama2-13B-chat，R = 128，sink 32）：G = 32/64/128 时 PPL 7.05 / 7.10 / 7.12（数据集未注明）。
+  正文写"PPL decreases with group sizes"，但数字是随 group 变大而*上升*，文字说反了。
+- residual length（G = 32）：R = 32/64/96/128/256 时 PPL 7.09 / 7.04 / 7.03 / 7.05 / 7.03，无一致规律。
+- 去掉 query 项（error-only，A_d = S_d）：AIME 2024-2025 上 R1-Qwen-14B 53.33 -> 60.00，R1-Llama-8B 33.33 -> 40.00，
+  各差 4 题；两个版本是否同一有效位宽，文中没说。
+
+以上在支持第 6 段"I_d 不可缺"。
+
+** 第 11 段：5.4 效率（图 5）+ 附录 F 开销 [肌]（流读）
+
+- 设置：Llama2-13B-chat，ShareGPT 合成负载，"按 vLLM 评测设定"；把 batch 推到显存饱和；对比 FP16 基线；
+  MixKVQ 取 R = 32 和 128 两种。
+- 结果：相近峰值显存下，batch 最多 2.25 倍，吞吐 2.63-2.81 倍。
+- 没有：与 KIVI / KVQuant 等量化基线的吞吐对比；单请求的每 token 解码延迟；prefill 延迟；使用的 kernel 实现；
+  MixKVQ 在该模型上的阈值和有效位宽。作者在局限里承认"tensor transformation 的计算开销仍不可忽略"、
+  尚未集成进 vLLM、prefill 阶段的瓶颈未充分研究、不覆盖 MLA。
+- 附录 F（表 7，R1-Qwen-7B）：每层时间占比 channel selection 2.17%（3.13% 的解码步会调用）、attention 64.62%、
+  MLP 33.21%。3.13% = 1/32，看起来对应每 32 步触发一次（即 R = 32），但论文没注明这里用的 R。
+
+以上在支持"开销小、吞吐高"，但证据只有对 FP16 的一组对比。
+
+** 第 12 段：结语与局限 [筋]
+
+作者复述"二因素分配、key 逐通道混合精度、value 逐 token"，并称"without the need for any tuning"；
+局限列了三条：运行时转换开销、不含 MLA、prefill 未充分研究。附录 B 用热图说明 KVTuner 的失败：
+它按层静态挑"不敏感层"整体做 K2V2，而这些层里仍有难量化的 outlier 维度。
+
+* 全文复盘
+
+** 理解轨迹
+
+- 摘要（骨）：二因素选通道 —— 通过，"query 相关性怎么估"打星号
+- 引言旧路（骨）：固定精度怕 outlier、混合精度挑错对象 —— 通过；具名对手里真正"按 scale 分通道"的并不明确
+- 4.1 诊断（骨）：key 比 value 重要（表 2）强通过；r = 0.16 只证明两信号不同，不证明乘积是对的组合
+- 4.2 A_d（骨）：推导接受，但它是独立性 + "过去 query 代表未来 query"两层近似下的启发式
+- 三档阈值（骨）：皱眉——阈值是逐模型在 GSM8K 上搜出来的；14B 的阈值让 UINT4 档为空；有效位宽口径不清
+- 运行时（骨）：lazy update 合理；I_d 的时间窗口两处说法不一；kernel 未描述
+- 实验（肌）：精度数字一致地好；效率只对 FP16，且无延迟数字
+
+读者的皱眉点集中在一条缝上：*"query-aware"其实是"用已经过去的 query 去猜将来的 query"，而且阈值是按模型
+标定的*。精度结果说明这个猜法在 R1-Distill 系列的数学/代码推理上够用，但它离"免调参、即插即用"还差一次
+标定成本和一个跨领域的稳健性检验。
+
+** 读后一句话
+
+对作者说：A_d = I_d * S_d 这一步很朴素但有用，消融也站得住；请把有效位宽的口径（是否含 V、scale/zero、稀疏索引、
+BF16 buffer）写清楚，并给出在非 GSM8K 标定集上搜阈值、或用"固定比例"代替绝对阈值时的结果——不然"C2.3"这个数和
+"tuning-free"这个词都没法被别人复现或比较。
+
+（层级自评：L2，有判断，并带出两个具体的实验诉求。）
+
+** 终局问题
+
+key 块的位宽在它离开 buffer 那一刻就定了，之后几千个 token 的 query 再也改不了它。长 CoT 恰恰是"后面的推理会
+回头看前面某一步"的场景——那么，被压成 UINT2 的旧 key 通道，在后来某个 query 突然看重它时，误差会不会正好落在
+最要命的那一步上？如果会，"query-aware"该不该反过来设计成"可升级"的：先存残差或更高精度的副本在慢速内存里，
+等 query 统计证明它重要时再取回？
+
+** 术语表
+
+| 英文 | 中文 | 本文含义 | 位置 |
+|------+------+----------+------|
+| KV cache | 键值缓存 | 解码时保存的历史 key / value，随长度线性增长 | 1 / 3.1 |
+| asymmetric quantization | 非对称量化 | z = min，s = (max - min)/(2^B - 1)，误差 <= s/2 | 3.2 / 附录 A |
+| per-channel key / per-token value | key 逐通道、value 逐 token | KIVI 以来的布局：key 每个通道一组 scale，value 每个 token 一组 | 1 / 4.2 |
+| outlier channel | 离群通道 | key 中幅值远大于其他通道的少数维度，撑大 scale | 4.1 |
+| fixed-precision | 固定精度 | 整个 cache 同一位宽（KIVI、KVQuant、SKVQ、RotateKV） | 1 / 4.1 |
+| mixed-precision | 混合精度 | 不同层/通道不同位宽（KVTuner 按层；本文按 key 通道） | 1 / 4.1 |
+| importance score I_d | 重要性分数 | query 通道 d 的平均绝对幅值 | 式 6 |
+| sensitivity score S_d | 敏感度分数 | key 通道 d 的量化 scale，代表误差上界 | 式 7 |
+| salience score A_d | 显著性分数 | I_d * S_d，决定通道位宽 | 式 8 |
+| tau_BF16 / tau_UINT4 | 两个阈值 | A_d 的绝对阈值，划分 BF16 / UINT4 / UINT2 三档 | 4.2 / 附录 C |
+| effective bit-width B_eff | 有效位宽 | 各通道位宽的平均；表中 "C2.7" 等 | 附录 C |
+| residual buffer R | 残差缓冲区 | 最近 R 个 token 以 BF16 存放，满后统一量化 | 4.2 / 附录 D.1 |
+| lazy update | 惰性更新 | 每 R 步才做一次通道选择与打包，摊开销 + 稳定统计 | 附录 D.1 |
+| sparse outlier storage | 稀疏离群存储 | BF16 通道以稀疏格式单独存放（格式未说明） | 附录 D |
+| GQA | 分组查询注意力 | 多个 query head 共享一个 KV head；I_d 在组内聚合 | 附录 D |
+
+** 下一步线索
+
+- 想看"key 逐通道、value 逐 token"这套布局的来源和 2 bit 的极限：KIVI（Liu et al., ICML 2024），
+  重点看它为何把最近 R 个 token 留成全精度——MixKVQ 的 residual buffer 直接继承自这里。
+- 想看最直接的对手：KVTuner（Li et al., ICML 2025）的逐层敏感度搜索，与本文附录 B 的失败案例对照；
+  再看 PM-KVQ（Liu et al., 2025b，"progressive mixed-precision KV cache quantization for long-CoT LLMs"）——
+  同样瞄准长 CoT，但沿时间/层做渐进降位宽，是 MixKVQ 没有拿来做实验对比的那条路。
+- 想看"另一侧幅值 x 本侧误差"的显著性原型：AWQ（Lin et al., MLSys 2024）用激活幅值挑权重通道；
+  把它的 s-search 与本文的 I_d * S_d 并排读，可以想清楚 MixKVQ 为什么没有做"缩放迁移"而是直接留 BF16。
+- 想动手：本仓库 interpretations/SealKV-2612.02036 也是低比特 KV 压缩，可对照它的位宽口径与 kernel 实测；若自己复现，先在一个 R1-Distill 模型上把 I_d 与 S_d 在各层的相关系数都画出来，
+  验证图 3 的 r = 0.16 是不是只在 layer 0 成立。

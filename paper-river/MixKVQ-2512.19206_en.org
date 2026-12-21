@@ -1,0 +1,344 @@
+#+title:      MixKVQ: Query-Aware Mixed-Precision KV Cache Quantization for Long-Context Reasoning
+#+date:       [2026-12-21 Mon 02:42]
+#+filetags:   :paper:river:quantization:kvcache:llm:
+#+identifier: 20261221T024220
+#+source:     https://arxiv.org/abs/2512.19206
+#+authors:    Tao Zhang, Ziqian Zeng, Hao Peng, Huiping Zhuang, Cen Chen (SCUT / Beihang / Pazhou Lab)
+#+venue:      ACL 2026 long (2026.acl-long.326; arXiv v1 2025-12-22, CC-BY 4.0)
+
+* The River's Question
+
+Every time a large model generates a token, it re-reads the "notes" for every earlier token (the keys and values, together called the KV cache). A reasoning model can think for tens of thousands of tokens, so the notes keep piling up. The paper's example: Qwen2.5-32B with batch 64 and 32K length needs about 512 GB of KV cache, 8.59x the size of the model weights.
+
+The most direct fix is to write the notes more "sloppily": compress them from 16 bits to 2 bits. The difficulty is that a few columns (channels) of the notes hold unusually large numbers. If one ruler measures every number, the ruler has to stretch to fit those few large values, and everything else falls into a handful of coarse bins. So every generation on this river has been answering the same question:
+
+*With a limited bit budget, which values deserve to be written more precisely?*
+
+The first answer was "the columns with big numbers", because they are the hardest to quantize. MixKVQ's answer is that "how hard is it to quantize" is not enough; you also have to ask "is anyone reading it". Each key column is eventually multiplied by the same column of the query. If the query is nearly zero in that column, it does not matter how badly that key column is quantized: the attention score barely changes. So MixKVQ scores each column by "how large the query is in that column on average x the quantization step size of that key column". The highest-scoring columns stay in BF16, the middle ones get INT4, and the rest are squeezed to INT2.
+
+* Lineage Map
+
+#+begin_example
+Note: the trunk is the line "which values deserve high precision", running
+      from outlier channels in weights/activations to channel-level
+      mixed precision in the KV cache.
+      [verified]  = explicitly cited and discussed in the downstream paper's
+                    text (the parenthesis says which paper's text);
+      [inferred]  = this note's reading of the relationship; the original
+                    does not say so or does not cite it.
+
+[2022.08] Dettmers et al. - LLM.int8()                    [verified: cited in KVQuant]
+  |
+  | Problem: models above 6.7B develop a few "outlier dimensions" in the
+  |          activations, large enough that 8-bit quantization collapses
+  | Fix:     mixed-precision decomposition: the few outlier columns run in
+  |          FP16, the rest in INT8
+  | New pit: "outlier" is judged only by "is the value large"; designed for
+  |          weight x activation matmuls, not for the KV cache
+  v
+[2022.11 / 2023.06] Xiao et al. - SmoothQuant / Lin et al. - AWQ  [verified: cited in KIVI]
+  |                  (SpQR / SqueezeLLM "dense + sparse" split [verified: cited in KVQuant])
+  |
+  | Problem: outliers sit in a few "fixed channels"; mixed-precision matmuls
+  |          are irregular on hardware
+  | Fix:     SmoothQuant moves activation difficulty, per channel, into weights;
+  |          AWQ: whether a weight channel matters depends on how large the
+  |          activation it is multiplied by is -> protect the 1% of weight
+  |          channels "read by large activations"
+  | New pit: built for weight quantization; the KV cache grows during
+  |          generation and cannot be calibrated offline
+  |          (the LLM.int8 -> SmoothQuant/AWQ citation link was not checked
+  |          verbatim here [inferred])
+  v
+[2024.01-02] Hooper et al. - KVQuant  /  Liu et al. - KIVI         [verified: MixKVQ text]
+  |                     (SKVQ, 2024, belongs to the same school)   [verified: MixKVQ text]
+  |
+  | Problem: keys in the KV cache have a few fixed outlier channels; values do not
+  | Fix:     quantize keys per channel and values per token; keep the most
+  |          recent R tokens in full precision; KVQuant additionally pulls out
+  |          outlier values per vector and stores them sparsely in FP16
+  | New pit: every channel gets the same bit-width (MixKVQ's critique: at 2
+  |          bits the outlier channels cannot cope)
+  v
+[2025.02 / 2025.05] Li et al. - KVTuner (ICML 2025)                 [verified: MixKVQ text]
+  |                  Liu et al. - PM-KVQ; Chen et al. - MixQ (SC24)  [verified: MixKVQ text]
+  |
+  | Problem: layers differ in quantization sensitivity; a uniform bit-width
+  |          wastes bits
+  | Fix:     offline search of each layer's (K,V) bit-width pair on calibration
+  |          data; PM-KVQ lowers precision progressively per block;
+  |          channel-level heuristics give more bits to channels with
+  |          "large quantization error / large scale"
+  | New pit (MixKVQ's critique): (a) layer-level is static; a layer judged
+  |          "unimportant" is quantized to K2V2 wholesale, yet it still has
+  |          hard-to-quantize channels (Appendix B); (b) allocating by error
+  |          size wastes bits on channels with "large error that the query
+  |          does not read"
+  v
+[2025.12 / ACL 2026] Zhang et al. - MixKVQ  (this paper)
+  |
+  | Problem: large quantization error != large impact on attention scores
+  | Fix:     score A_d = I_d x S_d
+  |          I_d = mean absolute value of query column d (who is reading),
+  |          S_d = quantization step of key column d (how hard to quantize);
+  |          two thresholds split channels into BF16 / INT4 / INT2;
+  |          values uniformly INT2, per token; scores refreshed every R=128 tokens
+  | New pit: thresholds must be searched per model on GSM8K (Optuna, 30
+  |          trials); channels scored independently; not fused into vLLM
+  |          kernels; MLA not supported
+  v
+[2026.05-11] Follow-ups: RateQuant / ReadKV / CoMixKV (cite MixKVQ)   [verified]
+                         PN-Mix (does not cite it, but nearly the same scoring idea) [inferred]
+
+------------------------------------------------------------------------
+Tributary 1 (concurrent channel-level mixed precision, not cited by MixKVQ): [inferred]
+   [2025.11] Kitty: boost ~25% of channels with large mean key magnitude
+             to INT4, rest INT2
+   [2026.04] ChanMix (ICLR 2026): offline calibration, four tiers 4/3/2/1 bit
+   Both look only at keys; MixKVQ's difference is bringing the query in.
+
+Tributary 2 (earlier work that used the query to pick key channels, not cited
+             by MixKVQ):                                          [inferred]
+   [2023.12] SparQ Attention: approximates attention using the query's
+             largest-magnitude dimensions
+   [2024.07] ThinK: prunes key channels by each channel's query x key contribution
+   These two "drop/skip"; MixKVQ "lowers precision". The query view in the
+   score is the same.
+
+Tributary 3 (another way to handle outlier channels: rotation):  [verified: MixKVQ text]
+   QuaRot (2024) -> RotateKV (2025): rotate first to spread outliers, then
+   quantize uniformly; MixKVQ uses RotateKV as its 4-bit baseline.
+#+end_example
+
+Depth: counting back from MixKVQ along the trunk, KVTuner -> KIVI/KVQuant -> SmoothQuant/AWQ (plus SpQR/SqueezeLLM) -> LLM.int8(), that is 4 layers. Before that is general quantization literature, no longer on the same line as "which values deserve high precision", so the trace stops at LLM.int8().
+
+* The Evolution Story
+
+** 2022 | LLM.int8(): A few columns are huge, so give them special treatment
+
+*** What problem it saw
+
+Compressing a model from 16 bits to 8 bits was fine for small models but suddenly broke above 6.7B. The cause was a few "outlier dimensions" in the activations: most values sit between -1 and 1, while a few columns reach 60 or more. Measure 1 and 60 with the same ruler and everything near 1 lands in the same bin.
+
+*** Its solution
+
+Split the matrix multiply in two: pull the few outlier dimensions out and compute them in FP16, compute the remaining 99% in INT8, then add the results. This is the earliest form of "mixed precision" in LLM quantization: *store most numbers cheaply, store the few troublesome ones a bit more expensively*.
+
+*** Why it works (and where it planted a new pit)
+
+Outlier dimensions are few and their positions are fairly stable, so the extra FP16 is cheap. But its criterion for "who deserves protection" is just one thing: is the value large. That criterion was carried along for years until MixKVQ questioned it. It was also designed for "weight x activation"; at that time nobody treated the KV cache as the main object to compress.
+
+** 2022-23 | SmoothQuant / AWQ: Outliers live in fixed channels, and importance depends on "who multiplies it"
+
+*** What problem it saw
+
+The split matmul of LLM.int8() is irregular on GPUs and does not run fast. People also noticed that outliers always sit in the same few channels, a structure that can be exploited.
+
+*** Its solution
+
+- *SmoothQuant*: since some activation channels are hard to quantize while weights are easy, "move" each channel's difficulty proportionally from the activations into the weights, and run both in INT8.
+- *AWQ*: pick what to protect in weight quantization. Its key observation: whether a weight channel matters is not about its own size but about *how large the activation it is multiplied by is*. The 1% of channels with large activations amplify quantization error, so they are protected.
+
+*** Why it works (and where it planted a new pit)
+
+AWQ's point is worth remembering: *how big an error is only counts after you multiply it by whoever reads it*. What MixKVQ does on the KV cache is essentially move this sentence from "weight x activation" to "key x query": AWQ scores weight channels by the activation, MixKVQ scores key channels by the query. MixKVQ does not cite AWQ; this analogy is this note's [inferred].
+
+The pit: these methods are offline. They gather statistics on calibration data and then freeze them. The KV cache is different: it grows during generation and differs for every request.
+
+** 2024 | KVQuant / KIVI: Quantize keys by column, values by row
+
+*** What problem it saw
+
+Once people started compressing the KV cache, keys and values turned out to behave completely differently. KIVI's text says that keys have a few fixed channels with very large values, consistent with what SmoothQuant and AWQ saw in activations, while values show no obvious outlier pattern. Earlier, FlexGen applied the same 4-bit group-wise quantization to both keys and values without distinguishing them; if you group along the token direction, the key outlier channels stretch every token's ruler.
+
+*** Its solution
+
+Group along the direction of the outliers: keys per channel (one ruler per column, so an outlier channel only stretches its own ruler), values per token. Keep the most recent R tokens in full precision and quantize them once enough have accumulated. KVQuant goes one step further: it pulls out the few outlier numbers in each vector and stores them sparsely in FP16 (this "dense + sparse" split comes from the same group's SqueezeLLM, as KVQuant states).
+
+*** Why it works (and where it planted a new pit)
+
+With per-channel quantization, outlier channels no longer hurt the other channels, and 2 bits is already usable on ordinary tasks. But every channel still gets the same bit-width. MixKVQ exposed this on reasoning tasks: on DeepSeek-R1-Distill-Qwen-32B, KIVI-2bit drops the average accuracy from 67.84% (BF16) to 58.89%. Table 1 shows an AIME problem where KIVI-2bit turns 40/13 into 30/13 midway through the derivation, and the final answer goes from 468 to 429. In a long reasoning chain, one wrong intermediate number wastes the entire rest of the chain.
+
+So the question became: with the same total number of bits, can we avoid splitting them evenly?
+
+** 2025 | KVTuner / PM-KVQ: Split unevenly, but by "layer" and by "error"
+
+*** What problem it saw
+
+Layers differ widely in quantization sensitivity. Some layers are fine at 2 bits, others cannot even take 4 bits. A uniform bit-width wastes bits on insensitive layers.
+
+*** Its solution
+
+- *KVTuner* (ICML 2025): an offline search on calibration data for each layer's (K bit-width, V bit-width) pair, finding the Pareto optimum between accuracy and memory; its text also observes that keys are more sensitive than values.
+- *PM-KVQ*: for long CoT, lowers stored precision progressively per Transformer block.
+- Channel-level heuristics (MixKVQ names MixQ among others): whichever channel has a large scale and large quantization error gets more bits.
+
+*** Why it works (and where it planted a new pit)
+
+MixKVQ points out two flaws:
+
+1. *Layers are too coarse, and static*. Appendix B plots layers that KVTuner judged "unimportant" and quantized to K2V2 wholesale; they still contain a few outlier channels, and cutting the whole layer down loses the information in those channels.
+2. *Allocating by error can put bits in the wrong place*. A channel with large quantization error does not necessarily have a large impact on attention scores. MixKVQ measured, on layer 0 of Qwen2.5-14B, each channel's mean query magnitude and key scale: their Pearson correlation is only 0.16. In other words, channels with large scale are often not read much by the query. Scale also has poor discriminative power on its own: in Head 0, 80% of channel scales are packed into the narrow range [2.80, 4.46].
+
+** 2025.12 | MixKVQ: Multiply the error by "who is reading"
+
+*** What problem it saw
+
+The real goal of KV quantization is not "store the keys accurately" but "compute the attention scores accurately". Earlier methods used "small key quantization error" as a proxy for "accurate attention", and that proxy is no longer good enough in extreme settings like long reasoning at 2 bits.
+
+*** Its solution
+
+Start from the error in the attention scores. After the keys are quantized, the score error between query i and key j is the sum over channels of "query value x key quantization error":
+
+  E_ij = sum_d Q_id * eps_jd
+
+The channels worth protecting are those where the expectation of |Q_id * eps_jd| is largest. MixKVQ approximates this expectation as the product of two terms:
+
+- I_d (importance): the mean absolute value of query column d over the sequence, i.e., how much this column is being read;
+- S_d (sensitivity): the quantization step of key column d, (max-min)/(2^B-1), with error bounded by S_d/2, i.e., how hard this column is to quantize.
+
+Score A_d = I_d x S_d. Two thresholds split the channels into three tiers: the highest-scoring stay in BF16 (stored in a sparse format), the middle ones get INT4, the rest INT2. Values are uniformly INT2, quantized per token.
+
+If you replace I_d in MixKVQ's score with the constant 1, you fall back to the old "allocate by scale size" approach (the error-only baseline in Appendix E); collapse the three tiers into one and you fall back to KIVI.
+
+Engineering details: the most recent R=128 tokens stay in full precision and are quantized and re-scored together once the buffer fills ("lazy update"), which both amortizes the cost and avoids unstable query statistics on the newest tokens; query magnitudes are maintained online with an accumulator; under GQA the magnitudes of all query heads sharing a KV head are combined; scoring is done after RoPE.
+
+*** Why it works (and where it planted a new pit)
+
+Results (self-reported, with group size 32 and R=128 for all methods): on DeepSeek-R1-Distill-Qwen-32B, an average of 2.3 bits reaches 66.04%, versus 67.84% for BF16, 64.51% for 4-bit RotateKV and 58.89% for 2-bit KIVI. On LongBench, Mistral-7B and Llama-3.1-8B at 2.7 bits are close to BF16. For efficiency, on Llama2-13B at the same memory as FP16, batch size is 2.25x larger and throughput 2.63-2.81x higher; channel selection takes 2.17% of per-layer time.
+
+Pits left behind:
+
+1. *"Tuning-free" comes with a condition*. The main text calls it plug-and-play with no tuning, but the two thresholds are set per model by 30 Optuna trials on GSM8K (Appendix C), and they vary a lot across models: R1-Llama-8B lands at 2.7 bits, R1-Qwen-7B needs 3.4 bits, 14B/32B use 2.3 bits.
+2. *Comparisons are not at equal bit-width*. MixKVQ uses 2.3-2.7 bits, KIVI/KVQuant use exactly 2 or 4 bits, KVTuner uses 2.9-3.25 bits. Against KVTuner, MixKVQ uses fewer bits and still wins, which favors it; against KIVI-2bit it spends 0.3-0.7 more bits.
+3. *Channels are scored independently*. Splitting the expectation into a product implicitly assumes the query and the error are independent; RoPE rotates adjacent channel pairs together, and per-channel scoring does not exploit that (PN-Mix later cuts in exactly here).
+4. *The systems side is unfinished*. The authors themselves write that it is not integrated into vLLM, that tensor transformation overhead is "non-negligible", that MLA is not supported, and that prefill-stage overhead is not fully analyzed. Three precisions mixed together, plus sparse BF16 storage, force kernels to handle an irregular layout. [inferred: Kitty solved a similar problem by "splitting INT4 into two INT2s"; MixKVQ does not discuss it]
+
+* Frontier Extensions
+
+As of 2026-12-21, I found 3 follow-up papers that explicitly cite MixKVQ (RateQuant, ReadKV, CoMixKV). All of them mention it only in related work or a comparison table; *none of them runs MixKVQ as an experimental baseline* (I searched the full arXiv HTML of all three for "MixKVQ" and the corresponding citation keys). One more paper, PN-Mix, does not cite MixKVQ but uses an almost identical scoring idea. The Semantic Scholar citation API was rate-limited this time, so some citing papers may be missing.
+
+After MixKVQ the river splits into three streams: *give bit allocation a theory*, *move "look at the query" from write time to read time*, and *change the scoring unit from a single channel to a RoPE channel pair*.
+
+** 2026.05 | RateQuant: A distortion model hides behind heuristic allocation
+
+*** What problem it saw
+
+In its appendix Table 4, RateQuant (arXiv 2605.06675) lines up KVmix, KVTuner, PM-KVQ, ChanMix, Kitty and MixKVQ [verified]. MixKVQ's row reads: "channel-level (K only), score |Q| x s, no theory, no calibrated distortion model, not quantizer-agnostic". Its critique is that these heuristic rules all implicitly assume some distortion curve; swap in a different base quantizer and the rule may stop working, or even do worse than uniform allocation.
+
+*** Its solution
+
+Use reverse water-filling from rate-distortion theory to get a closed-form bit allocation at attention-head granularity, with the distortion curve calibrated per quantizer.
+
+*** Why it works (and where it planted a new pit)
+
+It answers what MixKVQ cannot: "why allocate this way". But its granularity is the head, coarser than MixKVQ's channel; the information "which column is the query reading" is invisible at head level. Whether the two can be combined (rate-distortion to split budget across heads, query scoring to pick channels within a head) has not been done as far as I can see [inferred]. Details in this repo's RateQuant-2605.06675.org.
+
+** 2026.10 | ReadKV: The query should decide precision "at read time"
+
+*** What problem it saw
+
+ReadKV (arXiv 2610.11245) groups QAQ, MiKV, ZipCache, PM-KVQ, MixKVQ and RDKV together [verified]: they decide how precisely each block is stored at write time, so "they change what is retained". It specifically describes MixKVQ's lazy update: using accumulated query information to quantize blocks that leave the recent window. The problem is that storage decisions use *past* queries, while some later query may need exactly a channel that was squeezed to INT2.
+
+*** Its solution
+
+Store one progressive code (readable bit-plane by bit-plane). When each query arrives, it decides how many bits to read for each key channel according to that query, then decides how many bits to read for each value token according to the resulting attention.
+
+*** Why it works (and where it planted a new pit)
+
+Replace MixKVQ's I_d "average over past queries" with "this query right now", and replace "how many bits to store" with "how many bits to read", and you get ReadKV's idea. The cost: no storage is saved (the full progressive code is stored); what is saved is read bandwidth. MixKVQ saves memory, ReadKV saves bandwidth; the goals are not quite the same [inferred]. Details in this repo's ReadKV-2610.11245.org.
+
+** 2026.10 | PN-Mix: The scoring unit should be a RoPE channel pair [inferred: does not cite MixKVQ]
+
+*** What problem it saw
+
+PN-Mix (arXiv 2610.19605, EMNLP 2026) criticizes channel-level methods for "using only key statistics and scoring individual channels"; it names Kitty among others, and MixKVQ does not appear anywhere in its text. Yet half of its critique lands squarely on MixKVQ: RoPE rotates each pair of adjacent channels as a vector in a plane, and the logit is a sum over channel pairs of "query pair norm x key pair norm x cosine of the angle". Scoring channels one at a time does not use this structure.
+
+*** Its solution
+
+Score = expected query pair norm x expected key pair norm, selected once at prefill and reused throughout decoding. The selected half of the channel pairs get 3 bits, the rest 1 bit plus a 1-bit midpoint correction, about 2.26 bits on average.
+
+*** Why it works (and where it planted a new pit)
+
+Turn MixKVQ's "|Q_d| x key scale_d" into "query pair norm x key pair norm", and "re-score every 128 tokens" into "select once at prefill", and you get PN-Mix. The two papers independently reached "score query and key together", which suggests this idea is the natural next stop on this river [inferred]. One PN-Mix ablation is worth noting: the online re-selection variant is actually worse on Qwen3-8B AIME24 (72.33 vs 76.00), the opposite direction from MixKVQ's choice of periodic re-scoring; the two papers have never been compared under the same setting, so which is right is unknown. Details in this repo's PN-Mix-2610.19605.org.
+
+** 2026.11 | CoMixKV: From one model to a budget shared by several agents
+
+CoMixKV (Huang, Zhang, Zheng, arXiv 2611.10096) lists MixKVQ under "adaptive precision" in its introduction and related work [verified], criticizing such methods for allocating precision only within a single cache, so that simultaneously resident agents each act on their own. Its approach estimates per-layer sensitivity online from recent queries/keys/values, and a shared controller allocates bit-widths jointly across agents and layers. This pushes "how to split the budget" one step further into the systems layer, and it is orthogonal to MixKVQ's channel-level scoring.
+
+* One Picture
+
+#+begin_example
+          Criterion for "which values deserve high precision" | Granularity  | When decided
+  ------------------------------------------------------------+--------------+--------------
+  2022 LLM.int8()   large outlier dimensions -> FP16           | activation   | online
+                         |  split matmul, irregular on hardware | columns      |
+                         v
+  2023 SmoothQuant  move difficulty from activations to weights| channel      | offline
+       AWQ          weight channel importance = size of the    |              |
+                    activation it is multiplied by             |              |
+                         |  weights only; KV cache grows during generation
+                         v
+  2024 KVQuant/KIVI keys per channel, values per token;        | channel/token| online
+                    KVQuant stores outliers sparsely in FP16   | (uniform     |
+                         |  2-bit long reasoning collapses      |  bit-width)  |
+                         |  (Qwen-32B 67.8 -> 58.9)
+                         v
+  2025 KVTuner      search (K,V) bit-width per layer           | layer        | offline
+       PM-KVQ etc.  or more bits for "large error / scale"     | layer/channel|
+                         |  layers too coarse; large error != large impact (corr. 0.16)
+                         v
+  2025 MixKVQ       A_d = mean |Q_d| x key scale_d             | key channel  | every R tokens
+                    BF16 / INT4 / INT2 tiers; V all INT2       | (3 tiers)    |
+                         |
+          +--------------+-------------------+----------------------+
+          |                                  |                      |
+  budget needs a theory              the query counts at       scoring unit becomes
+  RateQuant (head, reverse           read time                 a channel pair
+    water-filling)                   ReadKV (current query     PN-Mix (RoPE pairs,
+  CoMixKV (budget shared             decides bits to read)     select once at prefill)
+    across agents)
+  [verified: cite MixKVQ]            [verified: cites MixKVQ]  [inferred: no citation]
+
+  Concurrent side branch: Kitty / ChanMix (key-only channel-level mixed
+                          precision) [inferred: no mutual citation]
+  Earlier shadow: SparQ / ThinK (use the query to pick key channels, but drop
+                  them rather than lower precision) [inferred]
+
+  Trunk in one sentence: the criterion moved from "large value" -> "large
+              quantization error" -> "error x the query that reads it",
+              i.e., from looking at the storage side to the compute side.
+#+end_example
+
+* Insights
+
+*First, the real change on this river is that the definition of "important" moved from the side that stores to the side that uses.*
+
+From LLM.int8() to KVTuner, whether a column of numbers mattered was judged by the column itself: is it large, is it hard to quantize. AWQ took the first step in weight quantization: whether a weight matters depends on who multiplies it. MixKVQ moved the same step into the KV cache: whether a key matters depends on whether the query reads it. ReadKV went one step further: not "who reads it on average" but "who reads it right now". Each step moves closer to the quantity that ultimately has to be preserved, the attention score, rather than the numbers in the cache themselves.
+
+*Second, long reasoning turned a "close enough" problem into a "one mistake ruins everything" problem.*
+
+On tasks like LongBench, which read a long text and answer in one sentence, KIVI-2bit is already good enough. A reasoning model generates tens of thousands of tokens and keeps looking back at earlier intermediate results at every step; one wrong intermediate number invalidates the whole chain. MixKVQ's Table 1 (40/13 computed as 30/13) makes this point. Change the evaluation setting and methods that were "nearly lossless" show their problems; that is the premise on which MixKVQ stands.
+
+*Third, cheap heuristics and principled allocation have not yet been combined.*
+
+MixKVQ's score is cheap and intuitive, but the thresholds must be searched per model; RateQuant has a closed-form solution but coarse granularity and no view of the query. This resembles the YAQA river's shift from "pick the structure by feel" to "set a criterion first, then pick the structure": the next step is likely someone finding a distortion model for "query-weighted channel error" so that thresholds no longer need searching [inferred].
+
+*Where is it most likely to go next?*
+
+- Merge channel pairs (PN-Mix), query weighting (MixKVQ) and rate-distortion allocation (RateQuant) into one framework: split budget across heads, pick channels within a head by query x key pair norms [inferred].
+- "Decide at write time" and "decide at read time" will keep competing: the former saves memory, the latter bandwidth; in long reasoning both are bottlenecks, and hybrids are likely [inferred].
+- Systems: three precision tiers plus sparse BF16 is unfriendly to kernels, and MixKVQ admits it is not in vLLM. Whoever first turns this kind of channel-level mixed precision into a regular paged layout (Kitty's "split INT4 into two INT2s" is one direction) can bring it into production [inferred].
+- Under MLA (the latent attention of the DeepSeek series) keys are compressed into low-dimensional latent vectors, so "a column of the key" needs to be redefined; MixKVQ explicitly does not cover it [inferred: size of the impact unknown].
+
+* Takeaways
+
+*On finding problems*: when a field uses "error size" as importance, ask what that error is ultimately multiplied by. This step needs no new math, only writing the objective one line further downstream (here, E = Q (K - K~)^T). MixKVQ's core observation comes from that one line, plus one scatter plot (correlation 0.16).
+
+*On doing research*: switch to a harder evaluation setting and the weaknesses of old methods get amplified. KV quantization was already close to lossless on LongBench; on long reasoning like AIME the gap opens to about 9 points, and only then does a new method become convincing.
+
+*What can you use?*
+
+- KV cache quantization: if you already use KIVI-style "keys per channel, values per token", adding an accumulator of query magnitudes and tiering key channels by |Q_d| x scale_d is a small change. Thresholds must be searched per model; the paper gives reference values for 4 models (R1-Llama-8B is (1.44, 0.79), about 2.7 bits).
+- Evaluating KV quantization: do not stop at LongBench and perplexity; add at least one long-CoT reasoning set (AIME / MATH-500 / GPQA), report the effective bit-width, and compare at equal bit-width.
+- Code: https://github.com/ZeroNLP/MixKVQ

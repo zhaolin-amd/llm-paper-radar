@@ -64,7 +64,7 @@
   |       逐层算 OQ 比例，把预算动态切给三档
   v
 [2026 Feb+]  KVTuner / MixKVQ / "Don't Waste Bits!" / PM-KVQ
-              (各自把 ARKV 的某一边再推一步)
+              (各自把 ARKV 的某一边再推一步；其中 KVTuner 2025-02、PM-KVQ 2025-05、MixKVQ 2025-12 实际早于 ARKV，是同期旁支)
 #+end_example
 
 * 演化叙事
@@ -225,11 +225,11 @@ ARKV 是 2026 年 2 月放出来的。在它前后几个月，至少有四篇论
 
 直接继承了 ARKV 的 attention 统计量思路（entropy + variance），但把"三状态"细化成了"连续比特分配"。
 
-** 2026 Dec | MixKVQ (arXiv 2512.19206)
+** 2025 Dec | MixKVQ (arXiv 2512.19206)
 
 把决策粒度从 *token-level 下沉到 channel-level*。观察是 key cache 里有 outlier channel——不是整个 token 难量化，而是 token 里某些维度难量化。MixKVQ 还把 query 也拉进来：哪些 channel 对当前 query 重要，给它们高精度。
 
-这是把 ARKV 的"token 重要性"思路延伸到了一个新维度——通道。
+注意：MixKVQ（2025-12）早于 ARKV（2026-02），并非 ARKV 的后续；放在这里是因为它在"按重要性分配精度"这个问题上与 ARKV 并列，只是把粒度从 token 换成了通道。
 
 ** 2026 | PM-KVQ (OpenReview)
 
