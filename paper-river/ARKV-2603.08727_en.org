@@ -71,7 +71,7 @@ Every paper on this river is attempting to move one small step within these four
   |           to dynamically split the budget across the three tiers
   v
 [2026 Feb+]  KVTuner / MixKVQ / "Don't Waste Bits!" / PM-KVQ
-              (each pushes one edge of ARKV further)
+              (each pushes one edge of ARKV further; note KVTuner 2025-02, PM-KVQ 2025-05 and MixKVQ 2025-12 actually predate ARKV and are parallel branches)
 #+end_example
 
 * The Evolutionary Narrative
@@ -232,11 +232,11 @@ Extends ARKV's "two precision tiers (bf16 / fp8)" to *four tiers: {2-bit, 4-bit,
 
 It directly inherits ARKV's attention-statistic ideas (entropy + variance) but refines the "three states" into a "continuous bit allocation."
 
-** 2026 Dec | MixKVQ (arXiv 2512.19206)
+** 2025 Dec | MixKVQ (arXiv 2512.19206)
 
 Pushes decision granularity from *token-level down to channel-level*. The observation is that outlier channels exist within the key cache — it is not the entire token that is hard to quantize, but specific dimensions within it. MixKVQ also brings the query into the picture: whichever channels matter for the current query receive higher precision.
 
-This extends ARKV's "token importance" idea into a new dimension — the channel dimension.
+Note: MixKVQ (2025-12) predates ARKV (2026-02), so it is not an ARKV follow-up; it sits here because it tackles the same "allocate precision by importance" problem as ARKV, at channel rather than token granularity.
 
 ** 2026 | PM-KVQ (OpenReview)
 
