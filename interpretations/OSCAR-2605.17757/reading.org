@@ -1,0 +1,705 @@
+#+title:      伴读：OSCAR — 旋转该对齐 attention 读 KV 的方式，而不是 KV 自己的形状
+#+date:       [2026-12-21 Mon 05:11]
+#+filetags:   :reading:
+#+identifier: 20261221T051100
+#+source:     https://arxiv.org/abs/2605.17757 (v2, 2026-11-10, NeurIPS 2026)；代码 https://github.com/FutureMLS-Lab/OSCAR ；旋转矩阵 https://huggingface.co/Zhongzhu/OSCAR-RotationZoo ；SGLang PR #32129、vLLM PR #46774（审阅中）
+
+注：本次为非交互伴读。"碰撞"环节里读者的回应由 Agent 自问自答代笔，读者可整段覆盖。
+数字一律以 v2 为准（v2 相对 v1 补了 matched baseline、残差对角性诊断和长上下文分析，见致谢）；公式写法参考 v1 HTML。
+符号约定（沿用论文的行向量写法）：q, k, v 为单个 head 的 1 x d 行向量，d 为 head dim（文中模型均为 128）；
+Q, K, V 为 T x d；S = softmax(QK^T / sqrt(d)) 为 attention 分数；Q(.) 为量化-反量化；
+C_Q = (1/N) sum q^T q（query 二阶矩），C_S = (1/N) V^T S^T S V（分数加权的 value 二阶矩）；
+U_Q, U_S 为它们的特征向量矩阵；H 为归一化 Walsh-Hadamard 矩阵；P_br 为 bit-reversal 置换；
+R_K = U_Q H P_br，R_V = U_S H P_br；E_K, E_V 为旋转坐标下的量化残差二阶矩；BPE = bits per KV element。
+作者 Zhongzhu Zhou*, Donglin Zhuang*, Jisen Li, Ziyan Chen, Shuaiwen Leon Song, Ben Athiwaratkun, Xiaoxia Wu（通讯）；
+Together AI / 悉尼大学 / UIUC；CC BY 4.0。
+
+* 全局地图
+
+** 一句话摘要
+
+INT2 KV cache 的旧做法是先用 Hadamard 这类"与数据无关"的旋转把 outlier 摊平再量化，但到 2 bit 仍然崩
+（Qwen3-4B-Thinking 上 QuaRot-INT2 五任务平均 1.40，BF16 是 75.64）；作者认为问题在于旋转只看 KV 自己，
+没看 attention 怎么用它：key 的误差经 Q^T Q 放大进 logit，value 的误差经 S^T S 放大进输出。OSCAR 用一次
+离线标定（约 8.9K token）估出 C_Q 和 C_S，取特征向量再接 Hadamard 和 bit-reversal 置换，得到每层一对固定
+旋转 R_K、R_V，加上固定百分位 clip（0.96 / 0.92）、BF16 的 sink(64)+recent(256) 窗口和逐 token 分组非对称
+INT2，在 SGLang 里用融合 Triton kernel 跑在 paged KV 上；结果是在 Qwen3-8B / 32B / GLM-4.7 上五任务平均分
+离 BF16 1.21 / 0.02 / +0.27 分，KV 显存省近 8 倍，bs=1 长上下文解码最快 3.1 倍。
+
+** 结构地图
+
+#+begin_example
+  中心主张：旋转该对角化"attention 消费的二阶矩"(Q^T Q, V^T S^T S V)，而不是 KV 自己的 (K^T K, V^T V)
+     |
+     +-- [动机]   1    INT2 KV 的吸引力：规整、定宽、能进 paged attention
+     |                 Hadamard 摊平 outlier 但不知"哪个方向重要"，INT2 下仍崩
+     |
+     +-- [诊断]   2    式(1) ||QK^T - QK^^T||^2 = tr(dK Q^T Q dK^T)
+     |                 式(2) ||SV - SV^||^2   = tr(dV^T S^T S dV)
+     |                 图 2：naive / Hadamard-only / clip-only 的 KL、输出 MSE 都高
+     |
+     +-- [方法]   3    C_Q -> U_Q；C_S -> U_S；R = U H P_br（式 3）
+     |                 逐 token 百分位 clip + 分组非对称 INT2（附录 A.5）
+     |                 定理 1：冻结对角残差下 U_Q / U_S 最优（附录 A.6-A.8）
+     |
+     +-- [系统]   4    [sink BF16 | INT2 历史 | recent BF16] 的 paged 布局
+     |                 融合 Triton 写入 kernel；R_V 折进 W_V / W_O；decode 多一个 BF16 段 kernel
+     |
+     +-- [证据]   5.2  表 1（AIME25 vs KIVI/Kitty）、表 2（四模型五任务）
+     |            5.2  表 3 RULER-NIAH 4K-128K、图 3 KL vs 长度
+     |            5.3  表 4（旋转因子拆解 + 换目标）—— 全文的关键对照
+     |                 表 5 窗口、表 6 clip 网格、表 7 标定数据
+     |            5.4  表 8 kernel 剖析、表 9 吞吐、图 4-6 bs=1 / 大 batch / prefix cache / 2^8=256 并发
+     |
+     +-- [附录]   A.4 三因子直觉 + 第 10 层实例；A.7 代理目标的推导；A.8 残差对角性
+                  B 算法 1、GQA 约定、RoPE 后旋转；D 局限
+                  E.4-E.5 U-only、置换对比、单侧窗口、K/V 隔离、更多模型、KIVI/Kitty/TurboQuant 同口径
+#+end_example
+
+** 段落分类概览
+
+- [骨] 摘要；引言"旋转为什么不够"；§2 式 (1)(2)；§3 目标协方差与式 (3)（含附录 A.4 的三因子解释）；
+  §3 clip 与量化（附录 A.5）；定理 1 与附录 A.6-A.8；§4 系统设计（含附录 B 算法 1）；§5.3 表 4
+- [肌] §5.1 设置；表 1-3；表 5-7；§5.4 系统数字；附录 E.4-E.5
+- [筋] 贡献列表；§2 记号；结语与附录 D 局限
+- 以上为 Agent 判断。
+
+** 读之前的五维扫描（内部判断，这里只留结论）
+
+- 语言密度中等：数学只有两条迹恒等式、一次特征分解和一个重排不等式证明；真正难的是"三个因子各管什么"，
+  这部分全在附录 A.4，正文几乎没讲
+- 文本性质：方法 + 系统论文。论证分两半：算法一半靠表 4 撑，系统一半靠图 4-6 撑
+- 论证张力：
+  (1) 定理 1 证明的是"只用 U_Q"最优，但部署的是 U_Q H P_br；H 恰好把 U_Q 对齐出来的重要性"抹平"了（引理 1），
+      理论和实际用的旋转不是同一个东西；
+  (2) value 端 C_S 被称为 "heuristically defined"，长序列上实际用的是 w = k C_Q k^T 加权的流式代理；
+  (3) 标定集是 GPQA-Diamond 片段，而 GPQA-Diamond 也是评测任务之一；
+  (4) 2.28 BPE 是按 128K 上下文摊薄 sink/recent 窗口算的，且 Qwen3-8B / 32B 主表实际用 G=64（2.53 BPE）；
+  (5) 主表的 QuaRot-INT2 没有 sink/recent 窗口和 clip，"matched" 的 Hadamard 对照藏在表 4；
+  (6) 长上下文仍有明显差距（RULER 128K：39.5 vs 81.0；64K 前缀 PPL 21.86 vs 8.22）
+- 类比潜力：U_Q 的角色与权重量化里 GPTQ/QuIP 用 Hessian (X^T X) 加权误差同构——这次 "X" 换成了 query
+
+* 逐段伴读记录
+
+** 第 1 段：摘要 [骨]
+
+*** 翻译
+
+直译（信）：
+#+begin_quote
+原文："Data-oblivious rotations such as Hadamard transforms flatten channel outliers, but still degrade sharply
+at INT2 because they ignore how downstream attention queries the cache." —— Hadamard 变换这类与数据无关的
+旋转（data-oblivious rotation）能把通道 outlier 压平，但在 INT2 下仍急剧退化，因为它们忽略了下游 attention
+是怎样查询这份 cache 的。
+
+原文："We propose OSCAR, an ultra-low-bit KV-cache quantization method that estimates attention-aware covariance
+targets offline and uses them to derive fixed per-layer rotations and clipping thresholds." —— 我们提出 OSCAR：
+一种超低位宽 KV cache 量化方法，离线估计感知 attention 的协方差目标（attention-aware covariance target），
+并据此推导每层固定的旋转矩阵和截断阈值。
+
+原文："By aligning the quantization basis with the second-moment structures consumed by attention, OSCAR preserves
+attention fidelity at 2-bit precision." —— 通过让量化基底对齐 attention 所消费的二阶矩结构，OSCAR 在 2 bit
+精度下保住了 attention 的保真度。
+
+原文："On Qwen3-4B-Thinking-2507 and Qwen3-8B, OSCAR narrows the BF16 accuracy gap to 3.78 and 1.21 points,
+respectively, where Hadamard-only INT2 collapses, and matches BF16 within run-to-run variance on Qwen3-32B and
+GLM-4.7 (358B parameters)." —— 在 Qwen3-4B-Thinking-2507 和 Qwen3-8B 上，OSCAR 把与 BF16 的差距缩小到 3.78 和
+1.21 分，而只用 Hadamard 的 INT2 在这里崩溃；在 Qwen3-32B 和 GLM-4.7（358B）上与 BF16 的差距落在多次运行的
+波动之内。
+#+end_quote
+
+意译（达）：压 KV cache 到 2 bit，大家先转一下坐标系把尖刺摊平再量化。作者说摊平不够，要看 attention
+真正"读"KV 的方式：key 是被 query 点乘的，value 是被分数加权求和的。所以挑坐标系时，要用 query 的统计量
+给 key 挑、用"分数加权后的 value"统计量给 value 挑。这件事离线做一次，线上就是固定的矩阵乘，能塞进现有
+的 paged KV 和融合 kernel。系统侧：KV 显存约省 8 倍，大 batch 吞吐最多 7.8 倍，单请求解码最多 3.1 倍。
+
+*** 点睛
+
+"covariance target" 在本文是个自造的说法：作者用的是 *未中心化的二阶矩*（附录 A.3 明说 "uncentered second
+moment ... refer to it as a covariance target"），并且这个矩阵不是被量化张量自己的（K^T K、V^T V），而是
+误差在下游被加权时用到的那个矩阵（Q^T Q、V^T S^T S V）。中文读成"误差的度量矩阵"更准确：它规定了在哪个
+方向上犯错更贵。
+
+*** 结构标注
+
+全文中心论点 + 两条主张：算法（换协方差目标）与系统（paged + 融合 kernel）。
+
+*** 碰撞
+
+问：作者最想让你接受的一点是什么？你接受吗？
+—— "旋转基底应该由下游 attention 统计量决定"。方向上难以反对，这是把 GPTQ 那套"误差要按输入二阶矩加权"
+搬到 KV 上。真正要盯的是：摘要说"derive rotations"，而最终部署的旋转里还乘了一个 Hadamard，它会把
+U_Q 精心排出的"重要性梯度"重新抹匀（第 7 段）。那到底是 U_Q 在起作用，还是"U_Q 之后再 Hadamard"
+这个组合碰巧好用？表 4 会给答案，但理论不会。
+
+** 第 2 段：引言——为什么是 token-wise INT2 [肌]（流读）
+
+- 解码时 KV cache 随长度、batch、层数线性增长，每步都要整份读一遍；压缩它同时省显存、省带宽。
+- 作者偏好 *token-wise* INT2：显存降得多，而且每个 token 一行、定宽，天然契合 paged attention。
+  这是全文的系统立场：KIVI 式的 per-channel key 量化需要残差 buffer、按通道 scale，难以装进 paged 布局。
+- 难点是 KV 激活有严重的通道 outlier（引 KVQuant）：少数通道很大，把 2 bit 的 scale 撑开，正常值挤进一两个格子。
+- 旋转（QuaRot、QuIP#、SpinQuant、SAW-INT4）用正交变换摊开 outlier，不改形状、不需要稀疏元数据，
+  因此与 paged KV、FlashAttention 式融合 decode 兼容：写入前转过去，attention 时转回来。
+
+以上在支持第 3 段"为什么要在旋转这条路上继续走，而不是换成 per-channel / 混合精度"。
+
+** 第 3 段：引言——数据无关的旋转缺了什么 [骨]
+
+*** 翻译
+
+直译（信）：
+#+begin_quote
+原文："However, a data-oblivious rotation only equalizes channel magnitudes without considering which feature
+directions matter to attention. At INT2, where only four quantization levels are available, this distinction is
+critical: quantization error along eigenvectors heavily queried by Q perturbs attention logits far more than error
+along weakly queried directions." —— 然而，数据无关的旋转只会拉平各通道的幅度，并不考虑哪些特征方向对
+attention 重要。在 INT2 下只有四个量化级，这个区别至关重要：沿着被 Q 大量查询的特征向量方向上的量化误差，
+对 attention logit 的扰动远大于沿着很少被查询的方向上的误差。
+
+原文："Because attention consumes keys through query inner products and values through score-weighted sums rather
+than raw Euclidean reconstruction, the rotation basis should be derived from attention statistics themselves."
+—— 因为 attention 是通过与 query 的内积来消费 key、通过分数加权求和来消费 value，而不是通过原始的欧氏重建，
+所以旋转基底应当从 attention 自身的统计量中推导出来。
+#+end_quote
+
+意译（达）：Hadamard 让每个通道"一样大"，但不让每个方向"一样重要"。4 个刻度下误差躲不掉，只能决定它落在
+哪儿；落在 query 常看的方向上就伤 logit，落在 query 几乎不看的方向上几乎无害。所以选坐标系要用 attention
+的统计量。
+
+*** 结构标注
+
+问题陈述：把"旋转"这条路的盲点从"outlier 没摊平"改写成"误差没落在便宜的地方"。
+
+*** 注疏（源流·背光）
+
+这个论证的形状来自权重量化：GPTQ / OBQ 的目标是 ||WX - W^X||^2 = tr(dW X X^T dW^T)，误差由输入二阶矩
+X X^T（Hessian）加权；QuIP 进一步用"不相干处理"（随机正交 + Hadamard）让权重和 Hessian 都没有尖峰。
+OSCAR 的式 (1) 是同一恒等式，只是把"权重"换成 key、把"输入"换成 query。附录 C 自己也把 GPTQ、QuIP、
+WUSH 列为 covariance-aware calibration 的前身。区别在于：GPTQ 用 Hessian 去 *补偿* 误差（逐列更新），
+OSCAR 只用它来 *选坐标*，量化器本身仍是最朴素的 min-max 舍入。
+
+*** 碰撞
+
+问：作者这段最想说服你什么？你接受吗？
+—— "INT2 下关键是误差落在哪"。接受。压力测试：如果有人说"query 的分布在推理时随任务和位置变化，离线估的
+Q^T Q 只是平均方向"——作者的回应在表 7（换 MMLU、WikiText 标定，平均分只差 1-2 分）。但注意表 7 只在
+Qwen3-4B 上做，且标定集默认就是评测集之一 GPQA-Diamond 的片段（第 11 段）。
+
+** 第 4 段：贡献列表 [筋]
+
+作者从"缺了什么目标"过渡到三条贡献：识别缺失的目标、OSCAR 标定框架（2.28 BPE，4B-358B）、可服务的 INT2
+系统（SGLang / vLLM，7.8x 吞吐，100K 下 bs=1 3.1x）。相关工作推到附录 C/D。
+
+** 第 5 段：§2 记号 [筋]
+
+单 head attention、行向量写法；b bit 量化器 Q(x) = s * clip(round(x/s), -tau, tau)；重建为
+K^ = Q(K R) R^T、V^ = Q(V R) R^T。脚注 1 提醒：理论里用对称逐行量化，*实现里是非对称仿射 INT2、每 token
+按 128 / 64 / 32 个通道一组*——理论与实现的量化器并不相同，这是后面定理"冻结残差"假设的伏笔。
+
+** 第 6 段：§2 为什么原始重建误差不够 [骨]
+
+*** 翻译
+
+直译（信）：
+#+begin_quote
+原文："A standard tensor-reconstruction view minimizes ||K - Q(K)||_F^2 and ||V - Q(V)||_F^2, yet attention does
+not consume K and V through their Euclidean reconstruction errors. Keys are used through logits, and values are used
+through the attention-weighted aggregation." —— 标准的张量重建视角最小化 ||K - Q(K)||_F^2 和 ||V - Q(V)||_F^2，
+但 attention 并不是通过欧氏重建误差来消费 K 和 V 的：key 经由 logit 被使用，value 经由 attention 加权聚合被使用。
+
+原文（式 1）：||QK^T - QK^^T||_F^2 = tr((K - K^) Q^T Q (K - K^)^T)，"which is controlled by the query covariance
+Q^T Q rather than by K^T K alone." —— 它由 query 协方差 Q^T Q 控制，而不只是由 K^T K 控制。
+
+原文（式 2）：||SV - SV^||_F^2 = tr((V - V^)^T S^T S (V - V^))，"which depends on how attention scores weight the
+value rows." —— 它取决于 attention 分数如何给 value 的各行加权。
+#+end_quote
+
+意译（达）：key 错了多少，要投影到 query 上才算数；value 错了多少，要按分数加权才算数。所以"在哪个坐标下
+量化"该用 Q^T Q 和 S^T S 来定。图 2 在 Qwen3-4B-Thinking 的 36 层上画了四级误差（KV MSE、分数 KL、
+attention 输出 MSE、hidden state MSE），naive INT2、只 Hadamard、只 clip 三者都明显高于 OSCAR。
+
+*** 点睛
+
+注意式 (1)(2) 的两个"二阶矩"放的位置不一样。式 (1) 里 Q^T Q 是 d x d，夹在 key 误差的 *通道* 维度上——
+所以它天然能决定一个 d x d 的旋转。式 (2) 里 S^T S 是 T x T，夹在 value 误差的 *token* 维度上——它本身
+决定不了通道坐标。作者把它改写成 V^T S^T S V（= (SV)^T (SV)，d x d），并坦白这是 "heuristically define"。
+也就是说：key 端的目标是从式 (1) 严格读出来的；value 端的 C_S 是"被分数加权后的 value 能量方向"，
+与式 (2) 的误差度量并不是同一个数学对象。
+
+*** 结构标注
+
+全文的诊断核心：两条迹恒等式 + 一张逐层误差图。
+
+*** 碰撞
+
+问：你接受"按 Q^T Q 选 key 坐标"吗？
+—— 接受式 (1)。但按点睛：value 端的推理链条弱一截。式 (2) 想要的是"value 误差在被 S 加权后小"，
+而 C_S 的特征向量只告诉你"S V 的能量在哪些通道方向"。两者相关（SV 能量大的方向，误差被保留下来的也多），
+但不是同一回事。后面看到 K/V 隔离实验（附录 E.5 表 32）：在 64K 前缀下只量化 V 的 PPL 是 8.218 vs BF16 8.217，
+只量化 K 是 23.318——value 端几乎不出问题，所以 C_S 是否"对"在实践上没那么关键。
+
+** 第 7 段：§3 目标协方差与组合旋转（式 3）+ 附录 A.4 / B.1 [骨]
+
+*** 翻译
+
+直译（信）：
+#+begin_quote
+原文："Query-aware key target covariance. ... its empirical estimator is C_Q = (1/N) sum_n q_n^T q_n; we apply eigen
+decomposition ... C_Q = U_Q Lambda_Q U_Q^T, and define the rotation as R_k := U_Q." —— 感知 query 的 key 目标协方差：
+经验估计量为 C_Q = (1/N) sum q_n^T q_n；对其做特征分解 C_Q = U_Q Lambda_Q U_Q^T，并定义旋转 R_k := U_Q。
+
+原文："Score-aware value target covariance. ... we heuristically define the target covariance in equation (2):
+C_S = (1/N) V^T S^T S V." —— 感知分数的 value 目标协方差：我们启发式地把式 (2) 中的目标协方差定义为
+C_S = (1/N) V^T S^T S V，取其特征向量 U_S 作为原始 value 旋转。
+
+原文："R_K = U_Q H_Had P_br, R_V = U_S H_Had P_br. ... H_Had redistributes channel outlier energy across coordinates,
+and P_br applies a deterministic bit-reversal permutation across channels to balance quantization groups." ——
+最终旋转为 R_K = U_Q H P_br、R_V = U_S H P_br：Hadamard 把通道 outlier 能量重新分摊到各坐标上，P_br 做一个
+确定性的 bit-reversal 通道置换，用来平衡各量化组。
+
+原文（附录 B.1）："One d x d key rotation R_K and one d x d value rotation R_V are stored per layer and shared across
+its KV heads ... Keys are rotated after RoPE, queries are rotated by R_K so that q_t R_K (k_j R_K)^T = q_t k_j^T, and
+R_V is folded into W_V and W_O." —— 每层只存一个 d x d 的 key 旋转和一个 value 旋转，由该层所有 KV head 共享；
+key 在 RoPE 之后旋转，query 也乘 R_K 以保持内积不变；R_V 折进 W_V 和 W_O。
+#+end_quote
+
+意译（达）：key 的旋转来自 query 的二阶矩的特征向量；value 的旋转来自"被分数加权后的 value"的二阶矩的特征
+向量。然后两边都再乘一个 Hadamard 和一个固定置换。每层一对，跨 KV head 共享，在 RoPE 之后作用。
+
+*** 点睛：精确到可以复现的几个细节
+
+- *估计粒度*：不是 per-head。对每个 KV head h，先把共享它的 g 个 query head 的 Q_i^T Q_i 平均得 C_{Q,h}，
+  再把该层 H_kv 个 C_{Q,h} 平均成一个 C_Q（附录 B.1、表 12）。所以每层一个 R_K、一个 R_V，所有 KV head 共用。
+- *RoPE 之前还是之后*：之后。标定用的 Q、K、V 都是 post-RoPE 激活；线上 key 在 RoPE 后乘 R_K，query 也乘 R_K。
+  因为 RoPE 是位置相关的旋转，R_K 无法折进 W_K / W_Q，只能在线算（融合进写入 kernel 和 decode）；
+  value 不经过 RoPE，所以 R_V 能离线折进 W_V（输出直接是旋转坐标）和 W_O（吸收 R_V^T），线上零开销。
+- *C_S 的实际估计*：长标定序列上不物化 T x T 的 S，而用流式代理：给每个 value 行 v_{t,h} 加权
+  w_{t,h} = k_{t,h} C_{Q,h} k_{t,h}^T，再求加权平均 sum w v^T v / sum w，跨 KV head 平均（附录 A.7 末）。
+  这个权重是"这个 key 被 query 平均能量命中多少"，已经不是 S^T S 了。正文算法 1 里写的仍是显式 S。
+  哪种用于主表，论文没有说清楚（只说 "on long calibration sequences"）。
+- *三个因子各管什么*（附录 A.4）：
+  1. U_Q 把重要性度量对角化：R^T C_Q R = Lambda_Q，第 j 个通道的误差以 lambda_j 的权重进 logit。
+     但谱很陡（第 10 层：lambda_1 占迹 36.6%，前 8 个占 74.7%），旋转后的 key 也随之极不均匀，
+     单独用 U_Q 反而让分组 min-max 更难量化。
+  2. H 接在 U_Q 后面，引理 1：H^T Lambda H 的对角线全等于 tr(Lambda)/d。重要性被 *精确* 拉平（max/mean = 1.00），
+     同时 key 上的单方向尖峰被摊成 1/sqrt(d)。只用 Hadamard 时这个比值是 1.72，只用 U_Q 时是 43-47。
+  3. P_br 把第 k 大的特征方向放到 bit-reverse(k) 号通道：对任何 2 的幂组大小 G，前 d/G 个大方向恰好一组一个。
+     G = d = 128 时它是组内置换，无作用。
+- *第 10 层实例*（Qwen3-4B-Thinking，kv-head 0，G=64，8000 token）：每组 max-min 原始 25.7、只 Hadamard 13.3、
+  OSCAR 11.6；未加权 INT2 残差 tr(E_K) 原始 233、只 Hadamard 206、U_Q H 208、OSCAR 169（PBR 贡献了
+  U_Q H 到 OSCAR 的大部分）。
+
+*** 结构标注
+
+方法核心。正文只有半页，真正的设计逻辑在附录 A.4。
+
+*** 注疏（对手·逆光）
+
+最强的反对来自作者自己的引理 1。U_Q 的全部意义是"让重要性沿通道分出高低，好把误差安排到便宜的通道"；
+可紧接着的 H 把每个通道的重要性精确拉成同一个值 tr(C_Q)/d。到这一步，"哪个通道便宜"这个信息已经不存在了。
+那 U_Q 还在贡献什么？附录 A.4 的答案是：H 的摊平效果对 key 尖峰与基底无关，而对"重要性"只有在先被 U_Q
+对角化之后才能 *精确* 拉平；拉平后误差不会集中落到任何一个高重要性方向上。换句话说，OSCAR 部署的不是
+"把误差藏进便宜方向"，而是"让每个通道同样重要，然后让每个通道的误差同样小"——更接近 QuIP 的
+incoherence 思路，只是 incoherence 是相对 Q^T Q 而不是相对单位阵来定义的。这和摘要里"aligning the
+quantization basis with the second-moment structures"的说法有距离。
+
+*** 碰撞
+
+问：你现在怎么理解"U_Q 起作用"？
+—— 两个事实放在一起看：表 4 里把 U 换成 K^T K 的特征向量（其余 H P_br 不变）平均分 31.12，换回 Q^T Q 是 70.01；
+只用 H P_br（没有 U）是 32.82。所以 U 的选择确实决定成败，且 K^T K 的 U 和没有 U 一样差。但它起作用的机制，
+按引理 1 更像"相对 query 度量的均匀化"，而不是定理 1 说的"重要方向配小误差"。这两种解释预测不同：
+如果是均匀化，那么任何能让 R^T C_Q R 对角线恒定的旋转都应该差不多好；论文没有测这一点。
+
+** 第 8 段：§3 scale 与逐 token clip + 附录 A.5 [骨]
+
+*** 翻译
+
+直译（信）：
+#+begin_quote
+原文："We use affine asymmetric INT2 quantization with scale and zero point for both keys and values, together with
+percentile-based clipping to control outliers." —— 我们对 key 和 value 都使用带 scale 和 zero point 的仿射非对称
+INT2 量化，并配合基于百分位的截断来控制 outlier。
+
+原文（附录 A.5）："tau_t^(K) = quantile_{rho_K}({|k~_{t,c}|}_{c=1}^d) ... the default clip ratios are calibrated
+offline from rotated calibration activations, yielding (rho_K, rho_V) = (0.96, 0.92)." —— 对每个 token，
+阈值 tau_t 取旋转后该行 d 个通道绝对值的 rho 分位数；默认的截断比例由旋转后的标定激活离线标定，
+得到 (rho_K, rho_V) = (0.96, 0.92)。
+#+end_quote
+
+意译（达）：每个 token 写入时，先把旋转后的这一行里绝对值最大的约 4%（key）/ 8%（value）通道截到第 96 / 92
+百分位，再在每组 G 个通道内用 min-max 算 scale 和 zero point，量化到 {0,1,2,3}，四个 2 bit 码打包成一个字节。
+
+*** 点睛
+
+- 离线标定的是 *比例* rho，不是阈值本身；阈值 tau_t 是线上逐 token 用分位数算出来的。所以"clipping threshold
+  derived offline"准确说是"clip 比例离线定、阈值在线算"。
+- 论文对比例怎么从标定激活"导出"没给公式（算法 1 只写 CalibrateClip(K R_K, V R_V)）。正文 §5.3 说"per layer
+  estimated"，但报告的是一对全局值 (0.96, 0.92)，且四个主模型用同一对。是每层各有一个还是全局一个，不清楚。
+- 组大小 G：附录 A.5 说默认 G_K = 64；表 2 脚注说 Qwen3-4B 和 GLM-4.7 用 128，Qwen3-8B / 32B 用 64；
+  算法 1 写 G = 128。以表 2 脚注为准。
+- 对照"线上每 token 求分位数"的开销：需要在 d=128 个元素里做一次选择，论文没有单独计量，归在表 8 的 "Quant" 里。
+
+*** 结构标注
+
+量化器后端：作者明说这部分是"standard post-training quantization practice"，不是贡献。
+
+*** 碰撞
+
+问：clip 是小细节吗？
+—— 不是。表 6 的 (1.00, 1.00)（不截断）在 Qwen3-4B 上平均 56.02，默认点 70.59，差 14.6 分；表 4 里"只 clip +
+窗口、无旋转"是 4.23。也就是说 OSCAR 的最终分数是旋转、clip、BF16 窗口三者叠出来的，单独哪一个都不够。
+
+** 第 9 段：定理 1 与冻结残差代理（附录 A.6-A.8）[骨]
+
+*** 翻译
+
+直译（信）：
+#+begin_quote
+原文："Consider the frozen-error surrogate objectives ... L~_K(R_k) = tr(R_k^T C_Q R_k E_K), R_k^T R_k = I_d ... the
+frozen residual second moments are fixed diagonal matrices E_K = diag(mu_1, ..., mu_d) with mu_1 <= ... <= mu_d ...
+Then R_k = U_Q and R_v = U_S minimize L~_K and L~_V over orthogonal rotations." —— 考虑冻结误差代理目标
+L~_K(R_k) = tr(R_k^T C_Q R_k E_K)（R_k 正交）……冻结的残差二阶矩是固定的对角阵 E_K = diag(mu_1..mu_d)，
+mu 升序……则 R_k = U_Q、R_v = U_S 在所有正交旋转中最小化代理目标。
+#+end_quote
+
+意译（达）：假设量化残差在旋转坐标下互不相关（对角）、每个通道的残差大小是固定的、不随你选的旋转而变；
+那么最好的旋转就是把 query 能量最大的方向放到残差最小的通道上——特征分解后按顺序配对。证明是标准的：
+Z 正交 -> Z 元素平方构成双随机矩阵 -> 线性目标在 Birkhoff 多面体顶点（置换）取最小 -> 重排不等式。
+
+*** 点睛：假设链条，逐条写清
+
+从真实目标到代理目标，作者做了四次近似（附录 A.7）：
+1. 真实 key 失真是因果的：l_K = sum_i sum_{j<=i} (q_i (k_j - k^_j)^T)^2，每个 key j 只被其后的 query 看到，
+   对应位置相关的矩阵 C_j = sum_{i>=j} q_i^T q_i。第一步把所有 C_j 换成全局平均 C_Q。
+2. "冻结"：把残差二阶矩 E_K 当作与 R_k 无关的常数。但残差是对 K R_k 做 min-max 量化产生的，换旋转残差就变；
+   作者自己在附录 A.8 表 11 里显示 max/mean 对角比从 I 的 38.38 变到 U H P 的 1.27——E_K 强烈依赖旋转。
+3. "对角"：E_K 是对角阵。表 11 测得在完整 OSCAR 旋转下 key 残差 98.4%、value 95.5% 的能量在对角线上，
+   这一条有实测支撑。
+4. "升序"：mu 升序排列是定理的假设，但 E_K 是什么顺序取决于旋转本身——这在冻结假设下是循环的。
+5. value 端再多一步：C_S 本身是启发式目标（第 6 段）。
+
+*** 点睛：定理证的和部署的不是同一个旋转
+
+定理的最优解是 R_k = U_Q。部署的是 U_Q H P_br。在定理的代理目标下（E_K 固定对角），乘上 H 后
+tr(H^T Lambda_Q H E_K) 的对角项全是 tr(Lambda_Q)/d（引理 1），目标值变成 tr(Lambda_Q) tr(E_K) / d，
+即"平均配对"，比定理的最优配对更差（除非 E_K 本来就均匀）。作者在附录 A.4 承认这一点："In the regime where
+per-group quantization noise dominates tr(E_K), the reduction in tr(E_K) wins over the loss of importance alignment"。
+也就是说，部署方案之所以好，靠的正是被冻结掉的那个效应（旋转改变 E_K）。表 28 的 U-only 结果印证了这一点：
+Qwen3-4B 上 GPQA 从 64.95 掉到 30.98。
+
+*** 结构标注
+
+理论支撑。在全文论证里的实际作用是"说明 Q^T Q 是对的度量"，不是"说明部署的旋转是最优的"。
+
+*** 碰撞
+
+问：这个定理说服你了吗？
+—— 说服了一半：它说明"如果要按某个度量选基底，Q^T Q 是 key 侧的正确度量"，这一点和式 (1) 一致。
+没说服的一半：它的最优解恰恰是作者实测效果很差的 U-only（GPQA 30.98）。作者在 v2 结论和附录 D 已经把说法
+降为"optimal under a frozen-error surrogate ... not yet a full proof"，这是诚实的。读者要记住：OSCAR 的有效性
+目前是 *经验* 结论，表 4 才是证据，定理 1 是动机。
+
+** 第 10 段：§4 系统设计 + 附录 B 算法 1 [骨]
+
+*** 翻译
+
+直译（信）：
+#+begin_quote
+原文："The implementation preserves two short high-precision windows: the first S0 tokens, which behave as attention
+sinks, and the most recent W tokens before the current position. The rest of the middle context is stored in INT2
+after the fixed OSCAR rotation." —— 实现保留两段短的高精度窗口：前 S0 个 token（充当 attention sink）和当前
+位置之前最近的 W 个 token；中间其余上下文在经过固定的 OSCAR 旋转后以 INT2 存储。
+
+原文："New decode tokens are first written to the recent window as k_t R_K and v_t R_V. As decoding advances, the
+oldest recent token is demoted into the INT2 middle region by a fused Triton kernel that applies the same
+clip-quantize operation." —— 新解码的 token 先以 k_t R_K、v_t R_V 的形式写进 recent 窗口；随着解码推进，
+最老的 recent token 由一个融合的 Triton kernel 降级进 INT2 中间区，执行同样的截断-量化操作。
+
+原文："OSCAR introduces an additional kernel for BF16 KV cache attention, then reuses the second merge kernel to
+piggyback on the merge of high-precision partial results." —— OSCAR 为 BF16 段的 KV 额外引入一个 attention
+kernel，然后复用（split-KV 解码中的）第二个合并 kernel，把高精度段的部分结果顺带合并进去。
+#+end_quote
+
+意译（达）：每个请求的 cache 被切成三段：开头 64 个 token 和最近 256 个 token 用 BF16，中间全部是旋转后的
+INT2（4 个码一字节，每组 G 个通道配一对 BF16 scale/zero）。prefill 时一个融合 kernel 完成"旋转-截断-量化-
+打包-写页"；decode 时新 token 先进 recent 窗口，窗口满了就把最老的一个降级成 INT2。attention 时 INT2 段
+和 BF16 段各跑一个 kernel，结果用现有的 online-softmax 合并 kernel 合起来。
+
+*** 点睛
+
+- *与 paged KV 的关系*：因为是逐 token、定宽的 INT2 行，每页仍是规整的 token 槽，页表、prefix caching（RadixAttention）
+  都不用改。这正是作者反复强调的、相对 KIVI / Kitty（按通道 scale、残差 buffer、提升通道）的系统优势。
+- *旋转在线开销*：key 端每个新 token 做一次 1 x 128 乘 128 x 128 的矩阵乘（融合在写入 kernel 里）；query 每步也乘 R_K
+  （附录 B.1）。value 端 R_V 已折进权重，线上无开销。
+- *一处不一致*：附录 B.1 说"queries are rotated by R_K"（即在旋转坐标里算内积，历史 key 不用转回）；而算法 1
+  第 33 行写的是先反量化历史、再乘 R_K^T 转回原坐标。前者是高效路径（每步只转一个 query），后者每步要转整段历史。
+  图 1 的 read path 也画了 "Inverse rotate"。实际 kernel 是哪种，正文没写死；按 "online rotation overhead remains
+  effectively hidden" 的说法，推测是前者。
+- *recent 窗口里存的是旋转后的 BF16*：算法 1 有一个"rotated staging cache"，降级时直接量化，不再重算旋转。
+- *SGLang 上游化*：表 38 显示 fresh-upstream 移植在 Qwen3-8B GPQA 上 57.07，研究分支 56.06，8.6K needle 完全一致。
+
+*** 结构标注
+
+系统贡献核心。和第 7 段一起构成"算法-kernel 协同"的全文卖点。
+
+*** 碰撞
+
+问：sink + recent 这 320 个 BF16 token 是"系统细节"还是"方法的一部分"？
+—— 是方法的一部分，而且很大一块。表 5：(S, R) = (0, 0) 时 Qwen3-4B 五任务全 0.00；(64, 256) 是 71.86。
+附录 E.4 表 30（Gemma-4-12B）：只留 sink 320 个 -> AIME25 与 LCB 全 0；只留 recent 320 个 -> 38.33 / 50.86。
+所以"OSCAR 旋转"单独并不能让 INT2 可用，它需要 recent 窗口兜底长推理里最近的几百个 token。
+这一点对主表的比较口径很重要（第 12 段）。
+
+** 第 11 段：§5.1 实验设置与离线标定 [肌]（流读）
+
+- 模型：Qwen3-4B-Thinking-2507、Qwen3-8B、Qwen3-32B、GLM-4.7-FP8（358B MoE）。附录 E.5 另有 Qwen3.5-4B、
+  Qwen3.5-35B-A3B、Gemma-4-12B-it、MiniMax-M2.7（229B）、MiniMax-M3（428B）、GLM-5.2（753B，MLA）。
+- 任务：AIME25、GPQA-Diamond、HumanEval、LiveCodeBench v6、MATH500；长上下文 RULER-NIAH 4K-128K。
+- 硬件：4B / 8B 单卡 H100 80GB；32B 2xH100 TP；GLM-4.7-FP8 8xH100 TP。全部跑在作者的 SGLang 实现里，
+  精度评测与系统测量走同一条执行路径。
+- 采样：Qwen3 T=0.6、GLM T=1.0，top-p 0.95，top-k 20，thinking 模式开；最大生成 32768 token。
+  Qwen 每配置 5 个种子，GLM 3 次，报 mean ± std。
+- *离线标定成本*：每个模型一次前向，dump 每层 post-RoPE 的 Q、K、V（8878 token x 层数），算 C_Q、C_S，
+  做每层两次 128 x 128 特征分解，再定 clip 比例；同一套参数复用到所有任务，无任务特定标定。
+  论文（checklist 第 8 条）把成本描述为"a single prefill pass over 8,878 tokens followed by d x d
+  eigendecompositions"，*没有报告墙钟时间或显存峰值*。按量级推算应在分钟以内，但这是推断。
+  另外：value 端若按算法 1 显式物化 S（8878 x 8878 每 head），开销不小；附录 A.7 的流式代理正是为此准备。
+- 标定数据口径有两种说法：§5.1 写 "a small MMLU/GPQA-style calibration set"，表 7 写默认是 "8k GPQA-Diamond"。
+
+以上在支持第 12-17 段所有数字的可比性。
+
+** 第 12 段：§5.2 主结果（表 1、表 2）[肌]（流读）
+
+表 1（AIME25，32K 生成，"reported" 数字，BPE 含 BF16 scale/zero 与 BF16 初始 token）：
+
+| 方法          | BPE   | Qwen3-8B     | Qwen3-32B    |
+|---------------+-------+--------------+--------------|
+| BF16          | 16.00 | 66.00 ± 7.33 | 72.59 ± 7.41 |
+| KIVI-KV2      | 2.25  | 52.33 ± 9.00 | 57.41 ± 9.26 |
+| KIVI-KV2*     | 2.26  | 57.67 ± 9.00 | 59.05 ± 12.38 |
+| Kitty (12.5%) | 2.39  | 59.67 ± 10.33 | 69.26 ± 9.26 |
+| OSCAR         | 2.38  | 66.67 ± 3.33 | 74.00 ± 5.48 |
+
+表 2（五任务平均，BPE 按 128K 上下文算）：
+
+| 模型             | BF16  | Saw-INT4 (4.25) | TurboQuant no-MP (3.25) | QuaRot-INT2 (2.25) | Naive INT2 | OSCAR (2.28) | OSCAR 差距 |
+|------------------+-------+-----------------+-------------------------+--------------------+------------+--------------+-----------|
+| Qwen3-4B-Think   | 75.64 | 73.11           | 31.74                   | 1.40               | 0.00       | 71.86        | -3.78     |
+| Qwen3-8B         | 70.84 | 69.97           | 56.88                   | 10.14              | 0.00       | 69.63        | -1.21     |
+| Qwen3-32B        | 74.19 | 74.43           | 71.99                   | 7.90               | 0.00       | 74.17        | -0.02     |
+| GLM-4.7-FP8 358B | 77.89 | 77.95           | 78.15                   | 75.14              | 60.49      | 78.16        | +0.27     |
+
+逐任务里最大的单项落差：Qwen3-4B AIME25 74.67 -> 64.00（-10.67）。TurboQuant 是单次运行（vLLM 路径太慢）。
+
+口径上要记住的几件事（详见复盘的"弱点清单"）：
+- *BPE 不是同一口径*：表 2 的 2.28 是在 128K 上下文下把 320 个 BF16 token 摊薄后的数；评测实际只生成到 32K，
+  同样的配置表 1 记为 2.38。表 2 脚注又说 Qwen3-8B / 32B 用的是 G=64，对应 2.53 BPE，但表中仍写 2.28。
+- *QuaRot-INT2 / Naive INT2 是 2.25 BPE*，即没有 BF16 窗口（也看不出有 clip）。真正同口径（同窗口、同 clip）
+  的 Hadamard 对照在表 4："Matched Hadamard (H P_br)" Qwen3-8B 平均 32.82，而不是 10.14。
+- *KIVI / Kitty 只出现在表 1*，且标注 "reported"；Kitty 与 OSCAR 出自同一组（Together AI）。
+- *RotateKV、SKVQ、KVQuant、KVLinC、SpinQuant 都没有实验对比*；附录 C 说 SpinQuant "collapses at extreme INT2"，
+  但未给数据。
+- GLM-4.7 上 TurboQuant（3.25 BPE）与 OSCAR 打平，QuaRot-INT2 也只差 2.75 分——大模型对 INT2 本来就不敏感，
+  OSCAR 的增量主要体现在小模型上。
+
+以上在支持第 1 段"缩小差距到 3.78 / 1.21、大模型持平"的主张。
+
+** 第 13 段：长上下文（表 3、图 3）[肌]（流读）
+
+RULER-NIAH（3 种子；GLM 单次）：
+
+| 模型       | 方法        | 4k    | 8k    | 16k  | 32k  | 64k  | 128k |
+|------------+-------------+-------+-------+------+------+------+------|
+| Qwen3-4B-T | BF16        | 100.0 | 100.0 | 99.7 | 99.3 | 85.3 | 81.0 |
+|            | QuaRot-INT2 | 0.0   | 0.8   | 0.0  | 0.0  | 15.6 | 0.0  |
+|            | OSCAR       | 99.7  | 100.0 | 97.8 | 87.6 | 61.9 | 39.5 |
+| Qwen3-8B   | BF16        | 100.0 | 99.6  | 98.9 | 97.3 | 79.2 | 78.2 |
+|            | QuaRot-INT2 | 74.0  | 80.6  | 19.0 | 9.8  | 0.0  | 0.0  |
+|            | OSCAR       | 99.5  | 97.8  | 93.9 | 86.3 | 61.9 | 45.0 |
+| GLM-4.7    | 三者        | 100   | ~100  | 100  | 100  | 98.8 | 97.2 / 96.3 / 97.2 |
+
+- 摘要说"substantially outperforms QuaRot-style INT2"，属实；但对 BF16 的差距在 128K 上是 41.5 / 33.2 分，
+  并不小。v2 checklist 第 1 条也承认"the remaining long-context gap on Qwen3"。
+- 图 3：KL(p_FP16 || p_q) 随 prefill 长度增长，OSCAR 涨得最慢，clip-only 与 QuaRot 更快（Qwen3-8B 用了 YaRN 外推）。
+- 附录 E.5 表 32 是同一现象的 PPL 版本：Qwen3-8B 64K 前缀后，BF16 PPL 8.217，OSCAR 默认 K+V INT2 为 21.862；
+  只量化 V 是 8.218，只量化 K 是 23.318——长上下文退化几乎全来自 key 的 logit 误差。
+
+以上在支持"attention-aware 标定在长历史下帮助最大"，同时暴露了长上下文仍未解决。
+
+** 第 14 段：§5.3 表 4——拆旋转、换目标 [骨]
+
+*** 翻译
+
+直译（信）：
+#+begin_quote
+原文："First, both the attention-aware eigenbasis U and the Hadamard component H_Had contribute substantially; the
+bit-reversal permutation P_br does not change accuracy in floating-point math but improves quantization geometry by
+interleaving large and small eigenvalues so that per-group quantization sees a more uniform range." —— 第一，
+attention-aware 特征基 U 和 Hadamard 分量都贡献显著；bit-reversal 置换在浮点数学下不改变精度，但它把大、小
+特征值交错排列，使逐组量化看到更均匀的范围，从而改善量化几何。
+
+原文："This isolates the central claim of the paper: which covariance matrix one diagonalizes matters more than whether
+one diagonalizes at all." —— 这分离出了本文的中心主张：对角化哪一个协方差矩阵，比是否做对角化更重要。
+#+end_quote
+
+意译（达）：在同样的 INT2、同样的 sink/recent 窗口下（Qwen3-8B，3 次运行），把组合旋转逐个拆掉、或把 U 换成
+别的目标，看平均分怎么变。
+
+| 配置                                 | GPQA  | HumanE | LCB v6 | AIME25 | MATH500 | 平均  |
+|--------------------------------------+-------+--------+--------+--------+---------+-------|
+| FP16 参考                            | 57.07 | 84.71  | 48.07  | 66.00  | 88.28   | 68.83 |
+| 完整 OSCAR：U H P_br                 | 55.89 | 87.97  | 46.00  | 67.78  | 92.38   | 70.01 |
+| 去 P_br                              | 52.86 | 86.71  | 45.22  | 63.33  | 91.85   | 68.00 |
+| 去 H（只 U P_br）                    | 51.35 | 83.78  | 19.49  | 21.11  | 82.97   | 51.74 |
+| 同口径 Hadamard（H P_br，无 U）      | 40.74 | 38.54  | 4.48   | 15.56  | 64.80   | 32.82 |
+| U 取 K^T K / V^T V 的特征向量        | 38.72 | 35.53  | 3.70   | 13.33  | 64.33   | 31.12 |
+| 无旋转（只 clip + sink + recent）    | 18.52 | 0.00   | 0.39   | 2.22   | 0.00    | 4.23  |
+
+*** 点睛
+
+- 这张表才是全文算法主张的证据，比定理 1 和表 2 都关键：同窗口、同 clip、同 bit 下，Q^T Q 目标比 K^T K 目标
+  高 38.9 分、比无 U 的 Hadamard 高 37.2 分。
+- *K^T K 目标与"无 U"几乎一样差*（31.12 vs 32.82）。附录 A.4 给了一个旁证：Qwen3-8B 上 U_Q 与 K^T K 的前 8 个
+  特征向量的对齐度在 0.05-0.15，和随机的 1/sqrt(128) ≈ 0.09 无法区分——query 重视的方向和 key 能量集中的方向
+  基本无关，所以按 key 自己的形状挑坐标对 logit 没帮助。
+- *去掉 H 掉 18 分*，掉的主要是长输出任务（LCB 19.49、AIME 21.11）；去掉 P_br 只掉 2 分（主表默认 G=64 时）。
+- 怪处：FP16 参考 68.83 *低于* 完整 OSCAR 70.01，且与表 2 的 Qwen3-8B BF16（70.84）、OSCAR（69.63）都对不上
+  （MATH500 FP16 88.28 vs 表 2 的 92.59）。论文没解释这张表用的是不是另一套 harness / 截断设置。
+  三次运行下 AIME25 的 std 达 8.82（去 P_br 行），1-2 分的差别不可解读。
+
+*** 结构标注
+
+中心主张的直接证据（"对角化哪个矩阵比是否对角化更重要"）。
+
+*** 碰撞
+
+问：这张表证明了"attention-aware"吗？
+—— 证明了"用 Q^T Q 的特征向量当 U，再接 H P_br"远好于"用 K^T K 当 U"或"不用 U"。它没有证明 U 是通过
+"重要方向配小误差"起作用的（第 7、9 段：H 会把重要性拉平）。一个能区分两种解释的对照是：U_Q 后接一个
+*随机* 正交阵（同样让 R^T C_Q R 对角线近似恒定），看是否与 U_Q H 一样好；或者对 U_Q 做"按 lambda 降序 vs
+升序"的通道配对。论文没做。另外缺一行"U_S 换成 V^T V 但保留 U_Q"的单边对照，无法单独看 value 端目标的贡献
+（K/V 隔离实验显示 value 本来就不敏感）。
+
+** 第 15 段：§5.3 窗口、clip、标定数据（表 5-7）[肌]（流读）
+
+- 表 5（Qwen3-4B，S/R 扫描；额外 BF16 = (S+R)/128K）：(0,0) 0.00；(32,128) 67.69；*(64,256) 71.86*（0.24%）；
+  (128,512) 72.96；(256,1024) 73.08。拐点在 (64,256)。注意 (256,1024) 下 73.08 已接近 Saw-INT4 的 73.11。
+- 表 6（Qwen3-4B，全局 clip 比例网格，c_K 行 x c_V 列）：默认 (0.96, 0.92) 为 70.59，网格最好 70.74（c_K=0.92,
+  c_V=0.98），差 0.15。不截断 (1.00, 1.00) 为 56.02。注意这张网格本身是在评测任务上跑的——它是"验证"而非"调参"，
+  但它的数（~70.6）又和表 2 同配置的 71.86 不一致。
+- 表 7（Qwen3-4B，标定数据）：MMLU 2k / 8k / 16k / 32k 平均 68.28 / 69.15 / 70.88 / 69.90；WikiText 8k 69.50；
+  *GPQA 8k（默认）71.01*。其中 GPQA 单项：MMLU 8k 标定 60.44，GPQA 8k 标定 62.96。默认标定集与评测集 GPQA-Diamond
+  同源，GPQA 列的 2.5 分优势可能部分来自这里；换成 MMLU 后平均分掉约 1.9。
+
+以上在支持"超参不需要逐任务调、标定很轻"。
+
+** 第 16 段：§5.4 系统数字（表 8-9、图 4-6）[肌]（流读）
+
+- 表 8（Qwen3-8B，1xH100，单步解码 ms；*上下文长度未说明*）：
+  | B   | BF16 总 | 其中 Attn | OSCAR 总 | 其中 Attn | OSCAR Quant |
+  |-----+---------+-----------+----------+-----------+-------------|
+  | 1   | 9.9     | 3.8       | 8.0      | 1.3       | 0.5         |
+  | 8   | 10.7    | 4.4       | 9.9      | 3.0       | 0.5         |
+  | 16  | 15.2    | 8.9       | 11.6     | 4.6       | 0.5         |
+  | 32  | 23.4    | 17.0      | 15.5     | 8.5       | 0.5         |
+  | 64  | 显存不足 | -        | 23.4     | 16.2      | 0.5         |
+  | 128 | 显存不足 | -        | 39.3     | 31.9      | 0.6         |
+  量化（旋转+clip+INT2 写入）固定约 0.5 ms/步，B=32 时 attention 时间减半。
+- 表 9（32 并发，8192 输入 / 1024 输出，1xH100；U = tok/s/user，G = tok/s/GPU）：
+  Qwen3-4B：BF16 41.1 / 1187.9；QuaRot-INT2 66.3 / 1795.8；Saw-INT4 50.6 / 1444.1；*OSCAR 63.3 / 1723.9*（G 为 BF16 的 1.45x，
+  比 QuaRot-INT2 低 4%）。Qwen3-8B：BF16 35.8 / 999.9；OSCAR 52.5 / 1374.0（1.37x）。
+- 图 4 左（bs=1，全 prefix 命中，1K 输出，解码吞吐相对 BF16）：Qwen3-4B 上 30K 1.98x、60K 2.52x、100K *3.08x*；
+  100K 时相对 Saw-INT4 最多 2x。作者称"reaching the theoretical bound"（INT2 vs INT4 的字节数比），未给 roofline 数。
+- 图 4 右（100K 输入，prefix 预热，job 级吞吐）：GLM-4.7-FP8 上 bs=1 2.83x、bs=32 *7.83x* 于 BF16。摘要的"7.8x"即此。
+- 图 5：prefix cache 命中 0% / ~80% / ~100% 下，OSCAR 都贴着 INT2 的效率前沿。
+- 图 6：100K 输入，Qwen3-4B 单卡 H100 上 OSCAR 撑到 2^8=256 并发仍在涨（pdftotext 会把上标丢成"28"；按每请求约 2 GB 估算，256 个独立 100K 请求放不下 80 GB，应依赖前缀共享，论文未说明），BF16 / INT4 早早 OOM 或饱和。
+- 附录 E.5 表 37（Qwen3-8B，64K 输入 + 32K 输出，bs=1）：OSCAR (SGLang) 5.43 min；HF generate FP16 55.29 min；
+  KIVI 模拟器 61.07 min；Kitty 官方路径 93.27 min。*这是不同运行时的对比*（SGLang vs HF / 模拟器），
+  10x 主要来自框架而非量化，不能读成 OSCAR 相对 KIVI 的 kernel 加速。
+
+以上在支持"系统可用、相对 BF16 有实质加速"。B200 等其他硬件未测（附录 D）。
+
+** 第 17 段：附录 E.4-E.5 补充（U-only、置换、单侧窗口、更多模型、同口径 KIVI/Kitty/TurboQuant）[肌]（流读）
+
+- 表 28（Qwen3-4B）：U-only GPQA 30.98、ΔPPL +0.477；U H P_br 64.95、+0.063。
+- 表 29（G=64）：U H 之后五种置换（无、随机、ZigZag、MassDiff、bit-reversal）PPL 都在 0.06 以内；bit-reversal KL 最低（0.01117）
+  但 PPL 不是最低（随机 11.535 < bit-reversal 11.585）。P_br 的作用很小。
+- 表 31（Qwen3-8B，4K）：窗口把 attention KL 从 0.551 降到 0.186；量化噪声略增加了对中间历史的注意力（+0.054），
+  没有把注意力推向干净的 recent 段（-0.040）。
+- 表 33（更多模型，3 种子，BF16 -> INT2）：Gemma-4-12B AIME25 54.17 -> 40.14、LCB 62.86 -> 54.10；GLM-5.2 GPQA 81.3 -> 68.7；
+  MiniMax-M3 AIME25 77.8 -> 67.8，且 M3 的 HumanEval/AIME/MATH 用的是 Hadamard 旋转而非标定旋转；Qwen3.5-35B-A3B 与
+  GLM-5.2 用了 Lloyd-Max 码本而不是均匀 INT2。这些"扩展"的方法配置并不统一，掉点也比主表大。
+  作者对 GLM-5.2 的解释：INT2 让推理轨迹中位长度变成 1.69 倍，32K 截断率从 14% 升到 28%，共同作答题目上一致率 97.1%。
+- 表 34（BFCL 多轮函数调用，单次）：Qwen3-8B 38.4 -> 37.1；Qwen3-32B 49.1 -> 44.4。
+- 表 35（Qwen3-8B，teacher-forced WikiText-2，模拟量化）：FP16 PPL 10.155；KIVI 2/2 11.251；KIVI* 10.623；Kitty 10.311；
+  TurboQuant 2/2 50.769；*OSCAR 10.167*（KL 0.0106，最低）。64K 前缀下 OSCAR 21.862 vs FP16 8.217，KIVI/Kitty 该列空缺。
+- 表 36（Kitty 官方协议，4K 上限，单次）：GPQA FP16 42.35 / KIVI* 46.43 / Kitty 43.88 / OSCAR 43.37；AIME25 FP16 26.67 /
+  KIVI* 20.00 / OSCAR 20.00。在这个同口径对比里 OSCAR 并不领先 KIVI*（带 32 token sink 的 KIVI）。
+- GSM8K 5-shot（Qwen3-4B，4K）：TurboQuant 原生混合精度（4.61 BPE）81.05 / 51.55，OSCAR（3.55 stored BPE）83.09 / 58.07，
+  BF16 87.19 / 61.87。注意 4K 上下文下 OSCAR 的 BF16 窗口占比高，实际 BPE 3.55，而不是 2.28。
+
+以上在支持"泛化到更多架构"，但也显示：同口径对 KIVI* / Kitty 时优势不明显，扩展模型上掉点更大。
+
+** 第 18 段：结语与局限（§6、附录 D）[筋]
+
+作者从结果回到"target-and-kernel co-design"的一句话总结；附录 D 列局限：理论只在冻结误差代理下成立；只做 INT2，
+没试 NVFP4 等格式；位宽固定，不做逐 token 分配（引 ThinKV）；只在 H100 / SGLang 上调过 kernel；与按通道 / 混合精度
+方法正交、可组合但未做。
+
+* 全文复盘
+
+** 理解轨迹
+
+#+begin_example
+  [动机] 1-3 ............ 通过：INT2 + 旋转 + paged 的系统立场清楚
+  [诊断] 6  式(1) ....... 通过；式(2) -> C_S ...... 停留：value 端目标是启发式，与误差度量不是同一个对象
+  [方法] 7  U_Q ......... 通过；H 接在 U_Q 后 ..... 抵抗：引理 1 把 U_Q 排出的重要性梯度精确拉平
+  [理论] 9  定理 1 ...... 抵抗：最优解是 U-only，而 U-only 实测 GPQA 30.98；"冻结 E_K"恰好冻结了起作用的效应
+  [系统] 10 ............. 通过；一处不一致（B.1 旋转 query vs 算法 1 反旋转历史）
+  [证据] 12 表 2 ........ 停留：BPE 口径、QuaRot 没有窗口、KIVI/Kitty 只在表 1
+         14 表 4 ........ 通过：真正的证据——Q^T Q 目标 70.01 vs K^T K 31.12 vs 无 U 32.82
+         13 / 17 ........ 停留：长上下文差距（RULER 128K 39.5 vs 81.0）；同口径 4K 下不胜 KIVI*
+         16 ............. 通过：bs=1 3.08x@100K，GLM bs=32 7.83x；表 37 的 10x 是框架差异
+#+end_example
+
+** 读后一句话
+
+（代笔，读者可覆盖）"你们证明了'按 Q^T Q 选 U 再接 Hadamard'很好用，但定理解释的是另一个旋转；
+请补一个能区分'对齐重要方向'和'相对 query 度量做均匀化'的对照。" —— L3（生出新问题）。
+
+** 终局问题
+
+如果 OSCAR 真正起作用的是"在 Q^T Q 度量下让每个通道同样重要，再让每个通道的量化误差同样小"，那么它和 QuIP 的
+incoherence processing 只差一个度量矩阵。那么：
+最优的 key 旋转，是不是应该直接最小化 tr(R^T C_Q R E_K(R))——把残差对旋转的依赖算进去，而不是冻结它？
+这个目标能否用一次闭式近似（比如对 C_Q^{1/2} K^T K C_Q^{1/2} 做分解）求得，而不必学习？
+
+** 术语表
+
+| 英文                                | 中文                 | 本文含义                                                         | 出现位置        |
+|-------------------------------------+----------------------+------------------------------------------------------------------+-----------------|
+| data-oblivious rotation             | 与数据无关的旋转     | Hadamard / 随机正交，不看激活统计                                | 摘要、§1        |
+| covariance target                   | 目标协方差           | 未中心化二阶矩，作为误差的度量矩阵：key 用 Q^T Q，value 用 V^T S^T S V | §2、§3、A.3    |
+| query-aware key target              | 感知 query 的 key 目标 | C_Q = (1/N) sum q^T q，GQA 组内平均再跨 KV head 平均            | §3、B.1         |
+| score-aware value target            | 感知分数的 value 目标 | C_S = (1/N) V^T S^T S V；长序列用 w = k C_Q k^T 加权的流式代理   | §3、A.7         |
+| Walsh-Hadamard transform            | Walsh-Hadamard 变换  | 元素等幅的正交阵；接在 U 后把重要性对角线拉平（引理 1）          | 式 3、A.1、A.4  |
+| bit-reversal permutation (P_br/PBR) | 位反转置换           | 第 k 大特征方向放到 bit-reverse(k) 号通道，使每组各含一个大方向  | 式 3、A.4       |
+| frozen-error surrogate              | 冻结误差代理         | 假设量化残差二阶矩 E 固定、对角、与旋转无关                      | 定理 1、A.6-A.8 |
+| percentile clipping                 | 百分位截断           | 逐 token 取旋转后绝对值的 rho 分位数为阈值；rho_K=0.96, rho_V=0.92 | §3、A.5        |
+| attention sink / recent window      | 注意力汇 / 最近窗口  | 前 64 与最近 256 个 token 保持 BF16                              | §4、表 5        |
+| BPE (bits per KV element)           | 每元素比特数         | INT2 码 + BF16 scale/zero + BF16 窗口摊薄；按 128K 上下文报     | 表 1、表 2      |
+| split-KV merge kernel               | 分段合并 kernel      | 解码第二次 launch，用 online softmax 合并各段部分结果            | §4              |
+| prefix caching                      | 前缀缓存             | SGLang RadixAttention 的跨请求 KV 复用，OSCAR 保持兼容           | §4、图 5        |
+
+** 下一步线索
+
+- QuIP（Chee et al., NeurIPS 2023）§3 "incoherence processing"：OSCAR 的 U H 组合最像它的相对度量版本；读它理解
+  "让 Hessian 和权重都没有尖峰"这个目标，再回来看引理 1。
+- Kitty（arXiv 2511.18643）：同组的按通道精度提升方案，OSCAR 表 1、表 36 的对照对象；看它为什么需要残差 buffer
+  和自定义页布局。
+- SAW-INT4（arXiv 2604.19157）：同组的 4 bit 系统版本，OSCAR 的 kernel 与 Hadamard 路径从这里继承。
+- 本仓库 paper-river/OSCAR-2605.17757.org：KIVI -> QuaRot -> SpinQuant -> RotateKV -> OSCAR 的溯源；
+  注意那份溯源里"RULER-NIAH 128K 也稳"的说法以 v2 表 3 为准需修正（Qwen3 上 128K 仍掉 33-42 分）。
+- interpretations/MixKVQ-2512.19206/：同样以"query 幅值决定 key 哪部分值得保精度"为出发点，但走按通道混合精度路线，
+  正好是 OSCAR 附录 D 说的"可组合但未做"的那一侧。
