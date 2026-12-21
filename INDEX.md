@@ -1,9 +1,10 @@
 # Digest History Index
 
+- [12-20](digests/2026-12-20.md) — 50 scanned, 0 passed, top: (no papers passed)
 - [12-19](digests/2026-12-19.md) — 50 scanned, 0 passed, top: (no papers passed)
-- [12-18](digests/2026-12-18.md) — 94 scanned, 0 passed, top: (no papers passed)
-- [12-17](digests/2026-12-17.md) — 389 scanned, 9 passed, top: What Does Layer Pruning Remove? Answer Format and 
-- [12-16](digests/2026-12-16.md) — 397 scanned, 5 passed, top: The Calibration Forward Is Part of the Artifact: B
+- [12-18](digests/2026-12-18.md) — 364 scanned, 5 passed, top: FALQON-AMP: Noise Injection for Automatic MXFP8/NV
+- [12-17](digests/2026-12-17.md) — 445 scanned, 11 passed, top: What Does Layer Pruning Remove? Answer Format and 
+- [12-16](digests/2026-12-16.md) — 400 scanned, 5 passed, top: The Calibration Forward Is Part of the Artifact: B
 - [12-15](digests/2026-12-15.md) — 388 scanned, 11 passed, top: Stochastic Rounding Enables End-to-End Low-Precisi
 - [12-14](digests/2026-12-14.md) — 431 scanned, 9 passed, top: Round the Sink, Not the Basis: Learned Sink Roundi
 - [12-13](digests/2026-12-13.md) — 237 scanned, 5 passed, top: What to Measure When Allocating Precision in MoE M
