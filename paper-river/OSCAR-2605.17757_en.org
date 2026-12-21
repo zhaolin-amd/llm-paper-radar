@@ -245,8 +245,9 @@ FlashAttention, and is genuinely deployable.
 
 The results are striking: on Qwen3-4B-Thinking, Qwen3-8B, Qwen3-32B, and
 GLM-4.7 (358B), INT2 KV loses almost nothing (gaps of 1–4 points), while
-naïve rotated INT2 collapses to near zero. Long-context RULER-NIAH at 128K
-also holds steady. On the system side, *KV memory is reduced by 8×, and
+naïve rotated INT2 collapses to near zero. On long-context RULER-NIAH it
+far outperforms QuaRot-INT2 but still trails BF16 clearly (v2 Table 3, 128K:
+Qwen3-4B 39.5 vs BF16 81.0, Qwen3-8B 45.0 vs 78.2). On the system side, *KV memory is reduced by 8×, and
 throughput improves by up to 7×*.
 
 Open questions left behind:
