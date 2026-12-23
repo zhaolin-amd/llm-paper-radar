@@ -1,9 +1,10 @@
 # Digest History Index
 
-- [12-21](digests/2026-12-21.md) — 173 scanned, 3 passed, top: The Other Half of the Memory Wall: Serving 35B MoE
-- [12-20](digests/2026-12-20.md) — 239 scanned, 3 passed, top: FisherQuant: Trajectory-Sensitive Low-Bit Quantiza
-- [12-19](digests/2026-12-19.md) — 228 scanned, 5 passed, top: RAPID: Extreme KV Cache Compression At Near-Full Q
-- [12-18](digests/2026-12-18.md) — 419 scanned, 5 passed, top: FALQON-AMP: Noise Injection for Automatic MXFP8/NV
+- [12-22](digests/2026-12-22.md) — 349 scanned, 9 passed, top: StrideKV: Accelerating Batched Long-Context Decodi
+- [12-21](digests/2026-12-21.md) — 438 scanned, 5 passed, top: StrideKV: Accelerating Batched Long-Context Decodi
+- [12-20](digests/2026-12-20.md) — 243 scanned, 3 passed, top: FisherQuant: Trajectory-Sensitive Low-Bit Quantiza
+- [12-19](digests/2026-12-19.md) — 229 scanned, 5 passed, top: RAPID: Extreme KV Cache Compression At Near-Full Q
+- [12-18](digests/2026-12-18.md) — 423 scanned, 5 passed, top: FALQON-AMP: Noise Injection for Automatic MXFP8/NV
 - [12-17](digests/2026-12-17.md) — 446 scanned, 11 passed, top: What Does Layer Pruning Remove? Answer Format and 
 - [12-16](digests/2026-12-16.md) — 400 scanned, 5 passed, top: The Calibration Forward Is Part of the Artifact: B
 - [12-15](digests/2026-12-15.md) — 388 scanned, 11 passed, top: Stochastic Rounding Enables End-to-End Low-Precisi
