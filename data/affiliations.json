@@ -7538,6 +7538,10 @@
     "Yonghong Tian": "Peking University",
     "Yuanhao Guo": "Peking University"
   },
+  "2612.36051": {
+    "Cole Hawkins": "NVIDIA",
+    "Tijmen Blankevoort": "NVIDIA"
+  },
   "2612.36074": {
     "Debin Liu": "Zhengzhou University",
     "Jinhua Cui": "Huazhong University of Science and Technology",
@@ -7590,5 +7594,66 @@
     "Peng Ye": "CUHK",
     "Tao Chen": "Fudan University",
     "Wei Cheng": "StepFun"
+  },
+  "2612.38347": {},
+  "2612.38375": {
+    "Bowen Xu": "Jiangsu Ocean University",
+    "Jiayi Shen": "Jiangsu University",
+    "Jinbo Hao": "Jiangsu Ocean University",
+    "Yuxuan Gu": "Nanjing University of Posts and Telecommunications",
+    "Zihan Lu": "Jiangsu University"
+  },
+  "2612.38485": {
+    "Eunji Jeong": "Samsung Research, Samsung Electronics",
+    "Jijoong Moon": "Samsung Research, Samsung Electronics",
+    "Joonseok Oh": "Samsung Research, Samsung Electronics",
+    "Jungwon Lee": "Samsung Research, Samsung Electronics",
+    "Soohyun Cha": "Samsung Research, Samsung Electronics"
+  },
+  "2612.38535": {
+    "Dawei Yang": "Houmo AI",
+    "Xin Si": "Southeast University",
+    "Xing Hu": "Houmo AI",
+    "Xinpei Gao": "Houmo AI",
+    "Zhe Jiang": "Southeast University",
+    "Zukang Xu": "Houmo AI"
+  },
+  "2612.38596": {
+    "Di Chai": "Shanghai University of Finance and Economics",
+    "Leye Wang": "Peking University",
+    "Zhuo Chen": "Independent Researcher",
+    "Zixing Wang": "Peking University / Northwestern Polytechnical University"
+  },
+  "2612.38796": {
+    "Hongzhe Zhang": "Beijing University of Post and Telecommunications",
+    "Hui Tian": "Griffith University",
+    "Jie Hao": "Beijing University of Post and Telecommunications",
+    "Wei Song": "Griffith University",
+    "Yanming Zhu": "Griffith University",
+    "Yuxin Cao": "National University of Singapore"
+  },
+  "2612.38937": {
+    "Eran Shachar": "NVIDIA",
+    "Ran Zilberstein": "NVIDIA",
+    "Shai Rozenberg": "NVIDIA",
+    "Yael Baron": "NVIDIA",
+    "Yonatan Geifman": "NVIDIA"
+  },
+  "2612.38976": {
+    "Alejandro Rujano": "Universidad Nacional de Educación a Distancia (UNED)",
+    "Arturo Gil": "Universidad Miguel Hernández",
+    "David Valiente": "Universidad Miguel Hernández",
+    "Enrique Heredia-Aguado": "Universidad Miguel Hernández",
+    "Luis Payá": "Universidad Miguel Hernández"
+  },
+  "2612.39009": {
+    "Ehsan Rassekh": "IEEE"
+  },
+  "2612.39664": {
+    "Asja Fischer": "Ruhr University Bochum",
+    "Bruno Demattos Nogueira": "Ruhr University Bochum",
+    "Elisabeth Kirsten": "Ruhr University Bochum",
+    "Leon Swazinna": "Ruhr University Bochum",
+    "Muhammad Bilal Zafar": "Ruhr University Bochum"
   }
 }
