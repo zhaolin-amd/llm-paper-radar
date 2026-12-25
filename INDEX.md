@@ -1,7 +1,8 @@
 # Digest History Index
 
-- [12-23](digests/2026-12-23.md) — 385 scanned, 10 passed, top: Locating the Errors That Matter in a Quantized KV 
-- [12-22](digests/2026-12-22.md) — 408 scanned, 8 passed, top: Measure First: The Noise Floor of an Autonomous Re
+- [12-24](digests/2026-12-24.md) — 301 scanned, 9 passed, top: GLUQuant: Leveraging Expert Activation Geometry fo
+- [12-23](digests/2026-12-23.md) — 432 scanned, 10 passed, top: Locating the Errors That Matter in a Quantized KV 
+- [12-22](digests/2026-12-22.md) — 417 scanned, 8 passed, top: Measure First: The Noise Floor of an Autonomous Re
 - [12-21](digests/2026-12-21.md) — 438 scanned, 5 passed, top: StrideKV: Accelerating Batched Long-Context Decodi
 - [12-20](digests/2026-12-20.md) — 243 scanned, 3 passed, top: FisherQuant: Trajectory-Sensitive Low-Bit Quantiza
 - [12-19](digests/2026-12-19.md) — 231 scanned, 5 passed, top: RAPID: Extreme KV Cache Compression At Near-Full Q
