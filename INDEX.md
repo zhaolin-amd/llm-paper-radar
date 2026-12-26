@@ -1,5 +1,6 @@
 # Digest History Index
 
+- [12-25](digests/2026-12-25.md) — 87 scanned, 1 passed, top: ReSink: Why Retaining Recurrent State Breaks Atten
 - [12-24](digests/2026-12-24.md) — 301 scanned, 9 passed, top: GLUQuant: Leveraging Expert Activation Geometry fo
 - [12-23](digests/2026-12-23.md) — 432 scanned, 10 passed, top: Locating the Errors That Matter in a Quantized KV 
 - [12-22](digests/2026-12-22.md) — 417 scanned, 8 passed, top: Measure First: The Noise Floor of an Autonomous Re
