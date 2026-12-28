@@ -1,0 +1,300 @@
+#+title:      paper-river-SQuant
+#+date:       [2026-12-28 Mon 06:47]
+#+filetags:   :paper:river:
+#+identifier: 20261228T064727
+#+source:     https://arxiv.org/abs/2202.07471
+#+authors:    Cong Guo, Yuxian Qiu, Jingwen Leng, Xiaotian Gao, Chen Zhang, Yunxin Liu, Fan Yang, Yuhao Zhu, Minyi Guo (SJTU / Shanghai Qi Zhi Institute / MSRA / Alibaba DAMO / Tsinghua AIR / Rochester)
+#+venue:      ICLR 2022 (arXiv 2022-02-14)
+
+* The River of Problems
+
+Compressing a trained network from 32 bits to 4 bits is, at its core, "rounding" every weight onto a very coarse grid. The natural way is round-to-nearest. The catch: each weight can be rounded as well as possible on its own, yet the combined effect on the network output can still be bad, because the errors stack up. To round smartly you need to know "which errors stack up and which cancel out", and normally you only learn that by looking at data.
+
+What if you have no data at all? (Medical, privacy-sensitive, a customer who hands over the model but not the data.)
+
+Three things make this hard:
+- "How much a rounding error hurts the output" is governed by a huge matrix called the Hessian, too big to compute
+- Shrinking the Hessian to one layer still needs the input correlation E[x x^T], and without data you do not have it
+- Falling back to "make up fake data" takes tens of seconds to hours per model and needs back-propagation, which phones and edge devices cannot run
+
+People on this line keep answering one question: *to round weights well, how much do you actually need to know about the data?* The answer shrinks from "everything" to "one assumption about convolution structure is enough".
+
+* Provenance Map
+
+Edges marked confirmed come from SQuant's own introduction, Section 2.3, experiment comparisons and reference list. Edges marked [推測] (speculative) are my inference from timeline and method similarity, with no direct citation evidence found.
+
+#+begin_example
+[1989/1993] OBD (LeCun) / OBS (Hassibi)
+   |  second-order Taylor: "nudge a weight, how much does the loss rise" (pruning)
+   |  [SQuant does not cite them directly; inherited via L-OBS]
+   v
+[2017] L-OBS (Dong, Chen, Pan)
+   |  problem: full-network Hessian is unaffordable
+   |  solution: assume layers independent, per-layer Hessian ~ x x^T
+   |  [confirmed: SQuant Sec. 2.3 uses it for the layer-wise Hessian]
+   v
+   +--------------------------------------------+
+   |                                            |
+[2019] DFQ (Nagel)                      [2020] AdaRound (Nagel)
+ no data: weight equalization +           problem: round-to-nearest only sees the
+ bias correction, but still RTN           Hessian diagonal, ignores off-diagonal
+ 4-bit ResNet18: 0.10%                    solution: learn "round up or down" from
+   |                                        calibration data (data + gradients)
+   | problem: no data -> only RTN,            |
+   |          4-bit accuracy collapses        |
+   v                                         |
+[2020-2021] ZeroQ / GDFQ / DSG               |
+ "fake data" from BN stats or a generator,   |
+ then calibrate or fine-tune                 |
+ problem: 38 s ~ 5.7 h, needs back-prop      |
+   |                                         |
+   +-------------------+---------------------+
+                       |
+                       | problem: accurate but slow (data / synthetic data), or fast but bad (RTN)
+                       | solution: split AdaRound's Hessian objective into three diagonal blocks,
+                       |           drop all coefficients -> a weight-only objective (CASE)
+                       v
+            [2022] SQuant (ICLR 2022)
+                       |
+     +-----------------+-------------------+-------------------------+
+     |                 |                   |                         |
+ [2023] PowerQuant  [2023] UDFC      [2022-25] ANT/OliVe/M-ANT    [2026-05] ScaleSweep
+ data-free           data-free prune  same group, pivot to         LLM NVFP4, cites SQuant
+ non-uniform,        + quantize,      number formats / LLMs        as a source of the
+ SQuant baseline     SQuant baseline  (cite SQuant, new problem)   "diagonal approximation"
+     |
+ [2026-11] "Can a frontier LLM repair a quantized network": Opus 5.5 rediscovers SQuant's kernel balancing
+
+Parallel branches (do NOT cite SQuant; shared ancestors are OBS / AdaRound / BRECQ):
+ [2022-08] OBC -> [2022-10] GPTQ   full inverse Hessian + calibration data, goes to LLMs
+ [2023-11] HQQ (blog)               data-free for LLMs, minimizes weight error only  [link to SQuant: 推測]
+#+end_example
+
+* Evolution Narrative
+
+** 1989-1993 | OBD / OBS: first learn to ask "what does nudging a weight cost"
+
+*** What problem it saw
+
+Pruning has to decide which weight to delete. The instinct is "the smallest", but a small weight is not necessarily unimportant: if the loss surface is steep in that direction, a tiny change hurts a lot.
+
+*** Its solution
+
+Take a second-order Taylor expansion of the loss around the trained point. Once trained, the first-order gradient is near zero, leaving ΔW^T H ΔW: perturbation times curvature times perturbation. OBD uses only the Hessian diagonal; OBS uses the full inverse Hessian and also compensates the other weights.
+
+*** Why it works (and where it planted a new trap)
+
+It turns "the damage of moving weights" into a computable quadratic form. Later, quantization treats "rounding error" as one kind of perturbation and plugs straight into this framework. The trap: the full-network Hessian is the size of the parameter count squared; even a network with a few million parameters cannot store it.
+
+Note: SQuant's reference list does not include OBD/OBS directly, only L-OBS. I put OBD/OBS at the source because L-OBS is literally "layer-wise OBS", and OBC's reference list cites OBD, OBS and L-OBS together (checked).
+
+** 2017 | L-OBS: cut the Hessian down to one layer
+
+*** What problem it saw
+
+OBS needs the full-network Hessian, which is unaffordable for deep networks.
+
+*** Its solution
+
+Assume layers do not affect each other and look at one layer at a time. For a single linear op y = W x, the Hessian becomes the input correlation matrix x x^T (times the second derivative of the loss w.r.t. the output). From "whole network" down to "one layer" in one move.
+
+*** Why it works (and where it planted a new trap)
+
+SQuant Sec. 2.3 cites exactly L-OBS and AdaRound to justify its "per-layer, per-output-channel" Hessian approximation (confirmed). The new trap: x x^T is a statistic of the input data. To use it, you still need data.
+
+** 2019 | DFQ: no data, but only round-to-nearest
+
+*** What problem it saw
+
+Many settings have no training data, yet the post-training quantizers of the time all needed a small calibration batch.
+
+*** Its solution
+
+Never touch data: "weight equalization" flattens channel scales across adjacent layers, and BN statistics are used to estimate and undo the output shift caused by quantization (bias correction). Rounding itself is round-to-nearest.
+
+*** Why it works (and where it planted a new trap)
+
+Good enough at 8 bits (SQuant Table 1: ResNet18 W8A8 69.70%). But at 4 bits ResNet18 falls to 0.10% (SQuant Table 1). The SQuant introduction names it directly: DFQ "uses rounding quantization ... causes significant accuracy loss, especially in low-bit settings". DFQ fixed scales and biases but never touched rounding itself.
+
+** 2020-2021 | ZeroQ / GDFQ / DSG: no data, so make some
+
+*** What problem they saw
+
+DFQ showed that "zero data + RTN" fails at low bit-width, so data-driven calibration is needed, but there is no data.
+
+*** Their solution
+
+Extract "data" from the model itself: ZeroQ optimizes inputs until every layer's BN statistics match (distilled data); DSG makes those samples more diverse; GDFQ trains a generator to produce data and then fine-tunes the quantized network on it.
+
+*** Why it works (and where it planted a new trap)
+
+Accuracy comes back a lot. 4-bit ResNet18: ZeroQ 19.09%, DSG 34.53%, GDFQ 60.60% (SQuant Table 1). The price is time: SQuant Table 3 measures ZeroQ at 38 s and GDFQ at 1.7 h (ResNet18), and both need back-propagation. SQuant's critique verbatim: "prior works often spend hours generating a calibration dataset and fine-tuning the network" (confirmed).
+
+** 2020 | AdaRound: round-to-nearest is itself not optimal
+
+*** What problem it saw
+
+Everyone assumed rounding means round-to-nearest. AdaRound gives a 2-D example: Hessian = [[1, 0.5], [0.5, 1]], loss increase Δw1^2 + Δw2^2 + Δw1·Δw2. The first two terms only care about magnitude, where RTN is best; the last term cares about sign, and opposite-signed errors actually lower the loss. RTN only respects the diagonal and drops every off-diagonal term. On the first layer of ResNet18, 48 of 100 random roundings beat RTN.
+
+*** Its solution
+
+Write rounding as a binary "up or down per weight" optimization, use the layer-output MSE ||ΔW x||^2 as the objective, and learn a continuous relaxation of the rounding variables with gradients on calibration data.
+
+*** Why it works (and where it planted a new trap)
+
+It turned "rounding" from a fixed action into something to optimize. But it needs data and gradient iterations. In SQuant Table 5, fake data from ZeroQ/DSG is fed to AdaRound; at 3-bit weights DSG+AdaRound gets 56.09%, SQuant 60.78%. The authors attribute this to "an excessively long optimization path and gradient-based approaches" (confirmed).
+
+By now the tension is clear:
+- DFQ: fast, no data, but rounding is dumb
+- ZeroQ/GDFQ/DSG: accurate, but must fabricate data, slow
+- AdaRound: knows how to round smartly, but needs data
+
+** 2022 | SQuant: ignore the data, guess the Hessian's shape from the convolution structure
+
+*** What problem it saw
+
+AdaRound's objective ΔW E[x x^T] ΔW^T is right; the only obstacle is E[x x^T], which needs data. If you could guess "roughly what it looks like" without data, you could optimize directly, with no fake data and no back-prop.
+
+*** Its solution
+
+*Step 1: split E[x x^T] into three levels.* For one output channel (N input channels, K elements per kernel), SQuant approximates E[x x^T] ≈ E + K + C:
+- E: diagonal, each element's own term (SQuant-E)
+- K: block-diagonal, one constant between all pairs inside the same kernel (SQuant-K). Rationale: one kernel slides over the same feature map and sees nearly the same inputs, differing only at the padded border
+- C: one constant across the whole matrix, shared by everything in the output channel (SQuant-C)
+
+*Step 2: drop the coefficients.* All coefficients are positive; treat them all as 1 and the objective becomes:
+
+  Σ Δw^2  +  Σ_per kernel (sum of errors in kernel)^2  +  (sum of errors in channel)^2
+
+The data is gone entirely; only the weights' own rounding errors remain.
+
+*Step 3: switch from "sum of absolute errors" to "absolute value of the error sum".* This is the paper's key perspective. Classic rounding keeps every |error| small; SQuant wants a group of errors to *add up* to near zero (Absolute Sum of Error, ASE), because weights in the same kernel multiply nearly identical inputs, so positive and negative errors cancel.
+
+*Step 4: flip.* Round to nearest first, compute each kernel's error sum e. If |e| > 0.5, pick round(|e|) elements whose error has the same sign as e and the largest magnitude, and flip them from "rounded up" to "rounded down" (or vice versa). Flipped elements end up with errors between 0.5 and 1 (the constraint is relaxed from 0.5 to 1.0), but the kernel's total error is pushed within 0.5. Then do the same for the whole output channel, flipping at most one more element per kernel. The whole thing is sorting plus Top-K, linear complexity, no gradients.
+
+If you take AdaRound's E[x x^T], replace it with "diagonal + per-kernel constant + per-channel constant", set all three constants to 1, and swap gradient optimization for Top-K flipping, you get SQuant.
+
+*** Why it works (and where it planted a new trap)
+
+Results (all from the paper):
+- 4-bit ResNet18 W4A4: SQuant 66.14%, vs DFQ 0.10%, ZeroQ 19.09%, DSG 34.53%; even GDFQ, which fine-tunes, is lower (60.60%)
+- 4-bit ResNet50 W4A4: SQuant 70.80%, GDFQ 55.65%
+- Time: 84 ms for all of ResNet18, 188 ms for ResNet50; GDFQ needs 1.7~3.1 h
+- Ablation (ResNet18 W3A32): RTN alone 2.05%, +K 52.07%, +K+C 60.78%; the kernel step contributes the most
+- Appendix A.3 computes the exact coefficients from real data: flips agree in direction with the true objective 93.6% (E&K) and 97.8% (E&K&C) of the time
+
+Traps left behind:
+1. *The whole approximation rests on the "convolution kernel" structure.* The paper says SQuant-K is skipped for FC and 1x1 convolutions, leaving only E and C, and C is the coarsest of the three (in the ablation E&C is below E&K). So on Transformers/LLMs, made of linear layers, its strongest term is unavailable [推測: the paper has no Transformer experiments; inferred from the algorithm description]
+2. *"All inputs look alike" is a strong assumption.* Appendix A.1 itself calls Eq. (22) "a strong assumption". LLM activations have a few channels tens of times larger than the rest (outliers); then the diagonal of E[x x^T] varies wildly and "set every coefficient to 1" becomes inaccurate [推測]
+3. It only solves weight rounding; activation quantization still uses DFQ's simple recipe
+4. Validated only on CNNs + ImageNet
+
+* Frontier Extensions
+
+Semantic Scholar returns 103 papers citing SQuant (possibly incomplete). Those directly relevant to rounding / data-free / Hessian approximation / the move to LLMs:
+
+** 2023 | PowerQuant and UDFC: SQuant becomes the standard data-free baseline
+
+*PowerQuant (Yvinec et al., ICLR 2023, arXiv 2301.09858)*: sees that "existing data-free methods all use uniform grids" and proposes power-function non-uniform quantization. In its experiments it implements SQuant's quantization operator for comparison, remarks that "SQuant is a sophisticated method that requires heavy lifting", and restates SQuant's core claim, "minimize the absolute sum of errors rather than the sum of absolute errors" (citation contexts checked). The next generation of data-free methods no longer competes on rounding; it beats SQuant along another axis (grid shape).
+
+*UDFC (Bai et al., ICCV 2023, arXiv 2308.07209)*: unifies data-free pruning and quantization, assuming the information of a damaged channel can be recovered by a linear combination of other channels, and derives a closed-form solution. Its quantization part explicitly uses DFQ, OMSE and SQuant as the "no data, no fine-tuning" baselines (checked).
+
+*ISQuant (2024, arXiv 2407.11037)*: takes SQuant to real 8-bit deployment (not fake quantization), keeping "no training data, fast". Small in scope; listed for reference.
+
+** Parallel branch | OBC -> GPTQ: Hessian rounding reaches LLMs, but chooses "use data"
+
+This is the bridge the user cares most about, so to be explicit: *neither GPTQ nor OBC cites SQuant* (I checked both reference lists on Semantic Scholar: OBC cites OBD, OBS, L-OBS, AdaRound, BRECQ, DFQ; GPTQ cites OBC, AdaRound, BRECQ, AdaQuant, ZeroQuant; neither has SQuant).
+
+So they are "same ancestor, two forks" with SQuant:
+- Shared starting point: AdaRound's ΔW E[x x^T] ΔW^T objective
+- SQuant's choice: no data, guess the Hessian's shape, buy millisecond speed
+- OBC (2022-08, 2208.11580) / GPTQ (2022-10, 2210.17323)'s choice: keep the real Hessian (X X^T from 128 calibration samples), quantize column by column with an OBS-style inverse Hessian and push the error onto not-yet-quantized columns. GPTQ makes this fast enough to quantize a 175B model in a few GPU hours
+
+Why did the LLM era mainstream take the "use data" fork? My inference [推測]: LLM linear layers have no kernel structure, so SQuant-K is gone; activation outliers break the "Hessian is roughly constant" assumption; and calibration data for LLMs (a chunk of generic text) is nearly free, so the "no data" premise mostly does not hold.
+
+** Parallel branch | HQQ: data-free for LLMs, back to "look only at the weights" [推測]
+
+*HQQ (Badri & Shaji, 2023-11, Mobius Labs blog, not a paper, now hosted at dropbox/hqq)*: no calibration data; directly minimizes the error of the weights themselves, with an lp (p<1) norm to resist outliers and a half-quadratic solver to optimize zero-point and scale; reports quantizing Llama-2-70B in under 5 minutes, more than 50x faster than GPTQ. What it shares with SQuant: no data, weights only, speed first. Where it differs: it optimizes scale/zero-point, not per-element rounding direction. I found no evidence HQQ cites SQuant (the blog has no formal reference list to check); the relation is a [推測] similarity in spirit, not confirmed inheritance.
+
+** Same-group extension | ANT -> OliVe -> M-ANT: the same team changes the problem to "number format"
+
+The SQuant authors (Cong Guo, Jingwen Leng et al.) later wrote ANT (MICRO 2022, 2208.14286), OliVe (ISCA 2023, 2304.07493, outlier-victim pair quantization for LLMs) and M-ANT (2025, 2502.18755, adaptive numerical types for LLM group quantization). All cite SQuant (checked), but the citation contexts list it only generically as PTQ/quantization work. The problem moves from "how to round" to "what should the grid itself look like and how does hardware support it". Whether SQuant's rounding idea was absorbed into these works is [推測, no direct evidence found].
+
+** 2026 | ScaleSweep: the diagonal approximation enters LLM NVFP4 under SQuant's name
+
+*ScaleSweep (Lin & Wan, 2026-05, arXiv 2606.07618)*: sweep-based initialization of NVFP4 block scales for LLMs, with MSE or weighted MSE (WMSE) as the objective. To make WMSE tractable, it "adopt[s] the diagonal approximation commonly used in model compression and quantization (LeCun et al., 1989; Guo et al., 2022; Liu et al., 2024), retaining only the diagonal entries of X^T X" (checked; Guo et al., 2022 is SQuant). This is the citation I found that explicitly names SQuant as a source of the Hessian-diagonal approximation in LLM weight quantization. Note it borrows only the most basic level, "keep the diagonal" (a weighted SQuant-E), not SQuant's kernel/channel-level error cancellation.
+
+** 2026 | An LLM rediscovers SQuant's kernel balancing on its own
+
+*"Can a Frontier LLM Repair a Quantized Network by Tool-Free Weight-Space Programming?" (Urban, 2026-11, arXiv 2611.33031)*: gives the weights of a 20k-parameter CIFAR-10 CNN as text to Claude-family models and asks them to quantize it to 4 bits with no tools and no data. RTN drops accuracy from 81.4% to 60.4%; Opus 5.5 brings it back to 77.95% by "balancing the sum of rounding errors within each 3x3 kernel", 2.8 points below AdaRound. The paper states this is exactly SQuant's kernel-wise step and its implementation produces the same integer weights, yet "No LLM names SQuant" (checked). An interesting side evidence: SQuant's kernel-level error cancellation is a natural enough structural insight to be independently rederived.
+
+* The Whole Line in One Picture
+
+#+begin_example
+"To round weights well, how much do you need to know about the data?"
+
+data information needed
+  ^
+full|  OBS (1993)
+net |  full-network Hessian
+H   |      |
+    |      v
+per |  L-OBS (2017)          AdaRound (2020)                  OBC/GPTQ (2022)
+layer|  per-layer x x^T --->  learn rounding on real data --->  real Hessian + error comp.
+x x^T|                        (knows RTN is not optimal)        -> LLM mainstream (calib data)
+    |                              |
+fake|       ZeroQ/GDFQ/DSG (2020-21)|
+data|       fabricate data, then ---+ (DSG+AdaRound as control)
+    |       calibrate/fine-tune     |
+    |       accurate, 38s ~ 5.7h    v
+struct|                       SQuant (2022)
+prior |                       guess Hessian shape: diag + per-kernel const + per-channel const
+    |                         84 ms, 4-bit ResNet18 66%
+    |                              |
+    |              +---------------+-----------------+
+    |              v               v                 v
+    |       PowerQuant/UDFC   ScaleSweep (2026)   LLM rediscovers kernel balancing (2026)
+    |       (data-free        (borrows "diagonal   (shows the structure is natural)
+    |        baselines)        approx" in LLMs)
+none|  DFQ (2019)                          HQQ (2023) [link to SQuant: 推測]
+    |  RTN, 4-bit collapses                weights only, lp norm, fast on LLMs
+    +------------------------------------------------------------------> time
+      1989            2019        2020         2022        2023      2026
+
+Default assumption overturned at each step:
+ "round-to-nearest is the best rounding" (overturned by AdaRound)
+ -> "rounding well requires data" (overturned by SQuant, at least for CNNs)
+ -> "CNN structural priors transfer to LLMs" (OBC/GPTQ took the other road, implicitly overturned [推測])
+#+end_example
+
+* Insights
+
+On the surface the line swaps algorithms: second-order Taylor, per-layer approximation, synthetic data, learned rounding, flipped rounding. Underneath, what actually changes is *what the data dependency gets replaced with*:
+1. OBS / L-OBS: the data dependency hides in the Hessian and must be computed
+2. ZeroQ / GDFQ: the data dependency stays; the data is just "fake data generated by the model itself"
+3. AdaRound: pins the data dependency to a single matrix, E[x x^T], and shows its off-diagonal terms are what matters for rounding
+4. SQuant: replaces that matrix with a *prior about network structure* (a kernel slides over one feature map, so input correlations inside a kernel are nearly equal). The data dependency is replaced by a structural assumption
+
+This also explains why SQuant did not become a backbone of the LLM era [推測]: its power comes from convolution structure, which LLM linear layers lack; and the "no data" premise basically fails for LLMs, where GPTQ computes a real Hessian from 128 text samples. LLM-era data-free methods (e.g. HQQ) instead optimize scale/zero-point with robust norms against outliers, rather than guessing the Hessian's shape.
+
+But one idea SQuant left behind is still alive: *errors should be counted "added together", not "each on its own"*. GPTQ's error compensation (pushing a quantized column's error onto later columns so they cancel it) is the "with-data version" of the same intuition [推測: GPTQ does not cite SQuant; this is a parallel in thinking, not inheritance]. ScaleSweep borrows the bottom-level diagonal approximation. An LLM independently rederiving kernel balancing in 2026 suggests this structural insight is "natural".
+
+Where it might go next [推測]:
+- Find a "kernel-like" structural prior for LLMs (attention heads, MoE experts, the groups of group-wise quantization) and impose error-sum constraints within the group, as a zero-data approximation to GPTQ
+- In small-block formats like NVFP4/MXFP4, a within-block error-sum constraint could be combined with block-scale search
+
+* Takeaways
+
+- For any data-dependent objective, first ask "through which single quantity does the data enter". AdaRound pinned it to E[x x^T], which is what gave SQuant the chance to guess that one quantity's shape. Whether you can remove the data dependency depends on whether you can propose a credible structural assumption for that quantity
+- The power and the limit of a structural assumption are the same thing. SQuant wins on CNNs because "kernels share inputs"; on all-linear models the same assumption has nothing to grab. Before porting a method to a new architecture, check which structure its approximation relies on
+- Validating an approximation against real data (SQuant Appendix A.3: 93.6% / 97.8% direction agreement) is cheap and more convincing than reporting final accuracy alone
+- To try SQuant's idea in LLM quantization: replace "kernel" with the quantization group (e.g. 128 weights), flip within the group so that "error sum <= 0.5 step", and compare against RTN and GPTQ; an almost zero-cost experiment [推測: not validated in the literature I found]
+
+* Honesty Notes (what is confirmed, what is 推測)
+
+- Confirmed (SQuant paper): critiques of and numbers for DFQ, ZeroQ, DSG, GDFQ; relation to AdaRound (borrowed Hessian derivation and flipping, Table 5 comparison); L-OBS, HAWQ, BRECQ, AdaQuant appear in its Hessian-based related-work list; SQuant-K skipped for FC/1x1 conv; Appendix A.1 admits Eq. (22) is a strong assumption
+- Confirmed (AdaRound paper): the 2-D Hessian example; 48 of 100 random roundings beat RTN; AdaRound cites DFQ, ZeroQ, HAWQ
+- Confirmed (Semantic Scholar references / citation contexts + arXiv abstracts): OBC cites OBD/OBS/L-OBS/AdaRound/BRECQ/DFQ; GPTQ cites OBC/AdaRound/BRECQ/AdaQuant; neither cites SQuant. PowerQuant, UDFC, ISQuant, ANT, OliVe, M-ANT, Outlier Suppression+, ScaleSweep and arXiv 2611.33031 all cite SQuant, with contexts read one by one
+- Confirmed (HQQ blog/repo): authors, 2023-11, no calibration data, lp<1 norm + half-quadratic solver, 70B in < 5 min
+- 推測: the OBD/OBS hop in OBD/OBS -> L-OBS -> SQuant (neither SQuant nor AdaRound cites OBD/OBS directly; inherited indirectly via L-OBS); HQQ's relation to SQuant (no citation evidence); the analysis of why SQuant fails on LLMs; the parallel between GPTQ error compensation and SQuant error cancellation; whether ANT/OliVe/M-ANT absorbed SQuant's rounding idea; all "what's next" predictions
+- Thin: the Semantic Scholar citation list (103 papers) may be incomplete; method details of ZeroQ/GDFQ/DSG/DFQ follow SQuant's description and their abstracts, not full reads; the trace-back is about 4 layers (SQuant <- AdaRound/DFQ/ZeroQ family <- L-OBS <- OBS/OBD), and the 4th layer is indirect

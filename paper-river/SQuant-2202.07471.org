@@ -1,0 +1,298 @@
+#+title:      paper-river-SQuant
+#+date:       [2026-12-28 Mon 06:47]
+#+filetags:   :paper:river:
+#+identifier: 20261228T064727
+#+source:     https://arxiv.org/abs/2202.07471
+#+authors:    Cong Guo, Yuxian Qiu, Jingwen Leng, Xiaotian Gao, Chen Zhang, Yunxin Liu, Fan Yang, Yuhao Zhu, Minyi Guo (SJTU / 上海期智研究院 / MSRA / 阿里达摩院 / 清华 AIR / Rochester)
+#+venue:      ICLR 2022 (arXiv 2022-02-14)
+
+* 问题之河
+
+把一个训练好的网络从 32 位压到 4 位，本质上是把每个权重"取整"到一个很粗的格子上。最自然的做法是四舍五入。问题是：每个权重各自四舍五入得再好，加起来对网络输出的影响却可能很糟，因为误差会互相叠加。想把取整做聪明，就得知道"哪些误差会互相叠加、哪些会互相抵消"，而这件事通常要看数据才知道。
+
+如果手上根本没有数据呢？（医疗、隐私、客户只给模型不给数据）
+
+难在三处：
+- "取整误差对输出的伤害"由一个叫 Hessian 的大矩阵决定，它太大，算不起
+- 把 Hessian 简化到每层，还是要用输入数据的相关性 E[x x^T]，没数据就没这个量
+- 退而求其次去"造假数据"，造一次要几十秒到几个小时，还要反向传播，手机和边缘设备上根本跑不了
+
+这条线上的人，一代一代在回答同一个问题：*要把权重取整取好，你到底需要知道多少关于数据的信息？* 答案从"全部"一路缩到"一个关于卷积结构的假设就够了"。
+
+* 溯源地图
+
+下面"确认"的边来自 SQuant 原文的引言、2.3 节、实验对比和参考文献；标 [推測] 的是我按时间线和方法相似性推的，没有在引用里找到直接证据。
+
+#+begin_example
+[1989/1993] OBD (LeCun) / OBS (Hassibi)
+   |  用泰勒二阶展开估"动一下权重, loss 涨多少" (剪枝)
+   |  [SQuant 没有直接引它们; 经由 L-OBS 间接继承]
+   v
+[2017] L-OBS (Dong, Chen, Pan)
+   |  问题: 全网 Hessian 算不起
+   |  解法: 假设层间独立, 每层 Hessian ~ x x^T
+   |  [确认: SQuant 2.3 节用它支撑"按层 Hessian"]
+   v
+   +--------------------------------------------+
+   |                                            |
+[2019] DFQ (Nagel)                      [2020] AdaRound (Nagel)
+ 不要数据: 权重均衡 + 偏置校正            问题: 四舍五入只看 Hessian 对角线,
+ 但取整仍是四舍五入                       忽略非对角项, 不是最优
+ 4-bit ResNet18: 0.10%                   解法: 用校准数据学"上取整还是下取整"
+   |                                       (需要数据 + 梯度优化)
+   | 问题: 不要数据就只能四舍五入,             |
+   |       4-bit 精度崩                       |
+   v                                         |
+[2020-2021] ZeroQ / GDFQ / DSG               |
+ 用 BN 统计量或生成器"造假数据"                |
+ 再校准或微调                                 |
+ 问题: 造数据要 38 秒 ~ 5.7 小时, 要反向传播    |
+   |                                         |
+   +-------------------+---------------------+
+                       |
+                       | 问题: 要么准但慢(要数据/造数据), 要么快但不准(四舍五入)
+                       | 解法: 把 AdaRound 那个 Hessian 目标拆成三层对角块,
+                       |       系数全扔掉 -> 一个只看权重的目标 (CASE)
+                       v
+            [2022] SQuant (ICLR 2022)
+                       |
+     +-----------------+-------------------+-------------------------+
+     |                 |                   |                         |
+ [2023] PowerQuant  [2023] UDFC      [2022-25] ANT/OliVe/M-ANT    [2026-05] ScaleSweep
+ data-free 非均匀    data-free 剪+量   同组, 转向数值格式/LLM       LLM NVFP4, 引 SQuant
+ 以 SQuant 为基线     以 SQuant 为基线   (引用 SQuant, 但问题换了)    作"对角近似"的出处之一
+     |
+ [2026-11] "LLM 能否不用工具修复量化网络": Opus 5.5 独立重新发现 SQuant 的 kernel 平衡
+
+平行支线 (不引用 SQuant, 共同祖先是 OBS / AdaRound / BRECQ):
+ [2022-08] OBC -> [2022-10] GPTQ   用完整的逆 Hessian + 校准数据, 走到 LLM
+ [2023-11] HQQ (博客)               LLM 上的 data-free, 只最小化权重误差  [与 SQuant 的关系: 推測]
+#+end_example
+
+* 演化叙事
+
+** 1989-1993 | OBD / OBS: 先学会问"动一下权重，代价多大"
+
+*** 它看到了什么问题
+
+剪枝时要决定删哪个权重。直觉是删最小的，但小权重不一定不重要：如果 loss 曲面在那个方向很陡，动一点点也会伤很多。
+
+*** 它的解法
+
+把 loss 在训练好的点附近做二阶泰勒展开。训练好了，一阶梯度近似为零，剩下的就是 ΔW^T H ΔW：扰动乘以曲率再乘以扰动。OBD 只用 Hessian 的对角线，OBS 用整个逆 Hessian 并顺便补偿其他权重。
+
+*** 为什么这招管用（以及哪里埋了新坑）
+
+它把"动权重的伤害"变成一个可以计算的二次型。后来量化把"取整误差"当作一种扰动，就能直接套进这个框架。坑是：全网 Hessian 有参数量的平方那么大，几百万参数的网络都存不下。
+
+注意：SQuant 的参考文献里没有直接列 OBD/OBS，只列了 L-OBS。把 OBD/OBS 放在源头，是因为 L-OBS 本身就是"按层的 OBS"，OBC 的参考文献里也同时引了 OBD、OBS、L-OBS（已核对）。
+
+** 2017 | L-OBS: 把 Hessian 切到每一层
+
+*** 它看到了什么问题
+
+OBS 要全网 Hessian，深网络根本算不起。
+
+*** 它的解法
+
+假设层与层之间互不影响，只看单层。单层线性运算 y = W x 的 Hessian 就变成输入的相关矩阵 x x^T（再乘上 loss 对输出的二阶导）。一下从"全网"缩到"一层"。
+
+*** 为什么这招管用（以及哪里埋了新坑）
+
+SQuant 2.3 节就是用 L-OBS 和 AdaRound 这两篇来支撑"按层、按输出通道"的 Hessian 近似（确认）。新坑在于：x x^T 是输入数据的统计量。想用它，你还是得有数据。
+
+** 2019 | DFQ: 不要数据，但只会四舍五入
+
+*** 它看到了什么问题
+
+很多场景拿不到训练数据，可当时的后训练量化都要一小批数据来校准。
+
+*** 它的解法
+
+完全不碰数据：通过"权重均衡"把相邻层的通道尺度拉平，再用 BN 的统计量估计量化带来的输出偏移并补回去（偏置校正）。取整本身就是四舍五入。
+
+*** 为什么这招管用（以及哪里埋了新坑）
+
+8 位时够用（SQuant 表 1：ResNet18 W8A8 69.70%）。但 4 位时 ResNet18 只剩 0.10%（SQuant 表 1）。SQuant 引言直接点名：DFQ "uses rounding quantization ... causes significant accuracy loss, especially in low-bit settings"。DFQ 只修了尺度和偏置，没碰取整这件事本身。
+
+** 2020-2021 | ZeroQ / GDFQ / DSG: 没数据就造数据
+
+*** 它们看到了什么问题
+
+DFQ 证明了"零数据 + 四舍五入"在低位宽下不行，那就得用上数据驱动的校准，可又没有数据。
+
+*** 它们的解法
+
+从模型自己身上"套"出数据：ZeroQ 优化输入让各层 BN 统计量对上（蒸馏数据）；DSG 在此基础上让样本更多样；GDFQ 训练一个生成器造数据，再拿假数据把量化网络微调一遍。
+
+*** 为什么这招管用（以及哪里埋了新坑）
+
+精度确实回来了一大块，4 位 ResNet18：ZeroQ 19.09%、DSG 34.53%、GDFQ 60.60%（SQuant 表 1）。代价是时间：SQuant 表 3 测得 ZeroQ 要 38 秒，GDFQ 要 1.7 小时（ResNet18），而且都要反向传播。SQuant 的批评原话是 "prior works often spend hours generating a calibration dataset and fine-tuning the network"（确认）。
+
+** 2020 | AdaRound: 四舍五入本身就不是最优的
+
+*** 它看到了什么问题
+
+大家默认取整就该四舍五入。AdaRound 举了一个两维的例子：Hessian = [[1, 0.5], [0.5, 1]]，损失增量是 Δw1^2 + Δw2^2 + Δw1·Δw2。前两项只看误差大小，四舍五入最好；最后一项看符号，两个误差方向相反时反而能降低损失。四舍五入只照顾了对角线，把非对角线全丢了。它在 ResNet18 第一层随机试了 100 种取整，48 种比四舍五入好。
+
+*** 它的解法
+
+把取整写成"每个权重向上还是向下"的二值优化，再用层输出的 MSE ||ΔW x||^2 当目标，借校准数据用梯度学一个连续松弛的取整变量。
+
+*** 为什么这招管用（以及哪里埋了新坑）
+
+它把"取整"从一个固定动作变成了可优化的东西。但它要数据、要梯度迭代。SQuant 在表 5 里把 ZeroQ/DSG 造出来的假数据喂给 AdaRound，3 位权重时 DSG+AdaRound 56.09%，SQuant 60.78%，作者认为原因是 "an excessively long optimization path and gradient-based approaches"（确认）。
+
+到这里，矛盾已经很清楚：
+- DFQ：快，不要数据，但取整太笨
+- ZeroQ/GDFQ/DSG：准，但要造数据，太慢
+- AdaRound：知道取整该怎么做聪明，但要数据
+
+** 2022 | SQuant: 不看数据，只用卷积的结构猜 Hessian 的形状
+
+*** 它看到了什么问题
+
+AdaRound 的目标 ΔW E[x x^T] ΔW^T 是对的，唯一碍事的就是 E[x x^T] 这个要数据才能算的矩阵。如果能不看数据就猜出它"大概长什么样"，就能直接优化，不用造数据也不用反向传播。
+
+*** 它的解法
+
+*第一步：把 E[x x^T] 拆成三层。* 对一个输出通道（N 个输入通道，每个卷积核 K 个元素），SQuant 近似 E[x x^T] ≈ E + K + C：
+- E：对角线，每个元素自己的那一项（SQuant-E）
+- K：块对角，同一个卷积核内部所有元素两两之间是一个常数（SQuant-K）。依据：同一个卷积核在同一张特征图上滑动，看到的输入几乎一样，只有边缘 padding 有点差别
+- C：整个矩阵一个常数，整个输出通道内所有元素之间共享（SQuant-C）
+
+*第二步：把系数扔掉。* 系数全是正的，把它们统一当成 1，目标就变成：
+
+  Σ Δw^2  +  Σ_每个核 (核内误差之和)^2  +  (整个通道误差之和)^2
+
+数据彻底消失了，只剩权重本身的取整误差。
+
+*第三步：从"误差绝对值之和"换成"误差之和的绝对值"。* 这是全文的关键视角：传统取整让每个误差的绝对值都小；SQuant 要的是一组误差 *加起来* 接近零（Absolute Sum of Error，ASE），因为同一个核里的权重乘的是几乎一样的输入，正负误差会互相抵消。
+
+*第四步：翻转。* 先四舍五入，算出每个核的误差总和 e。如果 |e| > 0.5，就挑 round(|e|) 个和 e 同号、误差最大的元素，把它们从"上取整"翻成"下取整"（或反过来）。被翻的元素误差变成 0.5~1 之间（约束从 0.5 放宽到 1.0），但核的总误差压到 0.5 以内。再对整个输出通道做同样的事，每个核最多再翻一个。整个过程是排序加 Top-K，线性复杂度，不要梯度。
+
+如果你把 AdaRound 的 E[x x^T] 换成"对角 + 核内常数 + 通道常数"，再把三个常数都设成 1，把梯度优化换成 Top-K 翻转，你就得到了 SQuant。
+
+*** 为什么这招管用（以及哪里埋了新坑）
+
+结果（全部来自原文）：
+- 4 位 ResNet18 W4A4：SQuant 66.14%，DFQ 0.10%、ZeroQ 19.09%、DSG 34.53%，连要微调的 GDFQ（60.60%）也比它低
+- 4 位 ResNet50 W4A4：SQuant 70.80%，GDFQ 55.65%
+- 时间：ResNet18 全网 84 ms，ResNet50 188 ms，GDFQ 要 1.7~3.1 小时
+- 消融（ResNet18 W3A32）：只四舍五入 2.05%，加 K 52.07%，加 K+C 60.78%，核级那一步贡献最大
+- 附录 A.3 拿真数据算出准确系数验证：被翻转的元素有 93.6%（E&K）和 97.8%（E&K&C）的方向和真实目标一致
+
+埋下的坑：
+1. *整个近似靠"卷积核"这个结构。* 原文明确说对 FC 和 1x1 卷积会跳过 SQuant-K，只剩 E 和 C，而 C 是三项里最粗的近似（消融里 E&C 比 E&K 低）。这意味着在全是线性层的 Transformer/LLM 上，它最有力的那一项用不上 [推測：原文没有做 Transformer 实验，这是从算法描述推出的]
+2. *"所有输入差不多"的假设很强。* 原文附录 A.1 自己承认 Eq.(22) 是 "a strong assumption"。LLM 的激活里有少数通道比其他大几十倍（离群值），那时 E[x x^T] 的对角线差异巨大，"系数都设成 1"会很不准 [推測]
+3. 只解决权重取整；激活量化还是用 DFQ 那套简单做法
+4. 只在 CNN + ImageNet 上验证
+
+* 前沿延伸
+
+用 Semantic Scholar 拉到 103 篇引用 SQuant 的文献（可能不全），挑出和"取整/data-free/Hessian 近似/走向 LLM"直接相关的：
+
+** 2023 | PowerQuant 与 UDFC: SQuant 成了 data-free 的标准基线
+
+*PowerQuant（Yvinec 等，ICLR 2023，arXiv 2301.09858）*：看到的问题是"现有 data-free 方法都用均匀量化格子"，提出用幂函数做非均匀量化。它在实验里专门实现了 SQuant 的量化算子作对比，还评价 "SQuant is a sophisticated method that requires heavy lifting"，并复述了 SQuant 的核心观点"最小化误差之和的绝对值，而不是绝对值之和"（引用上下文已核对）。也就是说，下一代 data-free 方法不再跟它比取整，而是换了个维度（格子形状）来超过它。
+
+*UDFC（Bai 等，ICCV 2023，arXiv 2308.07209）*：把 data-free 剪枝和量化统一起来，假设被损坏通道的信息能由其他通道的线性组合补回，推出闭式解。量化部分明确以 DFQ、OMSE、SQuant 作为"不要数据、不要微调"的对比基线（已核对）。
+
+*ISQuant（2024，arXiv 2407.11037）*：把 SQuant 搬到真实 8 位部署（不再是假量化），保留"不要训练数据、快"的特点。工作量较小，作参考。
+
+** 平行支线 | OBC -> GPTQ: Hessian 取整走向 LLM，但选择了"要数据"
+
+这是用户最关心的桥，结论要说清楚：*GPTQ 和 OBC 都没有引用 SQuant*（我核对了 Semantic Scholar 上两篇的参考文献列表：OBC 引了 OBD、OBS、L-OBS、AdaRound、BRECQ、DFQ；GPTQ 引了 OBC、AdaRound、BRECQ、AdaQuant、ZeroQuant，均无 SQuant）。
+
+所以它们和 SQuant 是"同一个祖先、两个分叉"：
+- 共同起点：AdaRound 那个 ΔW E[x x^T] ΔW^T 目标
+- SQuant 的选择：不要数据，猜 Hessian 的形状，换来毫秒级速度
+- OBC（2022-08，2208.11580）/ GPTQ（2022-10，2210.17323）的选择：保留真实 Hessian（128 条校准样本算 X X^T），用 OBS 式的逆 Hessian 逐列量化并把误差补偿给还没量化的列。GPTQ 把它做到能在几小时内量化 175B 模型
+
+为什么 LLM 时代主流走了"要数据"这一支？我的推断 [推測]：LLM 的线性层没有卷积核结构，SQuant-K 失效；激活离群值让"Hessian 近似常数"的假设崩掉；而 LLM 的校准数据（一段通用文本）几乎零成本，"没有数据"这个前提在 LLM 上大部分时候不成立。
+
+** 平行支线 | HQQ: LLM 上的 data-free，回到"只看权重" [推測]
+
+*HQQ（Badri & Shaji，2023-11，Mobius Labs 博客，非论文，现托管于 dropbox/hqq）*：不要校准数据，直接最小化权重本身的误差，用 lp（p<1）范数抗离群值，用半二次（half-quadratic）求解器优化零点和缩放；号称 Llama-2-70B 量化不到 5 分钟，比 GPTQ 快 50 倍以上。它和 SQuant 的共同点是"不看数据、只看权重、追求快"，不同点是它优化的是 scale/zero-point 而不是逐元素的取整方向。我没有找到 HQQ 引用 SQuant 的证据（博客无正式参考文献列表核对），两者关系是 [推測] 的精神相似，不是确认的继承。
+
+** 同组延伸 | ANT -> OliVe -> M-ANT: 同一团队把问题换成"数值格式"
+
+SQuant 的作者团队（郭聪、冷静文等）后续的 ANT（MICRO 2022，2208.14286）、OliVe（ISCA 2023，2304.07493，LLM 离群值-受害者成对量化）、M-ANT（2025，2502.18755，LLM 分组量化的自适应数值类型）都引用了 SQuant（已核对），但引用上下文只是一般性地列为 PTQ/量化工作。问题从"怎么取整"转到了"格子本身该长什么样、硬件怎么支持"。SQuant 的取整思想有没有被吸收进这些工作 [推測，未找到直接证据]。
+
+** 2026 | ScaleSweep: 对角近似以 SQuant 之名进入 LLM NVFP4
+
+*ScaleSweep（Lin & Wan，2026-05，arXiv 2606.07618）*：给 LLM 的 NVFP4 块缩放因子做扫描式初始化，目标可以是 MSE 或加权 MSE（WMSE）。为了让 WMSE 可算，它 "adopt[s] the diagonal approximation commonly used in model compression and quantization (LeCun et al., 1989; Guo et al., 2022; Liu et al., 2024), retaining only the diagonal entries of X^T X"（已核对，Guo et al., 2022 即 SQuant）。这是我找到的、在 LLM 权重量化里明确把 SQuant 当作 Hessian 对角近似来源的引用。注意它借的是"只留对角线"这个最基础的一层（相当于 SQuant-E 加权版），并没有用 SQuant 的核/通道级误差抵消。
+
+** 2026 | LLM 自己重新发现了 SQuant 的核级平衡
+
+*"Can a Frontier LLM Repair a Quantized Network by Tool-Free Weight-Space Programming?"（Urban，2026-11，arXiv 2611.33031）*：把一个 2 万参数 CIFAR-10 CNN 的权重以文本形式交给 Claude 系列模型，让它们不用工具、不看数据把网络量化到 4 位。RTN 把精度从 81.4% 降到 60.4%；Opus 5.5 通过"平衡每个 3x3 卷积核内的取整误差之和"把精度拉回 77.95%，比 AdaRound 低 2.8 个点。论文明确指出这正是 SQuant 的 kernel-wise 步骤，实现出的整数权重与 SQuant 完全一致，但 "No LLM names SQuant"（已核对）。这是一个有趣的旁证：SQuant 的核级误差抵消是一个足够自然、能被独立重新推出的结构性洞察。
+
+* 一张图看懂
+
+#+begin_example
+"要把权重取整取好, 你需要知道多少关于数据的信息?"
+
+需要的数据信息
+  ^
+全 |  OBS (1993)
+网 |  全网 Hessian
+H  |      |
+   |      v
+层 |  L-OBS (2017)          AdaRound (2020)                  OBC/GPTQ (2022)
+x  |  每层 x x^T  -------->  用真数据学取整  ---------------->  真 Hessian + 误差补偿
+x^T|                        (知道 RTN 不最优)                 -> LLM 主流 (要校准数据)
+   |                              |
+假 |       ZeroQ/GDFQ/DSG (2020-21)|
+数 |       造假数据, 再校准/微调 ---+ (DSG+AdaRound 作对照)
+据 |       准, 但 38s ~ 5.7h       |
+   |                              v
+结 |                        SQuant (2022)
+构 |                        猜 Hessian 形状: 对角 + 核内常数 + 通道常数
+假 |                        84 ms, 4-bit ResNet18 66%
+设 |                              |
+   |              +---------------+-----------------+
+   |              v               v                 v
+   |       PowerQuant/UDFC   ScaleSweep (2026)   LLM 重新发现核平衡 (2026)
+   |       (data-free 基线)  (LLM 里借"对角近似")  (证明这个结构很自然)
+零 |  DFQ (2019)                          HQQ (2023) [与 SQuant 关系: 推測]
+   |  四舍五入, 4-bit 崩                  只看权重, lp 范数, LLM 上快
+   +------------------------------------------------------------------> 时间
+     1989            2019        2020         2022        2023      2026
+
+每一步推翻的默认假设:
+ "四舍五入就是最好的取整" (AdaRound 推翻)
+ -> "要取整好就得有数据" (SQuant 推翻, 至少对 CNN)
+ -> "CNN 上的结构假设能搬到 LLM" (OBC/GPTQ 走了另一条路, 隐含推翻 [推測])
+#+end_example
+
+* 洞见
+
+表面上这条线是换算法：二阶泰勒、按层近似、造数据、学取整、翻转取整。往下看，真正在变的是 *数据依赖被换成了什么*：
+1. OBS / L-OBS：数据依赖藏在 Hessian 里，必须算
+2. ZeroQ / GDFQ：数据依赖还在，只是数据换成"模型自己生成的假数据"
+3. AdaRound：明确指出数据依赖只体现在 E[x x^T] 一个矩阵上，而且它的非对角项才是取整的关键
+4. SQuant：把这个矩阵换成一个 *关于网络结构的先验*（卷积核在同一张图上滑，所以核内输入相关性近似相同）。数据依赖被"结构假设"代替了
+
+这也解释了 SQuant 为什么在 LLM 时代没有成为主干 [推測]：它的力量来自卷积结构，而 LLM 线性层恰恰没有这个结构；同时 LLM 的"没有数据"前提基本不成立，GPTQ 拿 128 条文本就能算出真 Hessian。LLM 时代的 data-free 方法（如 HQQ）改为优化 scale/zero-point 并用鲁棒范数对付离群值，而不是猜 Hessian 形状。
+
+但 SQuant 留下的一个观点仍然活着：*误差应该算"加起来"而不是"各算各的"*。GPTQ 的误差补偿（把已量化列的误差推给后面的列让它们抵消）是同一个直觉的"有数据版本" [推測：GPTQ 并未引用 SQuant，这是思想上的平行，不是继承]。ScaleSweep 借了最底层的对角近似。2026 年 LLM 能独立推出核级平衡，说明这个结构性洞察是"天然"的。
+
+下一步可能往哪走 [推測]：
+- 给 LLM 找到类似"卷积核"的结构先验（例如注意力头、MoE 专家、分组量化的 group），在 group 内做误差之和约束，作为 GPTQ 的零数据近似
+- 在 NVFP4/MXFP4 这类小块格式里，块内误差之和的约束可能和块缩放因子搜索结合起来
+
+* 启发
+
+- 一个依赖数据的目标，先问"数据只通过哪一个量进来"。AdaRound 把它锁定到 E[x x^T]，SQuant 才有机会去猜这一个量的形状。能不能去掉数据依赖，取决于你能不能对这个量提出一个靠谱的结构假设
+- 结构假设的力量和局限是同一件事。SQuant 在 CNN 上靠"卷积核共享输入"赢，在全是线性层的模型上同一个假设就没了用武之地。借用一个方法到新架构前，先检查它的近似依赖的是哪个结构
+- 用自己的数据验证近似（SQuant 附录 A.3 用真数据算 93.6%/97.8% 的方向一致率）是一个便宜但有说服力的做法，比只报最终精度更能说明近似为什么可靠
+- 如果要在 LLM 量化里试 SQuant 的思想：把"核"换成量化 group（例如 128 个权重一组），在组内做"误差之和 <= 0.5 个格"的翻转，和 RTN、GPTQ 对比；这是一个几乎零成本的实验 [推測：未见文献验证]
+
+* 诚实标注（哪里是确认的、哪里是推測的）
+
+- 确认（SQuant 原文）：对 DFQ、ZeroQ、DSG、GDFQ 的批评与对比数字；与 AdaRound 的关系（借用 Hessian 推导和 flipping，表 5 对比）；L-OBS、HAWQ、BRECQ、AdaQuant 出现在其 Hessian-based 相关工作列表；对 FC/1x1 卷积跳过 SQuant-K；附录 A.1 自认 Eq.(22) 是强假设
+- 确认（AdaRound 原文）：两维 Hessian 例子、100 次随机取整中 48 次优于 RTN；AdaRound 引用了 DFQ、ZeroQ、HAWQ
+- 确认（Semantic Scholar 参考文献/引用上下文 + arXiv 摘要）：OBC 引 OBD/OBS/L-OBS/AdaRound/BRECQ/DFQ；GPTQ 引 OBC/AdaRound/BRECQ/AdaQuant；两者均未引 SQuant。PowerQuant、UDFC、ISQuant、ANT、OliVe、M-ANT、Outlier Suppression+、ScaleSweep、arXiv 2611.33031 均引用 SQuant，上下文已逐条读过
+- 确认（HQQ 博客/仓库）：作者、2023-11、不要校准数据、lp<1 范数 + 半二次求解、70B < 5 分钟
+- 推測：OBD/OBS -> L-OBS -> SQuant 中 OBD/OBS 那一跳（SQuant 和 AdaRound 都没有直接引 OBD/OBS，是经 L-OBS 间接继承）；HQQ 与 SQuant 的关系（无引用证据）；SQuant 在 LLM 上失效的原因分析；GPTQ 误差补偿与 SQuant 误差抵消的思想平行；ANT/OliVe/M-ANT 是否吸收了 SQuant 的取整思想；"下一步"的所有预测
+- 单薄：Semantic Scholar 的引用列表（103 篇）可能不全；ZeroQ/GDFQ/DSG/DFQ 的方法细节以 SQuant 原文描述和摘要为准，未逐篇读全文；溯源实际约 4 层（SQuant <- AdaRound/DFQ/ZeroQ 系 <- L-OBS <- OBS/OBD），第 4 层是间接的
