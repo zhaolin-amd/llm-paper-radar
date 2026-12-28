@@ -1,0 +1,509 @@
+#+title:      伴读：SQuant — 把 AdaRound 的 Hessian 目标拆成三层对角，变成一个不要数据的"误差和"约束
+#+date:       [2026-12-28 Mon 06:45]
+#+filetags:   :reading:
+#+identifier: 20261228T064547
+#+source:     https://arxiv.org/abs/2202.07471 (v1, 2022-02-14, ICLR 2022)；代码 https://github.com/clevercool/SQuant
+
+注：本次为非交互伴读。"碰撞"环节里读者的回应由 Agent 自问自答代笔，读者可整段覆盖。
+符号约定：一个卷积层权重形状 M x N x K（M 输出通道，N 输入通道，K = 卷积核高 x 宽，3x3 卷积 K = 9）；
+FC 层是 (M, N, 1)。Delta W_{m,n,i} 是第 m 个输出通道、第 n 个卷积核（kernel）、第 i 个元素的取整误差，
+都已经按 scale s_m 缩放到"一个量化步长 = 1"的单位。E[x x^T] 是该层输入的二阶矩，大小 NK x NK。
+作者 Cong Guo 等（上海交大 / 微软亚研 / 阿里达摩院 / 清华 AIR / 罗切斯特大学）。
+图：images/fig1.png 是原文图 1（Hessian 的三层分块），images/fig2.png 是原文图 2（翻转示意）。
+
+* 全局地图
+
+** 一句话摘要
+
+AdaRound 那条线把"取整造成的任务损失"写成 Delta W E[x x^T] Delta W^T，要数据才能算；SQuant 假设
+E[x x^T] 可以近似成"对角元 E + 每个卷积核一个常数块 K + 每个输出通道一个常数 C"三层之和，再把三层的
+系数统统扔掉，得到一个只含权重误差的目标：*每个元素误差小、每个卷积核的误差和小、每个输出通道的误差和小*
+（合称 CASE，受约束的绝对误差和）；它可以用"先四舍五入、再按误差和翻转最大的几个"的 top-k 算法在线性
+时间里解，无反传、无合成数据，ResNet18 全网 84 ms，4 位 ImageNet 上比 ZeroQ / DSG 高 30 个点以上。
+
+** 结构地图
+
+#+begin_example
+  中心主张：Hessian 取整目标 --(三层对角近似 + 丢系数)--> CASE --(翻转 top-k)--> 亚秒级、无数据、更准
+     |
+     +-- [问题]    1    DFQ 两难：RTN 快但 4 位崩；合成数据方法准但要几小时
+     |
+     +-- [背景]    2.2  RTN = 逐元素最小 MSE
+     |             2.3  式1 二阶展开 -> 式2 层内、输出通道对角 (Nagel/AdaRound) -> 式4 输出 MSE
+     |
+     +-- [近似]    3.2  式5  E[xx^T] ~ E + K + C （图1）       <-- 附录 A.1 给理由
+     |                  式6  目标拆成三项：元素平方和 + 核内误差和平方 + 通道误差和平方
+     |
+     +-- [去数据]  3.3  式7/8 丢掉 e、k、c 系数 -> 纯权重目标     <-- 附录 A.3 用 AP 指标验证
+     |                  式9-11 SQuant-E / K / C 三个子问题，每个等价于"|误差和| <= 0.5"
+     |                  松弛：r_e 放到 1.0 才能满足 r_k = 0.5；r_k 放到 1.0 才能满足 r_c = 0.5
+     |                  CASE 翻转：翻 round(|e|) 个同号、扰动最大的元素     <-- 附录 B.1 / B.2 证明
+     |
+     +-- [算法]    3.4  Algorithm 1 逐层逐通道逐核；Algorithm 2 SQuantFlip；附录 B.3 / B.4
+     |
+     +-- [证据]    4    Table1/2 ImageNet 五个 CNN；Table3 时间；Table4 E/K/C 消融；Table5 对数据无关 AdaRound
+#+end_example
+
+** 段落分类概览
+
+- [骨] 摘要；2.3 的式 1-4；3.2 的式 5、式 6；3.3 的式 7-12（子问题、松弛、CASE 翻转）；附录 A.1 的式 22-24
+- [肌] 3.4 的两个算法；第 4 节全部表格；附录 A.2（分解算法）、A.3（AP 表）、B.1-B.4（证明与复杂度）
+- [筋] 引言、2.1 记号、相关工作、结语
+- 以上为 Agent 判断。
+
+** 读之前的五维扫描（内部判断，这里只留结论）
+
+- 语言密度中等：符号不多，但正文跳步大，关键假设全在附录 A.1；正文式 5 读起来像一个"显然"的近似，
+  其实是全篇最强的假设
+- 文本性质：前半是"近似链条"，后半是标准的 CNN 数据无关量化对比
+- 论证张力：两次近似（三层常数结构、丢系数）都只有经验支撑；"不依赖网络结构"与"K 项来自卷积核"之间有张力
+- 文化距离：作者是体系结构背景（同组做稀疏张量核、GPU 加速），关心"能在推理设备上实时跑"，
+  这个动机决定了他们宁可近似狠一点也要 O(MNK)
+- 类比潜力：通道误差和 = 0 与 DFQ 的 bias correction 是同一件事的两种做法；翻转 top-k 像误差扩散 / 进位
+
+* 逐段伴读记录
+
+** 第 1 段：摘要 [骨]
+
+*** 翻译
+
+直译（信）：
+#+begin_quote
+原文："current DFQ solutions degrade accuracy, need synthetic data to calibrate networks, and are
+time-consuming and costly." —— 现有的数据无关量化（DFQ）方案要么掉精度，要么需要合成数据来校准
+网络，并且耗时、昂贵。
+
+原文："we decompose and approximate the Hessian-based optimization objective into three diagonal
+sub-items, which have different areas corresponding to three dimensions of weight tensor:
+element-wise, kernel-wise, and output channel-wise." —— 我们把基于 Hessian 的优化目标分解并近似为
+三个对角子项，它们覆盖不同的区域，分别对应权重张量的三个维度：逐元素、逐卷积核、逐输出通道。
+
+原文："minimizing Constrained Absolute Sum of Error (or CASE in short), which surprisingly does
+not need any dataset and is even not aware of network architecture." —— 最小化"受约束的绝对误差和"
+（简称 CASE），它出人意料地不需要任何数据集，甚至不感知网络结构。
+
+原文："SQuant accelerates the data-free quantization process to a sub-second level with > 30%
+accuracy improvement over the existing data-free post-training quantization works, with the
+evaluated models under 4-bit quantization." —— SQuant 把数据无关量化过程加速到亚秒级，在 4 位量化下
+比现有数据无关 PTQ 工作精度高 30% 以上。
+#+end_quote
+
+意译（达）：故事有三拍。第一拍，Hessian 取整目标（AdaRound 那一套）要数据；第二拍，把它的 Hessian
+按"元素 / 卷积核 / 输出通道"三层拆开，每层用一个常数块近似，常数一扔，数据就不需要了；第三拍，剩下的
+目标是"误差和要小"，这是个离散问题，用翻转法线性时间解掉。
+
+*** 点睛
+
+"three diagonal sub-items" 里的 diagonal 不是线代里"对角矩阵"的严格意思。图 1 里 H-E 是对角元，H-K 是
+*块*对角（每个 K x K 卷积核一个全 1 块），H-C 是*整块*（全 1 矩阵）。作者的"对角"指的是"沿对角线一层层
+往外扩的结构"，读到式 5 时不要被标题误导成"只保留对角元"——恰恰相反，SQuant 想说的是"只保留对角元（就是
+四舍五入）不够"。
+
+"30%" 是*绝对*百分点（Top-1 从约 20-35 到约 66-73），且对比对象是 PTQ 类（DFQ / ZeroQ / DSG），不是 GDFQ。
+
+*** 结构标注
+
+全文中心论点句，三个主张：拆 Hessian、丢数据、快且准。
+
+*** 碰撞
+
+问：作者最想让你接受的一个点是什么？你接受吗？
+—— 想让你接受"一个只看权重的目标能逼近 Hessian 取整目标"。"不感知网络结构"这句要打星号：K 项本身就来自
+"卷积核扫过同一张特征图"这个卷积特有的结构，FC 层上 K 项直接退化（3.4 节原话 "for FC and Conv with a kernel
+size of (1, 1), we can skip the SQuant-K"）。更准确的说法是"不需要*读取*网络结构和数据"，而不是"与结构无关"。
+
+** 第 2 段：引言——DFQ 的两难 [筋]
+
+作者从 PTQ / QAT 过渡到数据无关量化：DFQ（Nagel 2019，权重均衡 + bias correction）不要数据但用四舍五入，
+低位崩；ZeroQ、DSG、GDFQ 用 BN 统计量反推合成数据，准但慢，"often spend hours generating a calibration
+dataset and fine-tuning the network"。SQuant 定位在"不生成数据、但比四舍五入聪明"。引言给了一个时间锚：
+"SQuant only needs an average of 4 ms and 84 ms for quantizing a layer and the overall network of ResNet18"
+（4.2 节又说单层平均 3 ms，两处口径不一致，84 ms / 21 层约 4 ms）。
+
+** 第 3 段：2.3 Hessian 取整目标——从整网到单通道 [骨]
+
+*** 翻译
+
+直译（信）：
+#+begin_quote
+原文：式 (1) E[L(X,Y,W+Delta W) - L(X,Y,W)] ~ E[Delta W g_W + 1/2 Delta W H_W Delta W^T]，
+"Since a well-trained model has already converged, the gradient term will be close to 0 and
+thus can be safely ignored." —— 由于训练好的模型已收敛，梯度项接近 0，可以放心忽略。
+
+原文："we approximate H_W as a layer-wise Hessian matrix H_W^l under the assumption of
+cross-layer independence ... H_W^l = x^l x^l^T (x) nabla^2_{y^l} L" —— 在"层间独立"的假设下，把整网
+Hessian 近似为逐层 Hessian，它等于输入外积与"损失对该层输出的 Hessian"的 Kronecker 积。
+
+原文：式 (2) H_{W_m}^l ~ nabla^2_{y^l} L_{m,m} x x^T = l_m x x^T，"where nabla^2_{y^l} L is
+approximately a diagonal matrix" —— 对第 m 个输出通道，假设"损失对输出的 Hessian"近似对角，
+Hessian 化简为一个标量 l_m 乘输入外积。
+
+原文：式 (4) argmin E[(Delta W_{m,:} x)^2] —— 最终目标是原权重与量化权重产生的输出激活之间的 MSE。
+#+end_quote
+
+意译（达）：这一段是在复述 AdaRound（Nagel et al., 2020）的推导，是 SQuant 的起点，不是它的贡献。三步近似：
+(1) 二阶泰勒展开、梯度项扔掉；(2) 层与层互不影响；(3) 同一层的不同输出通道互不影响（输出侧 Hessian 对角），
+于是每个输出通道独立地最小化 Delta W_m E[x x^T] Delta W_m^T。这正是 GPTQ / OBQ 后来用的同一个"层内输出 MSE"代理。
+
+*** 结构标注
+
+问题设定段。注意 SQuant 在此*继承*了两个已有的强假设（层间独立、输出通道对角），后面又加了两个自己的。
+
+*** 碰撞
+
+问：这里的哪条假设你之前就默认接受了？
+—— "输出通道对角"（式 2）几乎是这条线的公理，GPTQ 也用。同仓库的 YAQA（interpretations/YAQA-2505.22988）正是
+攻击这一条：它把 nabla^2_y L 近似成一个低秩的 H_O 而不是单位阵 / 对角阵，KL 降约 30%。也就是说，SQuant 后面所有
+的"拆 Hessian"都只在 E[x x^T] 那一侧做文章，输出侧这条假设原封不动。
+
+** 第 4 段：3.1 概览——为什么要换目标 [筋]
+
+作者从"式 4 是 NP-hard 的组合优化，并且需要输入激活"过渡到 SQuant 的三步：三层对角近似（3.2）、丢掉系数变成
+离散的 CASE 目标并逐层组合（3.3）、线性复杂度的翻转算法（3.4）。附录 B.4 给了原问题复杂度 O(M 2^{NK})。
+
+** 第 5 段：3.2 三层对角近似（式 5、式 6，图 1）[骨]
+
+*** 翻译
+
+直译（信）：
+#+begin_quote
+原文：式 (5) E[x x^T] ~ E + K + C，"where C = c_m J_{NK}"；"K is a diagonal block matrix, where
+J_K represents an all-one matrix with the dimension of K x K. The n-th diagonal block corresponds
+to n-th kernel in convolution and has its own constant value k_n. E is a diagonal matrix with the
+diagonal elements of e_{n,i}" —— C 是一个常数乘全 1 矩阵；K 是块对角矩阵，每个 K x K 块是全 1 矩阵乘
+该卷积核自己的常数 k_n；E 是对角矩阵，对角元 e_{n,i} 各不相同。
+
+原文："The matrix C catches the common component of the Hessian matrix, while the matrix E reserves
+the individual components in the diagonal line of the Hessian matrix." —— C 抓住 Hessian 的公共分量，
+E 保留对角线上的个体分量。
+
+原文："For each inference, the weights of a kernel, W_{m,n,:}, scan the same feature map. As a
+result, the corresponding x has nearly the same expectation values in the center area, with a
+small perturbation in the marginal area due to padding." —— 每次推理时，一个卷积核的权重扫过的是
+同一张特征图；因此对应的 x 在中心区域期望几乎相同，只在边缘因 padding 有小扰动。
+
+原文：式 (6) Delta W E[x x^T] Delta W^T ~ sum_{n,i} e_{n,i} Delta W_{m,n,i}^2
+ + sum_n k_n (sum_i Delta W_{m,n,i})^2 + c_m (sum_{n,i} Delta W_{m,n,i})^2
+#+end_quote
+
+意译（达）：把一个 NK x NK 的二阶矩矩阵粗暴地看成"三层地板"：
+
+#+begin_example
+  E[xx^T]  ~   e_{n,i} 在对角线上          (每个位置自己的能量)
+             + k_n * 全1块，块大小 K x K     (同一个输入通道的 9 个位置彼此高度相关)
+             + c_m * 全1矩阵                (所有输入两两之间有一个共同的正相关)
+#+end_example
+
+二次型对全 1 矩阵的作用就是"先求和再平方"：Delta W J Delta W^T = (sum Delta W)^2。于是目标自然变成三项：
+元素误差平方和、每个卷积核误差和的平方、整个输出通道误差和的平方。这一步是把"Hessian 结构"翻译成
+"误差该怎样互相抵消"的关键。
+
+*** 点睛
+
+为什么"共同正相关"可能是对的？原文没有点破，这里是 Agent 的解读：被量化的卷积层输入基本都在 ReLU 之后，
+*非负*。非负随机变量两两之间的 E[x_i x_j] 必然 >= 0，而且有一个很大的 mu_i mu_j 均值分量；如果各通道均值相差
+不太大，这个分量就近似 c J。附录 A.2 的分解算法第一行是 H' = |H|（取绝对值）、c_m = (1 - eps) min(H')，
+也在默默依赖"所有元素同号"。这一点决定了 SQuant 能不能搬到 LLM（见第 9 段、复盘）。
+
+*** 结构标注
+
+全文第一个核心近似。图 1（images/fig1.png）把三层画成了嵌套的方块。
+
+*** 注疏（对手·逆光）
+
+最强的反对来自作者自己。附录 A.1 式 (22) 之后原文：
+#+begin_quote
+原文："It should be noted that Eq. (22) is a strong assumption." —— 需要指出，式 (22) 是一个强假设。
+#+end_quote
+式 (22) 说的是：对*所有*的 (n,i,j) 与 (n',i',j') 对，E[H] 都近似同一个常数 c_m，也就是"不同输入通道之间
+的相关都一样"。式 (23) 的卷积核内假设则比较可信——卷积核远小于特征图，位置平移带来的差别只是边缘的小扰动。
+所以三层里最弱的是最外层 C，而它对应的正是 SQuant-C。消融（第 11 段）里 SQuant-E&C 低于 SQuant-E&K，作者的解释
+也正是 "SQuant-C has a more significant approximation error than SQuant-K"。
+
+*** 碰撞
+
+问：作者最想说服你接受什么？你接受吗？
+—— "这三层常数结构保留了 E[x x^T] 最多的信息"。半接受。K 层的论证是结构性的（卷积平移），接受；C 层是一个
+均值近似，对 ReLU CNN 可信但无普遍性；E 层的系数 e_{n,i} 下一段就会被扔掉，所以"保留"只是暂时的。
+
+** 第 6 段：3.3 丢掉系数——数据从哪里消失的（式 7、式 8）[骨]
+
+*** 翻译
+
+直译（信）：
+#+begin_quote
+原文："To achieve the data-free optimization objective, we omit the coefficients (e_{n,i}, k_n and
+c_m) in Eq. (6), which leads to the approximate objective in Eq. (8) ... It can be easily found
+that there are no training samples needed to minimize" —— 为了得到不要数据的目标，我们在式 (6) 中略去
+系数 e、k、c，得到式 (8)……容易看出，最小化它不需要任何训练样本。
+
+原文：式 (8) argmin sum_{n,i} Delta W_{m,n,i}^2 + sum_n (sum_i Delta W_{m,n,i})^2 + (sum_{n,i} Delta W_{m,n,i})^2
+#+end_quote
+
+意译（达）：数据就是在这一步消失的。e、k、c 都是对输入统计量的概括，扔掉之后，三项都变成纯粹的权重误差函数。
+附录 A.3 的辩护是："因为每项系数都为正，逐项减小一般会使精确目标减小"。
+
+*** 结构标注
+
+全文第二个核心近似，也是"data-free"的真正来源。注意：前一段的 E + K + C 近似本身*并不*去数据（e、k、c 仍要从数据估），
+是"丢系数"这一步把数据去掉的。
+
+*** 碰撞
+
+问：你皱眉了吗？在哪？
+—— 在"系数为正、逐项减小就行"。这句只在三项能*同时*减小时成立；一旦三项冲突（下一段的"松弛"正是冲突的证明：
+为了让核内误差和变小，元素误差必须从 0.5 放大到 1.0），哪一项让步多少就取决于被扔掉的系数比例 e : k : c。
+附录 A.2 要求 e > k > c > 0，但 SQuant 实际执行的是一个固定优先序（E 先、K 次、C 后），等于把比例当成 "E >> K >> C"
+的极限。附录 A.3 的 AP 指标是对这个担忧的回应，但它只检验"每次翻转方向对不对"，不检验"翻转数量是否最优"。
+
+** 第 7 段：3.3 三个子问题与 CASE 翻转（式 9-12，图 2）[骨]
+
+*** 翻译
+
+直译（信）：
+#+begin_quote
+原文：式 (9) SQuant-E："argmin sum Delta W^2 <=> |Delta W_{m,n,i}| <= r_e = 0.5"，
+"SQuant-E is essentially the rounding method when r_e = 0.5." —— SQuant-E 本质上就是 r_e = 0.5 时的四舍五入。
+
+原文：式 (10) SQuant-K："argmin |sum_i Delta W_{m,n,i}| <=> |sum_i Delta W_{m,n,i}| <= r_k = 0.5, where
+|sum_i Delta W_{m,n,i}| is the Absolute Sum of Error (ASE) of each kernel-wise weight matrix ... SQuant is based
+on the insight of Sum of (Signed) error instead of the accumulation of absolute (unsigned) error."
+—— 其中 |核内误差和| 称为每个卷积核的"绝对误差和"（ASE）……SQuant 的洞察在于*有符号*误差之和，而不是
+无符号误差的累积。
+
+原文："Relaxation: Obviously, r_e = 0.5 is against r_k = 0.5 because rounding (r_e = 0.5) only guarantees
+the upper-bound r_k = 0.5K for SQuant-K. Some elements need to relax the constraint r_e to a larger number,
+such as 1.0, to satisfy r_k = 0.5. Similarly, SQuant-C also needs to relax r_k = 1.0." —— 松弛：显然
+r_e = 0.5 与 r_k = 0.5 矛盾，因为四舍五入只能保证核内误差和的上界为 0.5K。有些元素需要把 r_e 放宽到更大的数，
+比如 1.0，才能满足 r_k = 0.5。同理 SQuant-C 也需要把 r_k 放宽到 1.0。
+
+原文："we need to flip k = round(ASE) elements, whose perturbation has the same sign as sum_i Delta W_{m,n,i}
+... SQuant-K can select specific k elements with the top-k largest perturbation because they will have the
+smallest perturbation after flipping under the constraint of SQuant-E." —— 需要翻转 k = round(ASE) 个与
+误差和同号的元素……SQuant-K 选扰动最大的 top-k 个，因为它们翻转后在 SQuant-E 约束下的扰动最小。
+#+end_quote
+
+意译（达）：看图 2（images/fig2.png）：0.7 四舍五入到 1，误差 +0.3；若"翻转"成向下取 0，误差变成 -0.7。
+翻转永远是 +-1 的整数跳变，把单个元素的误差从 [0, 0.5] 推到 [0.5, 1.0]。
+
+于是 CASE 就是这样一个操作：一个卷积核先全部四舍五入，算出误差和 e，比如 +3.2；就挑 3 个"向上取整、且误差
+最大"的元素改成向下取整，误差和变成 +0.2。为什么挑误差最大的？附录 B.2 一行算清：翻转元素 j 让它自身的平方
+误差从 O_j^2 变成 (1 - |O_j|)^2，增量 1 - 2|O_j|；|O_j| 越接近 0.5，代价越接近 0。翻转个数 k 已被误差和固定，
+剩下的只是"谁来背锅"，当然挑最不冤的。
+
+再往外一层，SQuant-C 对整个输出通道的误差和做同样的事，但它的翻转单位是"卷积核"：每个卷积核只留一个候选元素
+（附录 B.3 的 Over / Under SQuant 规则——已经多翻的核，候选是最后翻的那个，翻回来；少翻的核，候选是下一个
+没翻的），最多再翻一次，所以 r_k 放到 1.0。实验统一用 r_e = r_k = 1.0、r_c = 0.5。
+
+*** 点睛
+
+"CASE (Constrained Absolute Sum of Error)" 中的 Constrained 指的是"在 E 层约束下"的 ASE：先用 K 层的误差和
+决定翻几个，再用 E 层的平方和决定翻哪几个。附录 B.2 称 top-k "is the only solution for minimizing the CASE"——
+它证明的是：*给定*翻转数 k 和"只在同号元素中翻一步"这两条规则时，top-k 最优。这两条规则本身（不允许跨两步、
+不允许翻异号元素）是在 B.1 末尾以"会造成更大扰动"一句话排除的，不是全局最优性证明。
+
+*** 结构标注
+
+全文的算法核心：把一个 NP-hard 的组合问题，在近似目标下，化成 round -> 求和 -> top-k 翻转。
+
+*** 注疏（同构·侧光）
+
+这和 DFQ（Nagel 2019）的 bias correction 是同一件事的两种做法。若输入均值为 mu（各通道近似相同），一个输出通道
+的期望输出偏移就是 E[Delta W_m x] = mu sum Delta W_m——正是 C 项里的那个"误差和"。bias correction 让误差先发生、
+再从 bias 里减回去；SQuant-C 是在取整时就让误差和约等于 0。K 项则是同一个思路在"每个输入通道的局部感受野"上
+再做一次。这个视角下，CASE 可以读成"多尺度的均值保持取整"。（Agent 的解读，原文未这样说。）
+
+*** 碰撞
+
+问：作者最想说服你接受什么？你接受吗？
+—— "有符号误差和比无符号误差累积更重要"。在 E[x x^T] 有一个大正常数分量的前提下，接受——那时误差彼此抵消
+就是输出不偏。压力测试：如果某层输入均值约为 0、相关矩阵近似对角（比如前面有归一化、没有 ReLU），C 项和 K 项
+的系数接近 0，强行把误差和压到 0.5 以内，只会让单个元素的误差从 0.5 涨到 1，反而更差。论文的实验全是 ReLU 类
+CNN，没有覆盖这种情形。
+
+** 第 8 段：3.4 渐进算法与翻转函数（Algorithm 1、2）[肌]（流读）
+
+Algorithm 1：对每个输出通道 m、每个卷积核 n，先逐元素四舍五入并记下扰动（SQuant-E），调用 SQuantFlip 修正
+核内误差和（SQuant-K），更新"每核一个候选"的扰动，最后对整个通道再调一次 SQuantFlip（SQuant-C），乘回 s_m。
+Algorithm 2（SQuantFlip）只有六行：e = 扰动和；与 e 异号的扰动置 0；k = round(|e|)；取 |p| 最大的 k 个下标；翻转。
+"SQuant-K has MN sub-problems, while SQuant-C has M sub-problems" 且相互独立，GPU 上可完全并行。
+附录 B.4：3x3 卷积的核内误差和最多 0.5 x 9 = 4.5，所以 SQuant-K 的 k <= 4；SQuant-C 实测 k = 32 足够；
+复杂度降为线性，原文写作 O(M N 5)（C）与 O(MN 9 2)（K）。FC 层与 1x1 卷积跳过 SQuant-K。
+
+以上在支持第 7 段：CASE 翻转可以在线性时间、无反传完成，是"on-the-fly"的来源。
+
+** 第 9 段：附录 A.1 近似从哪来（式 15-24）[骨]
+
+*** 翻译
+
+直译（信）：
+#+begin_quote
+原文：式 (21) "Assuming nabla^2_{y^l} L is a diagonal matrix yields Eq. (30) in (Nagel et al., 2020)"
+—— 假设损失对输出的 Hessian 为对角阵，得到 AdaRound 的式 (30)。
+
+原文："To make Eq. (13) get irrelevant to training samples, we assume that input feature maps
+auto-correlate with each other in a similar way" —— 为了让式 (13) 与训练样本无关，我们假设输入特征图
+彼此之间以相似的方式自相关。
+
+原文：式 (23) 之后，"It is generally true because the kernel size is usually much smaller than the
+size of feature maps, so the shift introduced by different i, j, i', and j' is a small perturbation"
+—— 这通常成立，因为卷积核远小于特征图，不同 (i,j) 带来的平移只是一个小扰动。
+
+原文："we set e_{m,n,i,j} > k_{m,n} > c_m > 0 to ensure the approximation ... is also positive
+semi-define and nontrivial." —— 我们令 e > k > c > 0，以保证近似矩阵也半正定且非平凡。
+#+end_quote
+
+意译（达）：附录把式 5 的三层结构落实到卷积的下标上：C 层靠"所有输入通道自相关方式相似"（作者自认强假设），
+K 层靠"卷积核远小于特征图"（平移不变性），E 层就是对角元本身。
+
+*** 结构标注
+
+式 5 的理论根基。正文没有提"强假设"这几个字，只在附录出现——读论文时这类句子要往前搬。
+
+*** 碰撞（对 LLM 的迁移）
+
+问：你之前以为 LLM 的线性层输入 E[x x^T] 长什么样？
+—— 和这里的假设几乎处处相反（以下是 Agent 基于已知 LLM 量化文献的判断，原文没有讨论 LLM）：
+1. 输入在 LayerNorm / RMSNorm 之后，有正有负，均值近 0，"所有元素同号、有大均值分量"不成立，C 层的根据消失。
+2. 线性层没有卷积核，K = 1，K 层整体跳过；SQuant 退化为"四舍五入 + 每个输出行误差和 <= 0.5"。
+   一个 4096 宽的输出行只有一个误差和约束，信息量远小于 GPTQ 的完整 H_1。
+3. LLM 的 E[x x^T] 由少数离群通道主导（对角元相差数个数量级）——恰恰是 SQuant 丢掉的 e_{n,i}。AWQ、GPTQ
+   的收益很大一部分来自这些对角元的差异。
+所以如果直接搬，预期接近 RTN；若要搬，至少要保留 e_{n,i}（只需激活二阶矩的对角，但这就不再是 data-free）、
+或在分组量化的每个 group 内做误差和约束。这些都是推测，论文没有实验。
+
+** 第 10 段：第 4 节设置与主结果（Table 1、2、3）[肌]（流读）
+
+设置：ImageNet，ResNet18 / 50、InceptionV3、SqueezeNext、ShuffleNet；权重逐通道（per-channel）均匀量化，
+SQuant 只管权重的取整（以及量化范围设定，正文没有写 scale 怎么选）；激活一律用 DFQ 的 BN 统计量方法、
+逐张量（per-tensor）简单四舍五入、宽范围——*所有方法用同一套激活量化*。对比 DFQ（唯一真正不要数据的）、
+ZeroQ、DSG（合成数据 + PTQ）、GDFQ（合成数据 + 微调，即 QAT）。A100-40GB。
+
+Table 1 / 2（Top-1，W-bit = A-bit）：
+
+#+begin_example
+  模型          FP32    位宽  DFQ    ZeroQ   DSG     GDFQ    SQuant
+  ResNet18      71.47   4     0.10   19.09   34.53   60.60   66.14
+                        6     67.30  69.84   70.46   70.13   70.74
+                        8     69.70  71.43   -       70.68   71.47
+  ResNet50      77.74   4     -      7.75    23.10   55.65   70.80
+                        6     -      72.93   76.07   76.59   77.05
+                        8     -      77.65   77.68   77.51   77.71
+  InceptionV3   78.81   4     -      18.20   -       70.39   73.26
+                        6     -      74.94   -       77.20   78.30
+                        8     -      78.78   -       78.62   78.79
+  SqueezeNext   69.38   4     -      0.09    -       28.93   43.45
+                        6     -      16.54   -       65.46   67.34
+                        8     -      68.18   -       68.22   69.22
+  ShuffleNet    65.07   6     -      35.21   -       60.12   60.25
+                        8     -      64.34   -       64.03   64.68
+#+end_example
+
+Table 3（4 位量化时间，A100）：
+
+#+begin_example
+  模型          层数   SQuant(ms)   ZeroQ(s)   GDFQ(h)
+  ResNet18      21     84           38         1.7
+  ResNet50      54     188          92         3.1
+  InceptionV3   95     298          136        5.7
+  SqueezeNext   112    272          109        4.8
+  ShuffleNet    50     121          38         1.9
+#+end_example
+
+读数："> 30%" 对应 4 位下对 PTQ 类的绝对差：ResNet18 66.14 vs DSG 34.53（+31.6），ResNet50 70.80 vs 23.10（+47.7），
+InceptionV3 73.26 vs ZeroQ 18.20，SqueezeNext 43.45 vs 0.09。对 QAT 类 GDFQ 的优势小得多：ResNet50 4 位 +15.15，
+其余 4 位 +2.9 到 +14.5，6 / 8 位多在 1 个点以内（ShuffleNet 6 位 60.25 vs 60.12）。SqueezeNext 4 位 43.45 离 FP32 的
+69.38 仍差约 26 个点——"4 位可用"并不普遍。ShuffleNet 没有 4 位结果。4 位绝对精度下降：ResNet18 -5.3，ResNet50 -6.9，
+InceptionV3 -5.6（均为 W4A4）。时间上 SQuant 比 ZeroQ 快约三个数量级、比 GDFQ 快约五个数量级。
+
+以上在支持骨架段第 7 段：CASE 不仅快，而且比合成数据路线更准。
+
+** 第 11 段：4.3 消融——三层各贡献多少（Table 4、5；附录 Table 6）[肌]（流读）
+
+Table 4（ResNet18，仅权重量化，A = 32 位）：
+
+#+begin_example
+  方法            W3      W4
+  SQuant-E(RTN)   2.05    48.15
+  SQuant-E&C      40.87   67.14
+  SQuant-E&K      52.07   68.07
+  SQuant-E&K&C    60.78   69.75     (FP32 71.47)
+#+end_example
+
+3 位上，光是"让误差和抵消"就把 RTN 的 2.05 拉到 60.78。K 的贡献大于 C，与"C 层近似最弱"一致。
+
+Table 5（ResNet18，仅权重；对"合成数据 + AdaRound"）：3 位 ZeroQ+AdaRound 49.86、DSG+AdaRound 56.09、SQuant 60.78；
+4 位 63.86 / 66.87 / 69.75；5 位 68.39 / 68.97 / 71.19。作者归因为"SQuant directly optimizes the CASE objective instead
+of the MSE of the output activation adopted by AdaRound"。这里有个值得追问的地方：AdaRound 优化的是更精确的目标，
+输给近似目标，更可能说明的是*合成数据的质量*拖了后腿，而不是 CASE 比输出 MSE 更好；论文没有给"真实数据 + AdaRound"
+作上界参照。
+
+附录 Table 6（ResNet18 W4 仅权重，用 1000 张真实图片算出精确系数）：每次翻转是否同时降低精确目标式 6 的比例（AP），
+SQuant-E&K 共翻 800784 个元素、AP 93.6%；SQuant-E&K&C 再翻 17539 个、AP 97.8%。逐层看，SQuant-E&K 的 AP 从浅层
+近 100% 降到最后几层 89.52%-94.17%；E&K&C 在 1x1 下采样层（第 5、10、15 层）较低，第 15 层 82.4%。
+
+以上在支持第 6 段"丢系数基本不伤"的主张；但 AP 只是方向一致率，不是目标值的差距。
+
+** 第 12 段：相关工作与结语 [筋]
+
+相关工作从剪枝到 QAT / PTQ 再到 DFQ（DFQ、ACIQ、ZeroQ、对抗蒸馏类），没有新信息。结语复述"CASE 只含权重扰动，
+不需要数据集与网络结构知识；亚秒级"。没有写局限，也没有提 Transformer。
+
+* 全文复盘
+
+** 理解轨迹
+
+- 摘要（骨）：通过；"不感知网络结构"打星号（K 项来自卷积）
+- 2.3 AdaRound 推导（骨）：通过，但记下继承来的两条假设（层间独立、输出通道对角）
+- 式 5 三层近似（骨）：K 层通过；C 层停留——作者自认的强假设，依赖 ReLU 非负输入（Agent 推断）
+- 式 8 丢系数（骨）：抵抗——三项冲突时，比例就是信息；固定优先序是一个隐含选择
+- CASE 翻转（骨）：强通过，全文最干净的一步——翻转数由误差和决定，翻谁由 1 - 2|O_j| 决定
+- 实验（肌）：对 PTQ 类的 30 点是实的；对 GDFQ 的优势在 4 位明显、6/8 位很小；对 AdaRound 的胜利混入了合成数据质量
+
+皱眉点集中在一条缝上：*SQuant 的 data-free 是靠把"输入统计"替换成"ReLU CNN 的典型输入统计"换来的*。
+这在 CNN 上被实验支持，但"surprisingly ... not aware of network architecture" 的说法让人以为它对任何网络都成立。
+
+** 读后一句话
+
+对作者说：CASE 那一步把"翻几个、翻哪个"拆成误差和与 1 - 2|O_j| 两件事，是真漂亮；但请把附录 A.1 的
+"strong assumption" 搬到正文，并在一个输入有正有负、没有 ReLU 的层上（比如 Transformer 的线性层）报一次 AP——
+如果 AP 掉到 50% 附近，"data-free"的边界就清楚了。
+
+（层级自评：L2，有判断，并给出一个可检验的诉求。）
+
+** 终局问题
+
+SQuant 证明了一件事：在 ReLU CNN 上，E[x x^T] 里"非对角的那一大坨"可以用一个常数概括，概括完就不再需要数据。
+LLM 上恰好反过来：非对角相关弱、对角极不均匀（离群通道）。那么对 LLM 来说，"不要数据的最好取整"是不是应该倒过来——
+保留对角（用权重本身估计某种 per-channel 重要性，就像 AWQ 用激活幅值那样，但从权重或 LayerNorm 的 gamma 推）、
+扔掉非对角？换句话说：data-free 的本质是"找到这一族网络里 E[x x^T] 的可从权重推断的结构"，而这个结构是网络族相关的。
+
+** 术语表
+
+| 英文 | 中文 | 本文含义 | 位置 |
+|------+------+----------+------|
+| DFQ (data-free quantization) | 数据无关量化 | 不用原始训练数据的量化；也指 Nagel 2019 的具体方法 | 1 |
+| RTN (rounding-to-nearest) | 四舍五入 | 逐元素最小 MSE，等于 SQuant-E | 2.2 / 式 9 |
+| cross-layer independence | 层间独立 | 整网 Hessian 近似为逐层块对角 | 2.3 |
+| diagonal nabla^2_y L | 输出侧 Hessian 对角 | 输出通道之间互不影响，每通道一个标量 l_m | 式 2 |
+| E / K / C | 元素 / 卷积核 / 输出通道 三层近似 | E[xx^T] ~ 对角 + 块全 1 + 全 1 | 式 5，图 1 |
+| ASE (absolute sum of error) | 绝对误差和 | 一组元素有符号误差之和的绝对值 | 式 10 |
+| CASE (constrained ASE) | 受约束的绝对误差和 | 在逐元素误差约束下最小化 ASE；SQuant 的目标 | 3.3 |
+| flipping | 翻转 | 把向上取整改为向下取整或反之，+-1 整数跳变 | 3.3，图 2 |
+| relaxation r_e / r_k / r_c | 约束松弛 | 各层允许的最大 |误差| 或 |误差和|；实验 1.0 / 1.0 / 0.5 | 3.3 / 4 |
+| top-k perturbation | top-k 扰动 | 翻转同号且 |扰动| 最大的 k 个元素 | 附录 B.2 |
+| Over / Under SQuant | 过翻 / 欠翻 | 决定每个卷积核给 SQuant-C 留哪个候选元素 | 附录 B.3 |
+| AP (approximation precision) | 近似精度 | 翻转在精确目标下也降低损失的比例 | 附录 A.3 |
+| synthetic data / BN statistics | 合成数据 / BN 统计量 | ZeroQ、DSG、GDFQ 从 BN 均值方差反推输入 | 1 / 4 |
+
+** 下一步线索
+
+- 想看 SQuant 的起点：AdaRound（Nagel et al., ICML 2020, "Up or Down? Adaptive Rounding for Post-Training
+  Quantization"）的式 (30) 与"输出通道对角"的推导——SQuant 的式 2、式 21 就是从那里来的。
+- 想看"C 项 = bias correction"这条对照：DFQ（Nagel et al., ICCV 2019, "Data-Free Quantization Through Weight
+  Equalization and Bias Correction"）第 4 节 bias correction，同样用 BN 统计量估计 E[x]。
+- 想看同一个 Hessian 目标往 LLM 走的另一条路：本仓库 interpretations/GPTQ-Babai-2507.18553（GPTQ 的几何）与
+  interpretations/YAQA-2505.22988（攻击"输出侧 Hessian 对角"这条 SQuant 原样继承的假设）。
+- 想动手验证迁移：拿一个 LLM 的若干线性层，用少量校准数据算出 E[x x^T]，按附录 A.2 的 Algorithm 3 做 E + C 分解，
+  画出 c_m 相对对角元的大小，并复现附录 Table 6 的 AP 统计；再比较"RTN / SQuant-E&C / GPTQ"的逐层输出 MSE。
+  代码 https://github.com/clevercool/SQuant。
