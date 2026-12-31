@@ -7905,6 +7905,11 @@
     "Sayeed Shafayet Chowdhury": "Indiana University Indianapolis",
     "Syed Ishtiaque Ahmed": "University of Toronto"
   },
+  "2612.46155": {
+    "Han Cai": "NVIDIA",
+    "Song Han": "MIT",
+    "Yecheng Wu": "MIT"
+  },
   "2612.46254": {
     "Qiufen Xia": "Dalian University of Technology",
     "Zhikai Jia": "Dalian University of Technology"
@@ -7929,6 +7934,11 @@
     "Wei Yang": "Fudan University",
     "Xinyu Xiao": "Fudan University"
   },
+  "2612.47041": {
+    "Ashish Gupta": "Encodex Research",
+    "Chafik Moucharaf": "Encodex Research",
+    "Prayush Adhikari": "Encodex Research"
+  },
   "2612.47059": {
     "Fengcun Li": "Meituan LongCat Team",
     "Haolin Chu": "Meituan LongCat Team",
@@ -7942,5 +7952,54 @@
     "Xunliang Cai": "Meituan LongCat Team",
     "Yuchen Xie": "Meituan LongCat Team",
     "Zixv Jiang": "Meituan LongCat Team"
+  },
+  "2612.47345": {
+    "Chu Wang": "Accentrust / University of Illinois Urbana-Champaign",
+    "Genliang Zhu": "Accentrust / Georgia Institute of Technology",
+    "Xiaobo Chen": "University of Massachusetts Amherst",
+    "Ziyuan Wang": "Duke University"
+  },
+  "2612.47484": {
+    "Milad Shabani": "Independent Researcher"
+  },
+  "2612.47585": {
+    "Chenbo Zeng": "",
+    "Fufang Wen": "Columbia University",
+    "Guanlin Li": "Nanyang Technological University",
+    "Haotong Qin": "Hong Kong Polytechnic University",
+    "Xiaoyu Dong": "",
+    "Yujie Chen": "",
+    "Zheng Fang": "Hong Kong Polytechnic University"
+  },
+  "2612.47715": {
+    "Janhavi Khindkar": "Independent Researcher",
+    "Maria Lomaeva": "Universität Potsdam"
+  },
+  "2612.48228": {
+    "Xiangyang Yin": "Courant Institute, New York University",
+    "Xingyu Liu": "Tandon School of Engineering, New York University",
+    "Yulu An": "Tandon School of Engineering, New York University"
+  },
+  "2612.48406": {},
+  "2612.48579": {
+    "Sangjin Kim": "Gwangju Institute of Science and Technology (GIST)",
+    "Woojin Hyun": "Gwangju Institute of Science and Technology (GIST)",
+    "Yongwoo Lee": "Daegu Gyeongbuk Institute of Science and Technology (DGIST)"
+  },
+  "2612.48839": {
+    "Haisheng Fu": "University of British Columbia",
+    "Jiachun Liao": "Eastern Institute of Technology, China",
+    "Jie Liang": "Eastern Institute of Technology, China",
+    "Jun Ouyang": "Eastern Institute of Technology, China / University of Science and Technology of China",
+    "Shankai Chen": "Eastern Institute of Technology, China / University of Pennsylvania",
+    "Siyu Zhu": "Eastern Institute of Technology, China",
+    "Xin Dong": "Eastern Institute of Technology, China / University of Science and Technology of China",
+    "Yang He": "Institute of High Performance Computing, Singapore",
+    "Zixiao Jin": "Eastern Institute of Technology, China"
+  },
+  "2612.49014": {
+    "Juan Aparicio": "Miguel Hernández University / AI Lab Milmoh",
+    "Juanjo Milla": "AI Lab Milmoh",
+    "Xavier Barber": "Miguel Hernández University / AI Lab Milmoh"
   }
 }

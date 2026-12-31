@@ -1,8 +1,9 @@
 # Digest History Index
 
-- [12-29](digests/2026-12-29.md) — 324 scanned, 11 passed, top: Extracting a Bit More from Microscaling Formats
+- [12-30](digests/2026-12-30.md) — 378 scanned, 10 passed, top: Three Bits Are Enough: Training-Free Transform Cod
+- [12-29](digests/2026-12-29.md) — 379 scanned, 12 passed, top: ZeroLattice: Running a 95B Language Model at 2M Co
 - [12-28](digests/2026-12-28.md) — 351 scanned, 11 passed, top: CacheSplice: An Efficient Self-Speculative System 
-- [12-27](digests/2026-12-27.md) — 191 scanned, 5 passed, top: Knock! Knock! Nobody Home: KV Pages Evicted for Go
+- [12-27](digests/2026-12-27.md) — 193 scanned, 6 passed, top: Knock! Knock! Nobody Home: KV Pages Evicted for Go
 - [12-26](digests/2026-12-26.md) — 165 scanned, 5 passed, top: HAPC: History-Aware Probe Correction for Query-Agn
 - [12-25](digests/2026-12-25.md) — 231 scanned, 5 passed, top: ReSink: Why Retaining Recurrent State Breaks Atten
 - [12-24](digests/2026-12-24.md) — 336 scanned, 9 passed, top: The 2KB Token: Attending Directly to a Shared Cros
