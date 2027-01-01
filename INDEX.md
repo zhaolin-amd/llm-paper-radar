@@ -1,7 +1,8 @@
 # Digest History Index
 
-- [12-30](digests/2026-12-30.md) — 378 scanned, 10 passed, top: Three Bits Are Enough: Training-Free Transform Cod
-- [12-29](digests/2026-12-29.md) — 379 scanned, 12 passed, top: ZeroLattice: Running a 95B Language Model at 2M Co
+- [12-31](digests/2026-12-31.md) — 380 scanned, 10 passed, top: Tangra: Adaptive Bidirectional Activation Compress
+- [12-30](digests/2026-12-30.md) — 440 scanned, 16 passed, top: Three Bits Are Enough: Training-Free Transform Cod
+- [12-29](digests/2026-12-29.md) — 380 scanned, 11 passed, top: The 2KB Token: Attending Directly to a Shared Cros
 - [12-28](digests/2026-12-28.md) — 351 scanned, 11 passed, top: CacheSplice: An Efficient Self-Speculative System 
 - [12-27](digests/2026-12-27.md) — 193 scanned, 6 passed, top: Knock! Knock! Nobody Home: KV Pages Evicted for Go
 - [12-26](digests/2026-12-26.md) — 165 scanned, 5 passed, top: HAPC: History-Aware Probe Correction for Query-Agn

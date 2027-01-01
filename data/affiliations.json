@@ -7980,11 +7980,18 @@
     "Xingyu Liu": "Tandon School of Engineering, New York University",
     "Yulu An": "Tandon School of Engineering, New York University"
   },
+  "2612.48338": {},
   "2612.48406": {},
   "2612.48579": {
     "Sangjin Kim": "Gwangju Institute of Science and Technology (GIST)",
     "Woojin Hyun": "Gwangju Institute of Science and Technology (GIST)",
     "Yongwoo Lee": "Daegu Gyeongbuk Institute of Science and Technology (DGIST)"
+  },
+  "2612.48743": {
+    "Chi Liu": "PayPal, China",
+    "Srinivasan Manoharan": "PayPal, USA",
+    "Xin Chen": "PayPal, China",
+    "Yuchuan Weng": "PayPal, China"
   },
   "2612.48839": {
     "Haisheng Fu": "University of British Columbia",
@@ -8001,5 +8008,76 @@
     "Juan Aparicio": "Miguel Hernández University / AI Lab Milmoh",
     "Juanjo Milla": "AI Lab Milmoh",
     "Xavier Barber": "Miguel Hernández University / AI Lab Milmoh"
+  },
+  "2612.49212": {
+    "Jinhao Li": "Shenyuan Robotics",
+    "Runmin Gan": "Tsinghua University",
+    "Sen Song": "Tsinghua University",
+    "Tianlin Huo": "Beijing Academy of Artificial Intelligence (BAAI)",
+    "Xinche Zhang": "Tsinghua University",
+    "Zhiyuan Ma": "Tsinghua University",
+    "Zhongye Xia": "Tsinghua University"
+  },
+  "2612.49230": {
+    "Abeer Nasir Chaudhry": "American University of Sharjah",
+    "Muhammad Mohsin Khadim": "National University of Sciences and Technology (NUST)",
+    "Salman Liaquat": "National University of Sciences and Technology (NUST)"
+  },
+  "2612.49352": {
+    "Soumik Bhattacharjee": "Bangladesh University of Engineering and Technology (BUET)",
+    "Tusher Bhomik": "Bangladesh University of Engineering and Technology (BUET)"
+  },
+  "2612.49359": {
+    "Soumik Bhattacharjee": "Bangladesh University of Engineering and Technology (BUET)",
+    "Tusher Bhomik": "Bangladesh University of Engineering and Technology (BUET)"
+  },
+  "2612.49790": {
+    "Lucius Nwakamma": "Columbia University",
+    "Stanley Nwakamma": "Independent Researcher"
+  },
+  "2612.49882": {
+    "Ibne Farabi Shihab": "BRAC University",
+    "Mubina Asrafi": "Ahsanullah University of Science and Technology",
+    "Sanjeda Akter": "BRAC University"
+  },
+  "2612.50015": {
+    "Ayse Yilmazer-Metin": "Istanbul Technical University",
+    "Yusuf Talha Çetinkaya": "Istanbul Technical University"
+  },
+  "2612.50297": {
+    "Abu Sa-Adat Mohamed Moon-Im Al Ahsan": "BRAC University",
+    "Ibne Farabi Shihab": "BRAC University",
+    "Md Najmus Swaqeeb": "BRAC University",
+    "Sanjeda Akter": "BRAC University"
+  },
+  "2612.50342": {
+    "Eduardo Fonseca": "Aboard AI, Inc."
+  },
+  "2612.50708": {
+    "Jinchen Guan": "Fudan University",
+    "Kangcheng Deng": "Fudan University"
+  },
+  "2612.50731": {
+    "Elad Ben-Zaken": "Dream Group",
+    "Oded Ovadia": "Dream Group",
+    "Roei Zigelman": "Dream Group",
+    "Ruslan Berdichevsky": "Dream Group"
+  },
+  "2612.50850": {
+    "Dezhi Ran": "Renmin University of China",
+    "Shuxiao Xie": "Fudan University",
+    "Shuyang Xie": "Harbin Institute of Technology",
+    "Tao Xie": "Peking University",
+    "Wei Yang": "Fudan University"
+  },
+  "2612.50924": {
+    "Haitian Zhong": "Zhongguancun Academy / CASIA",
+    "Ziyang Xu": "The Chinese University of Hong Kong"
+  },
+  "2612.50965": {
+    "Bahar Asgari": "University of Maryland, College Park",
+    "Johnson Umeike": "University of Maryland, College Park",
+    "Lindsey Song": "University of Maryland, College Park",
+    "Shubh Sharma": "University of Maryland, College Park"
   }
 }
