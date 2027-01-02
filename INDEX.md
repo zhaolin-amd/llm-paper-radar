@@ -1,5 +1,6 @@
 # Digest History Index
 
+- [01-01](digests/2027-01-01.md) — 71 scanned, 0 passed, top: (no papers passed)
 - [12-31](digests/2026-12-31.md) — 380 scanned, 10 passed, top: Tangra: Adaptive Bidirectional Activation Compress
 - [12-30](digests/2026-12-30.md) — 440 scanned, 16 passed, top: Three Bits Are Enough: Training-Free Transform Cod
 - [12-29](digests/2026-12-29.md) — 380 scanned, 11 passed, top: The 2KB Token: Attending Directly to a Shared Cros
